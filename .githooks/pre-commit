@@ -1,0 +1,15 @@
+#!/bin/sh
+# Bloque le commit si Gitleaks trouve un secret, ou si Gitleaks est absent.
+root="$(git rev-parse --show-toplevel)" || exit 1
+case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) gitleaks="$root/.tools/gitleaks.exe" ;;
+    *) gitleaks="$root/.tools/gitleaks" ;;
+esac
+if [ ! -x "$gitleaks" ]; then
+    echo "Commit bloqué : Gitleaks est absent. Lancer scripts/install-gitleaks.sh." >&2
+    exit 1
+fi
+if ! "$gitleaks" git --staged --redact --no-banner --verbose --config "$root/.gitleaks.toml" "$root"; then
+    echo "Commit bloqué : secret détecté, ou erreur de Gitleaks (voir ci-dessus)." >&2
+    exit 1
+fi

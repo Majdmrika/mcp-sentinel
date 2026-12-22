@@ -1,0 +1,12 @@
+title = "MCP Sentinel"
+
+[extend]
+useDefault = true
+
+# Un jeton HEC est un simple UUID : les règles par défaut ne le reconnaissent pas de façon sûre.
+[[rules]]
+id = "splunk-hec-token"
+description = "Jeton Splunk HTTP Event Collector"
+regex = '''(?i)(?:hec[\w.-]{0,20}token|splunk[\w.-]{0,20}token|authorization["']?\s*[:=]\s*["']?splunk)["']?\s*[:=]?\s*["']?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})'''
+secretGroup = 1
+keywords = ["hec", "splunk"]

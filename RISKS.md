@@ -1,0 +1,64 @@
+# MCP Sentinel – Registre des risques
+
+> Révisé en fin de Phase 1, 2026-12-23. Probabilité (P) et impact (I) : faible, moyen, élevé. À réviser à chaque fin de phase.
+
+| ID | Risque | P | I | Réponse | Échéance |
+|---|---|---|---|---|---|
+| R-01 | Mémoire insuffisante pour les phases 7 à 9 | élevé | élevé | Décision matérielle, détail ci-dessous | avant Phase 7 |
+| R-02 | Fin de l'essai Splunk (60 jours), perte des alertes | élevé | élevé | Détail ci-dessous | début Phase 6 |
+| R-03 | Licence TheHive refusée faute d'adresse admise | moyen | élevé | Détail ci-dessous | avant Phase 8 |
+| R-04 | Publication accidentelle de fichiers personnels par le dépôt Git du profil Windows | moyen | élevé | MCP Sentinel est hors du profil ; **le risque demeure pour l'autre projet**, détail ci-dessous | votre décision |
+| R-05 | Avast intercepte le HTTPS et corrompt des téléchargements | faible | moyen | Sans effet dans Ubuntu, détail ci-dessous | contourné |
+| R-06 | Splunk instable ou lent sous 3,5 Go et sous WSL2 | moyen | élevé | Mesurer dès l'étape 6.1 ; recherches planifiées espacées, index plafonnés ; repli 10.4.6 | étape 6.1 |
+| R-07 | Faux positifs ou contournement des détecteurs | élevé | moyen | Corpus étiqueté, partie réservée, limites publiées ; OPA bloque indépendamment de la détection | Phase 4 |
+| R-08 | Contournement par un client d'ancienne version du protocole | moyen | élevé | Tests dédiés ; refus si les contrôles ne s'appliquent pas à l'identique | Phase 3 |
+| R-09 | Changements du SDK MCP v2 (rythme élevé, *middleware* provisoire) | moyen | moyen | Version figée, API bas niveau, tests de contrat | continu |
+| R-10 | Build Windows Insider : régression de WSL ou du réseau | moyen | moyen | Sauvegarde des volumes, configuration entièrement reproductible | continu |
+| R-11 | Socket Docker exposé à Cortex | moyen | élevé | Hôte Docker dédié ou Docker isolé ; analyseurs sur liste fermée | Phase 8 |
+| R-12 | Perte ou doublon d'événements vers Splunk | moyen | moyen | Outbox, accusés HEC, `event_id`, test de coupure | étape 6.3 |
+| R-13 | Dépassement des 500 Mo/jour, recherches bloquées | faible | élevé | Plafond d'envoi, alerte à 70 % | étape 6.3 |
+| R-14 | Règles SPL redondantes avec la passerelle | moyen | moyen | Logique propre à Splunk exigée ([SECURITY_DESIGN §3](SECURITY_DESIGN.md)) ; tests positifs et négatifs | étape 6.4 |
+| R-15 | Composant compromis dans la chaîne d'approvisionnement | faible | élevé | En place : verrouillage avec empreintes, images par *digest*, actions GitHub par SHA, délai de 7 jours, scripts d'installation npm désactivés | continu |
+| R-16 | Périmètre trop large pour une personne | élevé | moyen | Priorité : passerelle, détection, Splunk. Un socle démontrable existe dès la Phase 6 | continu |
+| R-17 | Modèle local trop faible pour appeler les outils correctement | moyen | faible | Simulateurs déterministes pour les tests ; LLM réservé à la démonstration | Phase 2 |
+| R-18 | WSL s'arrête, conteneurs compris, quand aucun terminal Ubuntu n'est ouvert | élevé | moyen | Lancer la pile au premier plan ([README](README.md)) ; à traiter avant les recherches planifiées de Splunk | étape 6.1 |
+
+## R-01 – Mémoire insuffisante pour les phases 7 à 9
+
+Le socle occupe environ 8 Go. OpenCTI demande environ 18 Go selon les minimums par composant (32 Go pour un hôte selon l'éditeur), TheHive et Cortex 8 Go, Shuffle au moins 4 Go. La machine en a 15,8.
+
+| Option | Ce qu'elle permet | Limite |
+|---|---|---|
+| **A. 32 Go de RAM** | Socle + TheHive + Cortex, puis Shuffle | OpenCTI en alternance et sous les recommandations de l'éditeur |
+| **B. 64 Go de RAM** | Chaîne complète | Le BIOS annonce 64 Go ; **compatibilité à confirmer auprès d'ASUS avant tout achat** |
+| **C. Machine Linux distante de 32 Go, allumée à la demande** | Phases 7 à 9 sans toucher au portable | Coût d'usage, liaison chiffrée à sécuriser |
+| **D. Rester à 16 Go** | Services lancés un par un | Le critère « une alerte Splunk devient un incident TheHive » n'est pas démontrable en direct |
+
+Recommandation : A ou C. **Cette décision ne bloque pas les phases 1 à 6.**
+
+## R-02 – Fin de l'essai Splunk
+
+L'essai démarre à l'installation. Après 60 jours, sans autre licence, Splunk Free supprime les alertes et l'authentification.
+
+- Ne pas installer Splunk avant la Phase 6.
+- Demander la licence Developer dès le début de la Phase 6. Elle exige un compte Splunk, une inscription au programme et l'acceptation d'un contrat : **ces démarches vous reviennent**.
+- Si elle est refusée, terminer les phases 6 à 11 dans la fenêtre des 60 jours.
+
+## R-03 – Licence TheHive
+
+L'éditeur refuse Gmail et les fournisseurs gratuits : il faut une adresse professionnelle ou universitaire. Sans licence, TheHive passe en lecture seule après 14 jours. À défaut d'adresse admise, la Phase 8 devra être démontrée pendant ces 14 jours ; les incidents restent de toute façon conservés dans la base de MCP Sentinel.
+
+## R-04 – Dépôt Git du profil Windows
+
+Le dossier du profil Windows est lui-même un dépôt Git relié à un dépôt GitHub sans rapport avec ce projet. Des fichiers de configuration et d'historique potentiellement sensibles y apparaissent comme non suivis. Un `git add .` suivi d'un `git push` depuis ce dossier les publierait.
+
+- Créer MCP Sentinel **hors** du profil : `C:\dev\mcp-sentinel`.
+- Déplacer l'autre projet dans son propre dossier. **Rien n'a été modifié** : cela demande votre décision.
+
+## R-05 – Interception HTTPS par Avast
+
+Constat : le certificat présenté pour `pypi.org` et `files.pythonhosted.org` est émis par « Avast Web/Mail Shield Root », et `pip` a échoué avec `InvalidChunkLength`. Le lien de cause à effet est probable, non prouvé.
+
+- Phase 1 : dans Ubuntu, les certificats reçus sont ceux des éditeurs. Python, Docker et Gitleaks s'installent sans exception. Sous Windows, `npm` a fonctionné.
+- Si l'erreur revient sous Windows : ajouter une exception dans Avast pour le registre concerné.
+- **Exclu** : désactiver la vérification TLS dans `pip`, `npm` ou Docker.

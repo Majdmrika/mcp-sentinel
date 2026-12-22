@@ -1,0 +1,62 @@
+[project]
+name = "mcp-sentinel"
+version = "0.1.0"
+description = "Passerelle de sécurité, détection et supervision SOC pour agents IA utilisant MCP"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic==1.20.1",
+    "asyncpg==0.32.0",
+    "fastapi==0.168.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy[asyncio]==2.1.10",
+    "uvicorn==0.57.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2==2.18.1",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pyyaml==6.0.5",
+    "ruff==0.17.7",
+    "types-pyyaml==6.0.12.20261215",
+]
+
+[tool.uv]
+package = false
+required-version = "==0.13.15"
+# Une version piégée est le plus souvent retirée en quelques jours : attendre avant d'adopter.
+exclude-newer = "7 days"
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["backend"]
+omit = ["backend/database/migrations/*"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["backend", "tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["A", "ASYNC", "B", "BLE", "C4", "E", "F", "I", "N", "PT", "RUF", "S", "SIM", "T20", "UP", "W"]
+# Le texte français contient des apostrophes et tirets typographiques légitimes.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

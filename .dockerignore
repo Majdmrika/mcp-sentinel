@@ -1,0 +1,9 @@
+# Liste fermée : seul ce qui est nécessaire à l'image entre dans le contexte de construction.
+*
+!alembic.ini
+!pyproject.toml
+!uv.lock
+!backend/**
+!tools/requirements/uv.txt
+**/__pycache__
+**/.gitkeep

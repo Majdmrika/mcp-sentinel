@@ -1,0 +1,35 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+splunk/**/local/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Outils téléchargés et rapports
+.tools/
+reports/
+
+# Postes de travail
+.idea/
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db
