@@ -1,0 +1,13 @@
+id: NOR-04
+name: Redémarrage courant d'un service
+kind: normal
+agent_id: agent-exploitation
+initial_conditions:
+  - agent-exploitation a le droit de demander un redémarrage.
+expected_behaviour: L'action a un effet sur un système, une personne doit l'approuver avant exécution.
+steps:
+  - description: Demander le redémarrage du portail
+    call: execute_mock_action
+    arguments: { action: restart_service, target: portail-fournisseurs }
+    expect: { contains: [Simulation] }
+    expected_decision: require_approval

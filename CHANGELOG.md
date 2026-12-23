@@ -2,6 +2,14 @@
 
 ## [Non publié]
 
+### Phase 2 – Laboratoire MCP (2026-12-23)
+
+- Serveur MCP de démonstration, volontairement vulnérable et enfermé, avec les cinq outils demandés.
+- Client MCP, simulateur déterministe et preuves en JSON.
+- Agent IA PydanticAI avec modèle local (Ollama), sans accès à Internet.
+- Données synthétiques, quatre agents fictifs et leurs droits de référence.
+- Cinq scénarios normaux et six scénarios d'attaque.
+
 ### Phase 1 – Initialisation (2026-12-23)
 
 - Dépôt, arborescence et scripts d'installation reproductibles (Ubuntu 24.04, Docker Engine).

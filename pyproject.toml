@@ -15,12 +15,24 @@ dependencies = [
 ]
 
 [dependency-groups]
+# Laboratoire : serveur MCP de démonstration et simulateurs, sans les dépendances du backend.
+lab = [
+    "mcp==2.3.0",
+    "pydantic==2.14.4",
+    "pyyaml==6.0.5",
+]
+# Agent IA de démonstration, séparé pour ne pas alourdir le reste.
+agent = [
+    { include-group = "lab" },
+    "pydantic-ai-slim[openai]==2.81.0",
+]
 dev = [
+    { include-group = "agent" },
     "httpx2==2.18.1",
     "mypy==2.4.1",
     "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "pyyaml==6.0.5",
     "ruff==0.17.7",
     "types-pyyaml==6.0.12.20261215",
 ]
@@ -35,19 +47,21 @@ exclude-newer = "7 days"
 minversion = "9.0"
 testpaths = ["tests"]
 pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
-source = ["backend"]
+source = ["backend", "laboratory"]
 omit = ["backend/database/migrations/*"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["backend", "tests"]
+files = ["backend", "laboratory", "tests"]
 
 [tool.ruff]
 line-length = 100

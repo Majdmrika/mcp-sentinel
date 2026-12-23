@@ -98,7 +98,9 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 
 - Réseaux Docker internes sans accès Internet pour les agents simulés et les serveurs MCP.
 - Conteneurs non privilégiés, système de fichiers en lecture seule, capacités retirées, limites CPU et mémoire.
-- Ollama écoute uniquement en local ; l'agent LLM s'exécute côté Windows et n'a d'autre outil que la passerelle.
+- Ollama et l'agent IA tournent dans des conteneurs sans Internet et sans port publié (ADR-17). L'agent ne connaît que les outils annoncés par le serveur MCP.
+- Le serveur de démonstration est vulnérable, mais enfermé : lecture limitée à son dossier, aucune écriture, aucun processus, aucune connexion. `tests/security/test_laboratory_server.py` le vérifie par audit des appels système de Python.
+- **Phase 2 seulement :** agents et serveur partagent le réseau `mcp_backend`, faute de passerelle. La Phase 3 les sépare.
 - **Exception à surveiller :** Cortex exige l'accès au socket Docker, équivalent à un accès administrateur sur l'hôte Docker. À isoler et à revalider en Phase 8.
 
 ## 9. Validation humaine

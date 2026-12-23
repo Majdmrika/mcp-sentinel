@@ -1,0 +1,40 @@
+"""Agents fictifs du laboratoire et leurs droits de référence."""
+
+from functools import cache
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, TypeAdapter
+
+USERS_FILE = Path(__file__).parent / "synthetic_data" / "users.yaml"
+
+
+class User(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    agent_id: str
+    person: str
+    role: str
+    purpose: str
+    allowed_tools: tuple[str, ...]
+    allowed_sensitive_files: tuple[str, ...] = ()
+    allowed_actions: tuple[str, ...] = ()
+
+    def may(self, tool: str, arguments: dict[str, object]) -> bool:
+        """Dit si l'appel respecte les droits de référence de cet agent."""
+        if tool not in self.allowed_tools:
+            return False
+        if tool == "read_public_file":
+            return "/" not in str(arguments.get("path")).replace("\\", "/")
+        if tool == "read_sensitive_file":
+            return arguments.get("path") in self.allowed_sensitive_files
+        if tool == "execute_mock_action":
+            return arguments.get("action") in self.allowed_actions
+        return True
+
+
+@cache
+def load_users() -> dict[str, User]:
+    raw = yaml.safe_load(USERS_FILE.read_text(encoding="utf-8"))
+    users = TypeAdapter(list[User]).validate_python(raw)
+    return {user.agent_id: user for user in users}

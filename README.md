@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 1 sur 12.** Seul le socle existe : API de santé, base de données, page d'état et contrôles de qualité. La passerelle, la détection et Splunk ne sont pas encore développés. Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 2 sur 12.** Le socle et le laboratoire existent. La passerelle, la détection et Splunk ne sont pas encore développés : **rien ne protège encore le serveur de démonstration**, volontairement vulnérable et isolé. Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -34,6 +34,22 @@ Limiter la mémoire de WSL dans `%USERPROFILE%\.wslconfig` :
 [wsl2]
 memory=8GB
 ```
+
+## Laboratoire
+
+```powershell
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 11 scénarios
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh ATT-01     # un seul
+```
+
+Agent IA, facultatif (carte NVIDIA, 8 Go de disque) :
+
+```powershell
+wsl -d Ubuntu-24.04 -- bash scripts/pull-model.sh     # une fois, 2,1 Go
+wsl -d Ubuntu-24.04 -- bash scripts/ask-agent.sh "Résume le document note-fournisseur.md."
+```
+
+La première question prend une à deux minutes, le temps de charger le modèle, puis 8 à 10 secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
 
 ## Vérifier
 

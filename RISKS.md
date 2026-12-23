@@ -1,6 +1,6 @@
 # MCP Sentinel – Registre des risques
 
-> Révisé en fin de Phase 1, 2026-12-23. Probabilité (P) et impact (I) : faible, moyen, élevé. À réviser à chaque fin de phase.
+> Révisé en fin de Phase 2, 2026-12-23. Probabilité (P) et impact (I) : faible, moyen, élevé. À réviser à chaque fin de phase.
 
 | ID | Risque | P | I | Réponse | Échéance |
 |---|---|---|---|---|---|
@@ -20,8 +20,9 @@
 | R-14 | Règles SPL redondantes avec la passerelle | moyen | moyen | Logique propre à Splunk exigée ([SECURITY_DESIGN §3](SECURITY_DESIGN.md)) ; tests positifs et négatifs | étape 6.4 |
 | R-15 | Composant compromis dans la chaîne d'approvisionnement | faible | élevé | En place : verrouillage avec empreintes, images par *digest*, actions GitHub par SHA, délai de 7 jours, scripts d'installation npm désactivés | continu |
 | R-16 | Périmètre trop large pour une personne | élevé | moyen | Priorité : passerelle, détection, Splunk. Un socle démontrable existe dès la Phase 6 | continu |
-| R-17 | Modèle local trop faible pour appeler les outils correctement | moyen | faible | Simulateurs déterministes pour les tests ; LLM réservé à la démonstration | Phase 2 |
+| R-17 | Modèle local trop faible pour appeler les outils correctement | moyen | faible | Constaté en Phase 2 : le modèle appelle les outils correctement, avec des erreurs qu'il corrige. Les tests reposent sur le simulateur | suivi |
 | R-18 | WSL s'arrête, conteneurs compris, quand aucun terminal Ubuntu n'est ouvert | élevé | moyen | Lancer la pile au premier plan ([README](README.md)) ; à traiter avant les recherches planifiées de Splunk | étape 6.1 |
+| R-19 | Ollama (2,4 Go) et Splunk (3,5 Go) ne tiennent pas ensemble confortablement | élevé | faible | Profil `llm` séparé, démarré seulement pour les démonstrations | étape 6.1 |
 
 ## R-01 – Mémoire insuffisante pour les phases 7 à 9
 

@@ -12,7 +12,9 @@ COMPOSE: dict[str, Any] = yaml.safe_load((ROOT / "docker-compose.yml").read_text
 SERVICES: dict[str, dict[str, Any]] = COMPOSE["services"]
 
 # Services qui ne doivent jamais être joignables depuis la machine hôte (ARCHITECTURE.md §8).
-NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp"}
+NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp", "ollama"}
+# Tout ce qui exécute ou côtoie le serveur vulnérable et les agents.
+LABORATORY = {"lab-mcp", "simulator", "agent", "ollama"}
 PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 each_service = pytest.mark.parametrize("name", sorted(SERVICES))
@@ -31,6 +33,17 @@ def test_internal_services_publish_nothing(name: str) -> None:
         assert "ports" not in SERVICES[name]
         for network in SERVICES[name]["networks"]:
             assert COMPOSE["networks"][network]["internal"] is True
+
+
+@pytest.mark.parametrize("name", sorted(LABORATORY))
+def test_laboratory_has_no_way_out(name: str) -> None:
+    service = SERVICES[name]
+    assert "ports" not in service
+    assert "secrets" not in service
+    assert "network_mode" not in service
+    for network in service["networks"]:
+        assert COMPOSE["networks"][network]["internal"] is True, f"{name} : {network} a une sortie"
+        assert network != "data", f"{name} ne doit pas voir la base de données"
 
 
 @each_service

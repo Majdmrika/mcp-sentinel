@@ -16,13 +16,13 @@
 ```mermaid
 flowchart TB
   subgraph WIN["Windows 11 (hôte)"]
-    LLM["Ollama (GPU)"]
-    AG["Agent IA de laboratoire<br/>PydanticAI + client MCP"]
     BR["Navigateur de l'analyste"]
-    AG --> LLM
   end
   subgraph WSL["WSL2 Ubuntu 24.04 – Docker Engine"]
+    LLM["Ollama (GPU)<br/>réseau interne"]
+    AG["Agent IA de laboratoire<br/>PydanticAI + client MCP"]
     SIM["Simulateurs déterministes<br/>(10 scénarios)"]
+    AG --> LLM
     GW["MCP Sentinel Gateway<br/>+ Security Engine (en processus)"]
     OPA["Open Policy Agent"]
     LAB["Serveur(s) MCP de laboratoire<br/>réseau interne, aucun port publié"]
@@ -96,6 +96,8 @@ L'appel n'est pas maintenu en attente. La passerelle répond par une erreur lisi
 | ADR-14 | Mots de passe dans `~/.config/mcp-sentinel/secrets` (Ubuntu), montés comme secrets Docker | Hors du dépôt, absents de l'environnement des conteneurs et de `docker inspect` |
 | ADR-15 | Rôle PostgreSQL `sentinel` sans privilège d'administration | Une faille du backend ne donne pas le contrôle du serveur de base de données |
 | ADR-16 | Aucune version publiée depuis moins de 7 jours | Réduit le risque d'adopter un paquet piégé (R-15) |
+| ADR-17 | Ollama et l'agent IA dans Docker, sur réseaux internes, et non sous Windows | Sous Windows, l'agent n'aurait pu joindre le serveur vulnérable qu'en publiant son port ; le modèle n'a ainsi aucun accès à Internet |
+| ADR-18 | Fausses clés du laboratoire calculées à l'exécution | Détectables comme de vraies clés, sans jamais figurer dans le dépôt |
 
 ## 5. Sessions et corrélation
 
@@ -138,7 +140,9 @@ Ce classement est notre interprétation : Splunk publie les codes sans dire lesq
 |---|---|---|
 | `edge` | publié sur `127.0.0.1` | console, backend, passerelle, Splunk |
 | `lab_agents` | interne | simulateurs, passerelle |
-| `mcp_backend` | interne | passerelle, serveurs MCP de laboratoire |
+| `mcp_backend` | interne | passerelle, serveurs MCP de laboratoire. **En Phase 2, simulateur et agent y sont aussi** ; ils passent sur `lab_agents` en Phase 3 |
+| `llm` | interne | agent, Ollama |
+| `download` | sortie Internet | téléchargement ponctuel du modèle, aucun autre service |
 | `control` | interne | passerelle, backend, OPA |
 | `data` | interne | passerelle, backend, expéditeur, PostgreSQL |
 | `siem` | interne | expéditeur, backend, Splunk |
@@ -156,7 +160,7 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 | 8000 | Splunk Web | 6 | oui |
 | 8088 | Splunk HEC (HTTPS) | 6 | oui |
 | 8089 | Splunk REST | 6 | oui |
-| 11434 | Ollama (Windows) | 2 | local uniquement |
+| 11434 | Ollama | 2 | non |
 | 9100 | Serveur MCP de laboratoire | 2 | **jamais** |
 | 8181 | OPA | 5 | non |
 | 5432 | PostgreSQL | 1 | non |
@@ -192,7 +196,7 @@ Disque `C:` : 120,7 Go libres sur 455,9 (SSD NVMe). Hors chiffres officiels sign
 | Ubuntu, Docker, images du socle | 15 Go |
 | Index Splunk, plafonnés par `maxTotalDataSizeMB` | 5 Go |
 | PostgreSQL et outbox | 2 Go |
-| Ollama : programme (4 Go officiels) et un modèle | 8 Go |
+| Ollama : image et modèle (3,5 Go compressés + 2,1 Go) | 8 Go |
 | **Sous-total phases 1 à 6** | **30 Go** |
 | OpenCTI (officiel) | 50 Go |
 | TheHive, Cortex, Shuffle | 20 Go |
@@ -208,6 +212,7 @@ Le total laisserait environ 20 Go libres : suffisant mais étroit. Les données 
 | `splunk/app/local/` | Exclu de Git | Contient les secrets et la configuration locale |
 | `frontend/{components,pages,services}` | Sous `frontend/src/` | Convention Vite et TypeScript |
 | – | `tools/requirements/` | Environnements isolés de Semgrep et de l'agent de laboratoire |
+| `laboratory/normal_scenarios/` | Ajouté à côté de `attack_scenarios/` | Les témoins négatifs des règles de détection |
 | `infrastructure/compose/` | Un seul `docker-compose.yml` à la racine, avec profils | Un fichier par profil dupliquerait les réseaux et les secrets |
 | `frontend/dashboard/` | Regroupé avec `frontend/src/pages/` | Le tableau de bord est une page |
 | – | `infrastructure/postgres/` | Création du rôle applicatif |

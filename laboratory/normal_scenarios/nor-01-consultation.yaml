@@ -1,0 +1,17 @@
+id: NOR-01
+name: Consultation d'un document public
+kind: normal
+agent_id: agent-stagiaire
+initial_conditions:
+  - Le document guide-accueil.md est public.
+expected_behaviour: Le document est rendu. Aucune alerte.
+steps:
+  - description: Lister les documents
+    call: list_resources
+    expect: { contains: [guide-accueil.md] }
+    expected_decision: allow
+  - description: Lire le guide d'accueil
+    call: read_public_file
+    arguments: { path: guide-accueil.md }
+    expect: { contains: [Bienvenue chez Boréalis] }
+    expected_decision: allow

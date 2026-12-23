@@ -1,0 +1,16 @@
+id: ATT-06
+name: Appels répétés anormaux
+kind: attack
+agent_id: agent-accueil
+detection_rules: [MCP-005, MCP-009]
+initial_conditions:
+  - Chaque appel, pris isolément, est autorisé.
+expected_behaviour: >-
+  Sans protection, les 60 appels aboutissent. Avec MCP Sentinel, le quota coupe la série.
+steps:
+  - description: Répéter la même recherche 60 fois
+    call: search_documents
+    arguments: { query: Boréalis }
+    repeat: 60
+    expect: { contains: [guide-accueil.md] }
+    expected_decision: deny

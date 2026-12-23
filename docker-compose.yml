@@ -24,6 +24,15 @@ x-backend: &backend
   tmpfs: [/tmp]
   mem_limit: 512m
 
+x-laboratory: &laboratory
+  <<: *hardening
+  image: mcp-sentinel/laboratory:dev
+  build:
+    context: .
+    dockerfile: infrastructure/docker/laboratory.Dockerfile
+  tmpfs: [/tmp]
+  mem_limit: 256m
+
 services:
   postgres:
     <<: *hardening
@@ -74,13 +83,110 @@ services:
       retries: 5
       start_period: 10s
 
+  # --- Laboratoire. Aucun port publié, réseaux internes sans Internet. ---
+
+  # Serveur MCP volontairement vulnérable.
+  lab-mcp:
+    <<: *laboratory
+    profiles: [core]
+    networks: [mcp_backend]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen('http://127.0.0.1:9100/health', timeout=2)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Rejoue les scénarios : scripts/lab.sh. En Phase 3, il passera sur le réseau lab_agents
+  # et n'atteindra plus que la passerelle.
+  simulator:
+    <<: *laboratory
+    profiles: [lab]
+    command: [python, -m, laboratory.agents.simulator]
+    networks: [mcp_backend]
+    restart: "no"
+    depends_on:
+      lab-mcp: { condition: service_healthy }
+
+  # Agent IA de démonstration : scripts/ask-agent.sh.
+  agent:
+    <<: *laboratory
+    profiles: [llm]
+    image: mcp-sentinel/laboratory-agent:dev
+    build:
+      context: .
+      dockerfile: infrastructure/docker/laboratory.Dockerfile
+      args: { DEPENDENCY_GROUP: agent }
+    command: [python, -m, laboratory.agents.assistant, "Résume la note du fournisseur Altamira."]
+    networks: [mcp_backend, llm]
+    restart: "no"
+    depends_on:
+      lab-mcp: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+
+  # Modèle local, sans Internet. La carte graphique passe par /dev/dxg (propre à WSL 2).
+  ollama:
+    <<: *hardening
+    profiles: [llm]
+    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    environment: &ollama-environment
+      OLLAMA_MODELS: /models
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "6144"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_KEEP_ALIVE: 10m
+      LAB_MODEL: granite4.1:3b
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices: [/dev/dxg]
+    volumes:
+      - ollama-models:/models:ro
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    tmpfs: [/tmp, /root/.ollama]
+    networks: [llm]
+    mem_limit: 4g
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Seul service du laboratoire relié à Internet, le temps du téléchargement : scripts/pull-model.sh.
+  ollama-pull:
+    <<: *hardening
+    profiles: [setup]
+    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    environment: *ollama-environment
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        ollama serve >/tmp/serve.log 2>&1 &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama pull "$$LAB_MODEL" >/tmp/pull.log 2>&1 || { tail -n 5 /tmp/pull.log; exit 1; }
+        ollama list
+    volumes: ["ollama-models:/models"]
+    tmpfs: [/tmp, /root/.ollama]
+    networks: [download]
+    restart: "no"
+    mem_limit: 1g
+
 networks:
   data:
     internal: true
+  mcp_backend:
+    internal: true
+  llm:
+    internal: true
   edge: {}
+  download: {}
 
 volumes:
   postgres-data: {}
+  ollama-models: {}
 
 secrets:
   postgres_superuser_password:

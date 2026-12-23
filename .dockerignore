@@ -4,6 +4,7 @@
 !pyproject.toml
 !uv.lock
 !backend/**
+!laboratory/**
 !tools/requirements/uv.txt
 **/__pycache__
 **/.gitkeep

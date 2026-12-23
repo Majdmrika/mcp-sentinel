@@ -30,19 +30,20 @@
 | Docker Engine / Compose | 29.10.2 / 5.8.1 | Installés. Pilote `overlay2`, exigé par Splunk, imposé dans `daemon.json` et vérifié |
 | uv | 0.13.15 | Installation et verrouillage des dépendances Python |
 | Python | 3.12 | Le SDK MCP v2 exige 3.11 ou plus |
-| `mcp` | 2.4.0 | 2.4.1 publiée la veille sur GitHub ; à réévaluer en Phase 1 |
+| `mcp` | 2.3.0 | La 2.4.0 a moins de 7 jours |
 | FastAPI / Uvicorn | 0.168.1 / 0.57.0 | |
 | Pydantic | 2.14.4 | |
 | SQLAlchemy / Alembic / asyncpg | 2.1.10 / 1.20.1 / 0.32.0 | |
 | `httpx2` | 2.18.1 | Remplace HTTPX, voir ADR-08 |
-| pytest / mypy / ruff | 9.2.0 / 2.4.1 / 0.17.7 | `pytest-asyncio` 1.5.0 s'ajoutera avec le premier test asynchrone |
+| pytest / mypy / ruff | 9.2.0 / 2.4.1 / 0.17.7 | avec `pytest-asyncio` 1.5.0 |
 | Presidio | 2.2.366 | Modèle spaCy anglais par défaut |
-| PydanticAI (`slim`) | 2.83.0 | Agent de laboratoire |
+| PydanticAI (`slim`) | 2.81.0 | Agent de laboratoire |
 | NeMo Guardrails | 0.25.0 | Python 3.11 à 3.13 ; agent de laboratoire |
 | Open Policy Agent | 1.23.3 | Syntaxe Rego v1 (`if`, `contains`) |
 | PostgreSQL | 18.7 | La 19.0 est disponible ; la 18 est retenue par prudence |
 | Splunk Enterprise | image `splunk/splunk:10.6.2.5` | Repli : 10.4.6. Image compressée de 2,16 Go |
-| Ollama | 0.40.25 | Installation native Windows |
+| Ollama | 0.40.22 | Conteneur Docker. La carte graphique passe par `/dev/dxg`, sans NVIDIA Container Toolkit |
+| Modèle de l'agent | `granite4.1:3b` | 2,1 Go, Apache 2.0, outils et français pris en charge. Tient à 87 % sur la carte graphique |
 | Semgrep / Gitleaks | 1.189.0 / 8.30.1 | Semgrep en environnement isolé ; Windows natif encore en bêta |
 | Promptfoo | 0.128.0 | Compatible avec Node 24.22 |
 

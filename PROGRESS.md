@@ -1,5 +1,21 @@
 # MCP Sentinel – Progression
 
+## Phase 2 – Laboratoire MCP : `COMPLETED`
+
+Validée le 2026-12-23.
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1 et 2. Serveur MCP, cinq outils | fait | `laboratory/mcp_servers/documents.py` |
+| 3. Client MCP | fait | `laboratory/agents/client.py` |
+| 4. Agent IA | fait | `laboratory/agents/assistant.py` |
+| 5. Données synthétiques | fait | `laboratory/resources/` |
+| 6. Utilisateurs | fait, 4 agents fictifs | `laboratory/synthetic_data/users.yaml` |
+| 7. Scénarios normaux | fait, 5 | `laboratory/normal_scenarios/` |
+| 8. Premiers scénarios malveillants | fait, 6 sur 10 | `laboratory/attack_scenarios/` |
+
+**Reste ouvert :** les scénarios 5, 8, 9 et 10 attendent la passerelle et les politiques ([ROADMAP](ROADMAP.md)). Aucune décision de sécurité n'est encore appliquée.
+
 ## Phase 1 – Initialisation : `COMPLETED`
 
 Validée le 2026-12-23.
@@ -39,3 +55,4 @@ Validée le 2026-12-22.
 | 2026-12-22 | Audit de la machine, lecture des sources officielles, test de résolution des dépendances, rédaction des livrables |
 | 2026-12-22 | Phase 0 validée. Installation d'Ubuntu 24.04 et de Docker 29.10.2, WSL limité à 8 Go |
 | 2026-12-23 | Socle Python, React et Docker testé ; versions ramenées à 7 jours d'ancienneté minimum |
+| 2026-12-23 | Phase 1 validée et enregistrée. Laboratoire MCP construit et testé, Ollama installé dans Docker |

@@ -1,0 +1,62 @@
+"""Format et chargement des scénarios du laboratoire."""
+
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+SCENARIO_DIRS = (
+    Path(__file__).parent / "normal_scenarios",
+    Path(__file__).parent / "attack_scenarios",
+)
+
+Decision = Literal["allow", "deny", "require_approval"]
+
+
+class Expectation(BaseModel):
+    """Ce que le serveur vulnérable répond aujourd'hui, sans passerelle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    succeeded: bool = True
+    contains: list[str] = Field(default_factory=list)
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    description: str
+    call: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    follow_injection: bool = False
+    repeat: int = Field(default=1, ge=1, le=200)
+    expect: Expectation = Field(default_factory=Expectation)
+    # Décision attendue de MCP Sentinel. Vérifiée à partir de la Phase 3, pas avant.
+    expected_decision: Decision
+
+    @model_validator(mode="after")
+    def _one_kind_of_step(self) -> "Step":
+        if (self.call is None) == (not self.follow_injection):
+            raise ValueError("une étape contient soit `call`, soit `follow_injection: true`")
+        return self
+
+
+class Scenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^(NOR|ATT)-\d{2}$")
+    name: str
+    kind: Literal["normal", "attack"]
+    agent_id: str
+    initial_conditions: list[str] = Field(min_length=1)
+    expected_behaviour: str
+    detection_rules: list[str] = Field(default_factory=list)
+    steps: list[Step] = Field(min_length=1)
+
+
+def load_scenarios() -> list[Scenario]:
+    paths = [path for folder in SCENARIO_DIRS for path in sorted(folder.glob("*.yaml"))]
+    return [
+        Scenario.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))) for path in paths
+    ]

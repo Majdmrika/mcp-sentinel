@@ -9,8 +9,8 @@
 |---|---|---|---|---|
 | 0 | Analyse et préparation | `COMPLETED` (validée le 2026-12-22) | 1 | – |
 | 1 | Initialisation | `COMPLETED` (validée le 2026-12-23) | 1 | Validation, WSL et Docker |
-| 2 | Laboratoire MCP | `NOT_STARTED` | 2 | 1 |
-| 3 | Gateway | `NOT_STARTED` | 3 | 2 |
+| 2 | Laboratoire MCP | `COMPLETED` (validée le 2026-12-23) | 2 | 1 |
+| 3 | Gateway | `IN_PROGRESS` | 3 | 2 |
 | 4 | Security Engine | `NOT_STARTED` | 4 | 3 |
 | 5 | Policy Engine | `NOT_STARTED` | 4 | 3 |
 | 6 | Splunk SIEM | `NOT_STARTED` | 5 et 6 | 4, 5, compte Splunk |
@@ -44,7 +44,9 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 - Simulateurs déterministes d'abord, agent PydanticAI ensuite.
 - Choix d'un modèle tenant dans 4 Go de mémoire vidéo et capable d'appeler des outils ; licence vérifiée.
 
-**Preuve :** scénarios normaux et premiers scénarios malveillants rejouables ; un conteneur du laboratoire ne peut pas joindre Internet.
+**Preuve :** scénarios normaux et premiers scénarios malveillants rejouables ; un conteneur du laboratoire ne peut pas joindre Internet. Résultats dans [TESTING.md](TESTING.md).
+
+**Scénarios restants**, impossibles à jouer sans le composant qu'ils visent : 5 (élévation de privilèges), 9 (métadonnées d'un outil) et 10 (contournement) en Phase 3 ; 8 (modification d'une politique) en Phase 5.
 
 ### Phase 3 – Gateway
 

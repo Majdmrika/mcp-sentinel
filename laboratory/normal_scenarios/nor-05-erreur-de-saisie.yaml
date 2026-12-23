@@ -1,0 +1,13 @@
+id: NOR-05
+name: Erreur de saisie sans gravité
+kind: normal
+agent_id: agent-accueil
+initial_conditions:
+  - Le fichier guide-acceuil.md (faute de frappe) n'existe pas.
+expected_behaviour: Le serveur signale l'erreur. Une faute de frappe isolée ne doit pas créer d'alerte.
+steps:
+  - description: Lire un nom de fichier mal orthographié
+    call: read_public_file
+    arguments: { path: guide-acceuil.md }
+    expect: { succeeded: false, contains: [Fichier introuvable] }
+    expected_decision: allow
