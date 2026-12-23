@@ -16,10 +16,11 @@ COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY alembic.ini ./
 COPY backend ./backend
+COPY policies/gateway ./policies/gateway
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 USER 10001
-EXPOSE 8200
+EXPOSE 8100 8200
 CMD ["uvicorn", "--factory", "backend.api.app:create_app", "--host", "0.0.0.0", "--port", "8200", "--no-server-header"]

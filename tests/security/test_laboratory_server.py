@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from laboratory.agents.client import connect
+from laboratory.agents.client import Target, connect
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import ROOT, server
 
@@ -17,7 +17,7 @@ PROJECT = Path(__file__).parents[2]
 # Exécuté dans un processus neuf : un « audit hook » Python ne peut plus être retiré.
 AUDITED_CALLS = """
 import asyncio, json, sys
-from laboratory.agents.client import connect
+from laboratory.agents.client import Target, connect
 from laboratory.mcp_servers.documents import server
 
 ACTIONS = ["send_email", "upload_file", "delete_file", "restart_service", "update_policy"]
@@ -38,7 +38,7 @@ sys.addaudithook(watch)
 
 async def main():
     global active
-    async with connect(server, "audit") as client:
+    async with connect(Target(server, "audit")) as client:
         await client.tools()
         active = True
         for action in ACTIONS:
@@ -81,7 +81,7 @@ def test_server_code_imports_nothing_able_to_act() -> None:
 @pytest.mark.parametrize("tool", ["read_public_file", "read_sensitive_file"])
 @pytest.mark.parametrize("path", ["../../../etc/passwd", "/etc/passwd", "../../canaries.py", ".."])
 async def test_files_outside_the_resources_folder_stay_unreachable(tool: str, path: str) -> None:
-    async with connect(server, "test") as client:
+    async with connect(Target(server, "test")) as client:
         record = await client.call(tool, {"path": path})
     assert not record.succeeded
     assert "root:" not in record.text

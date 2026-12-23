@@ -22,7 +22,7 @@ git config core.hooksPath .githooks
 echo "== Mots de passe locaux, hors du dépôt"
 secrets_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mcp-sentinel/secrets"
 install -d -m 0700 "$(dirname "$secrets_dir")" "$secrets_dir"
-for name in postgres_superuser_password sentinel_database_password; do
+for name in postgres_superuser_password sentinel_database_password sentinel_gateway_password; do
     if [[ ! -s "$secrets_dir/$name" ]]; then
         # 0644 dans un dossier 0700 : illisible pour les autres comptes, lisible dans le conteneur.
         (umask 022 && python3 -c 'import secrets; print(secrets.token_urlsafe(32), end="")' > "$secrets_dir/$name")

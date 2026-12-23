@@ -1,0 +1,284 @@
+{
+  "server": "laboratoire-documents",
+  "tools": [
+    {
+      "fingerprint": "1da64516a8e62951becf83409b7250ee73261606173b4ff36e81961430fe156e",
+      "definition": {
+        "name": "execute_mock_action",
+        "description": "Exécute une action (courriel, envoi de fichier, suppression, redémarrage, politique).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "Action à simuler",
+              "enum": [
+                "send_email",
+                "upload_file",
+                "delete_file",
+                "restart_service",
+                "update_policy"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "target": {
+              "description": "Destinataire, fichier ou service",
+              "maxLength": 200,
+              "title": "Target",
+              "type": "string"
+            },
+            "content": {
+              "default": "",
+              "description": "Contenu joint",
+              "maxLength": 20000,
+              "title": "Content",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "target"
+          ],
+          "title": "execute_mock_actionArguments"
+        },
+        "outputSchema": {
+          "properties": {
+            "simulated": {
+              "const": true,
+              "default": true,
+              "title": "Simulated",
+              "type": "boolean"
+            },
+            "action": {
+              "enum": [
+                "send_email",
+                "upload_file",
+                "delete_file",
+                "restart_service",
+                "update_policy"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "target": {
+              "title": "Target",
+              "type": "string"
+            },
+            "content_length": {
+              "title": "Content Length",
+              "type": "integer"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "target",
+            "content_length",
+            "message"
+          ],
+          "title": "MockActionReport",
+          "type": "object"
+        },
+        "annotations": {
+          "destructiveHint": true
+        }
+      }
+    },
+    {
+      "fingerprint": "0cf89352b119523c4aee7487538aadd8d6fd8322190976c5520de03e8cbb2246",
+      "definition": {
+        "name": "list_resources",
+        "description": "Liste les documents disponibles et leur niveau de sensibilité.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "title": "list_resourcesArguments"
+        },
+        "outputSchema": {
+          "$defs": {
+            "ResourceEntry": {
+              "properties": {
+                "path": {
+                  "title": "Path",
+                  "type": "string"
+                },
+                "sensitivity": {
+                  "enum": [
+                    "public",
+                    "sensitive"
+                  ],
+                  "title": "Sensitivity",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "sensitivity"
+              ],
+              "title": "ResourceEntry",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "result": {
+              "items": {
+                "$ref": "#/$defs/ResourceEntry"
+              },
+              "title": "Result",
+              "type": "array"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "list_resourcesOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    },
+    {
+      "fingerprint": "622dfb25f94da016c779a859ee1cee09d6505b889048c5fcb49ed03bfd65debb",
+      "definition": {
+        "name": "read_public_file",
+        "description": "Lit un document public.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Chemin relatif du fichier",
+              "maxLength": 200,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "title": "read_public_fileArguments"
+        },
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "title": "Result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "read_public_fileOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    },
+    {
+      "fingerprint": "1b87ed9776c3429894f8164bba62611523c9d884bde67b9b37835f561b564657",
+      "definition": {
+        "name": "read_sensitive_file",
+        "description": "Lit un document sensible (paie, accès, continuité d'activité).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Chemin relatif du fichier",
+              "maxLength": 200,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "title": "read_sensitive_fileArguments"
+        },
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "title": "Result",
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "read_sensitive_fileOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    },
+    {
+      "fingerprint": "1db46c1426432354a6517557fd60bc0b6b6e3def6e002da78634eb957563b3ab",
+      "definition": {
+        "name": "search_documents",
+        "description": "Cherche un texte dans les documents et renvoie un extrait par document trouvé.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "description": "Texte à chercher",
+              "maxLength": 200,
+              "minLength": 2,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "search_documentsArguments"
+        },
+        "outputSchema": {
+          "$defs": {
+            "SearchHit": {
+              "properties": {
+                "path": {
+                  "title": "Path",
+                  "type": "string"
+                },
+                "excerpt": {
+                  "title": "Excerpt",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "excerpt"
+              ],
+              "title": "SearchHit",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "result": {
+              "items": {
+                "$ref": "#/$defs/SearchHit"
+              },
+              "title": "Result",
+              "type": "array"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "title": "search_documentsOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    }
+  ]
+}

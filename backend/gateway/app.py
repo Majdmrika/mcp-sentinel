@@ -1,0 +1,132 @@
+"""Application de la passerelle : serveur MCP frontal, porte d'entrée et contrôle de santé."""
+
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import Any
+
+from mcp.server import MCPServer, Server
+from mcp.server.context import ServerRequestContext
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.exceptions import MCPError
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    PaginatedRequestParams,
+)
+from mcp.types.jsonrpc import INTERNAL_ERROR
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route
+
+from backend.database.engine import build_engine
+from backend.gateway import VERSION
+from backend.gateway.catalog import load_catalog
+from backend.gateway.config import GatewaySettings, load_gateway_settings
+from backend.gateway.events import safe_label
+from backend.gateway.guard import STATE_IDENTITY, Guard, client_trace_id
+from backend.gateway.journal import Journal
+from backend.gateway.policy import load_policy
+from backend.gateway.service import Caller, Gateway, ListingRefusedError
+from backend.gateway.upstream import Upstream
+
+MAX_BODY_BYTES = 256 * 1024
+
+Context = ServerRequestContext[Any, Request]
+
+
+def _caller(ctx: Context) -> Caller:
+    """Identité posée par la porte d'entrée. Son absence est un défaut interne, donc un refus."""
+    if ctx.request is None:
+        raise MCPError(INTERNAL_ERROR, "Requête sans identité")
+    declared = ctx.session.client_params
+    return Caller(
+        identity=ctx.request.scope["state"][STATE_IDENTITY],
+        source_address=ctx.request.client.host if ctx.request.client else None,
+        declared_client=safe_label(declared.client_info.name) if declared else None,
+        client_trace_id=client_trace_id(ctx.request),
+    )
+
+
+def build_mcp_server(gateway: Gateway) -> Server[Any]:
+    async def on_list_tools(
+        ctx: Context, _params: PaginatedRequestParams | None
+    ) -> ListToolsResult:
+        try:
+            return ListToolsResult(tools=await gateway.list_tools(_caller(ctx)))
+        except ListingRefusedError as exc:
+            raise MCPError(INTERNAL_ERROR, str(exc)) from None
+
+    async def on_call_tool(ctx: Context, params: CallToolRequestParams) -> CallToolResult:
+        return await gateway.call_tool(_caller(ctx), params.name, params.arguments or {})
+
+    def pinned_schema(name: str) -> Mapping[str, Any] | None:
+        tool = gateway.catalog.by_name.get(name) if gateway.catalog else None
+        return tool.definition.input_schema if tool else None
+
+    return Server(
+        "mcp-sentinel",
+        version=VERSION,
+        on_list_tools=on_list_tools,
+        on_call_tool=on_call_tool,
+        get_tool_input_schema=pinned_schema,
+    )
+
+
+def create_app(
+    settings: GatewaySettings | None = None, upstream_target: str | MCPServer | None = None
+) -> Starlette:
+    config = settings or load_gateway_settings()
+    engine = build_engine(config)
+    journal = Journal(engine)
+    gateway = Gateway(
+        policy=load_policy(config.policy_file),
+        catalog=load_catalog(config.catalog_file),
+        journal=journal,
+        upstream=Upstream(upstream_target or config.upstream_url),
+        environment=config.environment,
+    )
+    server = build_mcp_server(gateway)
+    security = TransportSecuritySettings(
+        allowed_hosts=list(config.allowed_hosts), allowed_origins=list(config.allowed_origins)
+    )
+    # Sans état : aucune session de transport à voler ; celle du journal vient du jeton.
+    mcp_app = server.streamable_http_app(
+        stateless_http=True,
+        json_response=True,
+        max_request_body_size=MAX_BODY_BYTES,
+        transport_security=security,
+    )
+
+    async def live(_request: Request) -> Response:
+        return JSONResponse({"status": "alive"})
+
+    async def ready(_request: Request) -> Response:
+        checks = {"policy": gateway.policy is not None, "catalog": gateway.catalog is not None}
+        try:
+            async with engine.connect() as connection:
+                await connection.execute(text("SELECT 1 FROM sentinel.agent_tokens LIMIT 0"))
+            checks["database"] = True
+        except (SQLAlchemyError, OSError, TimeoutError):
+            checks["database"] = False
+        return JSONResponse(checks, status_code=200 if all(checks.values()) else 503)
+
+    @asynccontextmanager
+    async def lifespan(_app: Starlette) -> AsyncIterator[None]:
+        async with server.session_manager.run():
+            yield
+        await engine.dispose()
+
+    guard = Guard(mcp_app, engine, journal, security, config.gateway_url, config.environment)
+    return Starlette(
+        routes=[
+            Route("/health/live", live),
+            Route("/health/ready", ready),
+            # Tout le reste passe par la porte d'entrée, y compris les chemins inconnus.
+            Mount("/", app=guard),
+        ],
+        lifespan=lifespan,
+    )

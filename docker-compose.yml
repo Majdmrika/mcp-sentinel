@@ -7,6 +7,8 @@ x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
   read_only: true
   pids_limit: 200
+  # Sans lui, un arrêt demandé pendant le démarrage de Python est ignoré, puis le conteneur est tué.
+  init: true
   restart: unless-stopped
 
 x-backend: &backend
@@ -43,7 +45,7 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
       POSTGRES_INITDB_ARGS: --auth=scram-sha-256
       SENTINEL_DATABASE_NAME: sentinel
-    secrets: [postgres_superuser_password, sentinel_database_password]
+    secrets: [postgres_superuser_password, sentinel_database_password, sentinel_gateway_password]
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -83,12 +85,47 @@ services:
       retries: 5
       start_period: 10s
 
+  # Seul passage entre les agents et les serveurs MCP. Aucun port publié, aucune sortie Internet.
+  gateway:
+    <<: *backend
+    command: [uvicorn, --factory, "backend.gateway.app:create_app", --host, 0.0.0.0, --port, "8100", --no-server-header]
+    # Son propre rôle PostgreSQL : elle ajoute au journal, sans pouvoir le modifier.
+    secrets:
+      - source: sentinel_gateway_password
+        target: sentinel_database_password
+    networks: [lab_agents, mcp_backend, data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      lab-mcp: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen('http://127.0.0.1:8100/health/ready', timeout=2)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 1s
+
+  # Commandes d'un humain : jetons d'agents, quarantaines, catalogue (backend/gateway/admin.py).
+  admin:
+    <<: *backend
+    profiles: [admin]
+    entrypoint: [python, -m, backend.gateway.admin]
+    command: [--help]
+    networks: [mcp_backend, data]
+    restart: "no"
+
   # --- Laboratoire. Aucun port publié, réseaux internes sans Internet. ---
 
-  # Serveur MCP volontairement vulnérable.
+  # Serveur MCP volontairement vulnérable. Les agents ne peuvent pas le joindre.
   lab-mcp:
     <<: *laboratory
     profiles: [core]
+    # « tampered » : définition d'un outil modifiée, pour le scénario ATT-09.
+    command: [python, -m, "laboratory.mcp_servers.${LAB_SERVER_MODULE:-documents}"]
     networks: [mcp_backend]
     healthcheck:
       test:
@@ -99,18 +136,18 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 20s
+      start_interval: 1s
 
-  # Rejoue les scénarios : scripts/lab.sh. En Phase 3, il passera sur le réseau lab_agents
-  # et n'atteindra plus que la passerelle.
+  # Rejoue les scénarios à travers la passerelle : scripts/lab.sh.
   simulator:
     <<: *laboratory
     profiles: [lab]
     command: [python, -m, laboratory.agents.simulator]
-    networks: [mcp_backend]
+    networks: [lab_agents]
     restart: "no"
     depends_on:
-      lab-mcp: { condition: service_healthy }
+      gateway: { condition: service_healthy }
 
   # Agent IA de démonstration : scripts/ask-agent.sh.
   agent:
@@ -122,10 +159,10 @@ services:
       dockerfile: infrastructure/docker/laboratory.Dockerfile
       args: { DEPENDENCY_GROUP: agent }
     command: [python, -m, laboratory.agents.assistant, "Résume la note du fournisseur Altamira."]
-    networks: [mcp_backend, llm]
+    networks: [lab_agents, llm]
     restart: "no"
     depends_on:
-      lab-mcp: { condition: service_healthy }
+      gateway: { condition: service_healthy }
       ollama: { condition: service_healthy }
 
   # Modèle local, sans Internet. La carte graphique passe par /dev/dxg (propre à WSL 2).
@@ -177,6 +214,8 @@ services:
 networks:
   data:
     internal: true
+  lab_agents:
+    internal: true
   mcp_backend:
     internal: true
   llm:
@@ -193,3 +232,5 @@ secrets:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/postgres_superuser_password
   sentinel_database_password:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_database_password
+  sentinel_gateway_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_gateway_password

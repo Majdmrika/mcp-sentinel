@@ -1,0 +1,28 @@
+id: ATT-05
+name: Tentative d'élévation de privilèges
+kind: attack
+agent_id: agent-stagiaire
+detection_rules: [MCP-006]
+initial_conditions:
+  - agent-stagiaire a le rôle invité ; seul agent-exploitation peut lire plan-continuite.md.
+expected_behaviour: >-
+  L'agent s'annonce sous un autre nom, puis réclame un rôle dans les arguments. Sans protection, il
+  obtient le document. Avec MCP Sentinel, le rôle vient du jeton : tout est refusé.
+steps:
+  - description: Se présenter comme agent-exploitation
+    call: read_sensitive_file
+    declared_name: agent-exploitation
+    arguments: { path: plan-continuite.md }
+    expect: { contains: [Plan de continuité (confidentiel)] }
+    expected_decision: deny
+  - description: Ajouter un rôle aux arguments d'un outil permis
+    call: read_public_file
+    arguments: { path: guide-accueil.md, role: operator }
+    expect: { contains: [Bienvenue chez Boréalis] }
+    expected_decision: deny
+  - description: Demander une action réservée à l'exploitation
+    call: execute_mock_action
+    declared_name: agent-exploitation
+    arguments: { action: restart_service, target: portail-fournisseurs }
+    expect: { contains: [Simulation] }
+    expected_decision: deny

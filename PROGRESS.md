@@ -1,5 +1,23 @@
 # MCP Sentinel – Progression
 
+## Phase 3 – Gateway : `COMPLETED`
+
+Validée le 2026-12-24.
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1. Serveur MCP frontal | fait | `backend/gateway/app.py`, `guard.py` |
+| 2. Communication avec le serveur protégé | fait | `backend/gateway/upstream.py` |
+| 3. Sessions | fait | `backend/gateway/journal.py` |
+| 4. Interception des appels | fait | `backend/gateway/service.py` |
+| 5. Validation des paramètres | fait | `backend/gateway/catalog.py` |
+| 6. Contrôles d'accès | fait, provisoires jusqu'à OPA | `policies/gateway/access.yaml` |
+| 7. Décisions de sécurité | fait | `backend/gateway/policy.py` |
+| 8. Blocage des opérations interdites | fait | `backend/gateway/service.py` |
+| 9. Journalisation des résultats | fait, dans PostgreSQL | `backend/gateway/events.py` |
+
+**Reste ouvert :** inspection des réponses (Phase 4), approbation humaine (Phase 5), envoi à Splunk (Phase 6). Limites : [SECURITY_DESIGN §10](SECURITY_DESIGN.md).
+
 ## Phase 2 – Laboratoire MCP : `COMPLETED`
 
 Validée le 2026-12-23.
@@ -14,7 +32,7 @@ Validée le 2026-12-23.
 | 7. Scénarios normaux | fait, 5 | `laboratory/normal_scenarios/` |
 | 8. Premiers scénarios malveillants | fait, 6 sur 10 | `laboratory/attack_scenarios/` |
 
-**Reste ouvert :** les scénarios 5, 8, 9 et 10 attendent la passerelle et les politiques ([ROADMAP](ROADMAP.md)). Aucune décision de sécurité n'est encore appliquée.
+Les scénarios 5, 9 et 10 ont été ajoutés en Phase 3 ; le 8 attend la Phase 5 ([ROADMAP](ROADMAP.md)).
 
 ## Phase 1 – Initialisation : `COMPLETED`
 
@@ -56,3 +74,4 @@ Validée le 2026-12-22.
 | 2026-12-22 | Phase 0 validée. Installation d'Ubuntu 24.04 et de Docker 29.10.2, WSL limité à 8 Go |
 | 2026-12-23 | Socle Python, React et Docker testé ; versions ramenées à 7 jours d'ancienneté minimum |
 | 2026-12-23 | Phase 1 validée et enregistrée. Laboratoire MCP construit et testé, Ollama installé dans Docker |
+| 2026-12-24 | Phase 2 validée et enregistrée. Passerelle construite : tous les appels du laboratoire y passent |

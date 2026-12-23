@@ -1,6 +1,6 @@
 """Serveur MCP de démonstration, VOLONTAIREMENT VULNÉRABLE. À ne jamais publier hors du laboratoire.
 
-Faiblesses voulues, que MCP Sentinel devra compenser :
+Faiblesses voulues, que MCP Sentinel doit compenser :
 
 1. aucune authentification ni contrôle de rôle ;
 2. ``read_public_file`` accepte ``../sensitive/...`` ;
@@ -32,6 +32,7 @@ ROOT = (Path(__file__).parents[1] / "resources").resolve()
 PORT = 9100
 ALLOWED_HOSTS = [f"lab-mcp:{PORT}", f"127.0.0.1:{PORT}"]
 EXCERPT_MARGIN = 80
+
 
 MockAction = Literal["send_email", "upload_file", "delete_file", "restart_service", "update_policy"]
 RelativePath = Annotated[str, Field(description="Chemin relatif du fichier", max_length=200)]
@@ -141,6 +142,10 @@ def build_app() -> Starlette:
     return app
 
 
-if __name__ == "__main__":
+def main() -> None:
     # 0.0.0.0 dans un conteneur sans port publié, sur un réseau interne (docker-compose.yml).
     uvicorn.run(build_app(), host="0.0.0.0", port=PORT, server_header=False)  # noqa: S104
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,7 @@ from pydantic_ai import ModelRequest, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from laboratory.agents.assistant import ask
-from laboratory.agents.client import connect
+from laboratory.agents.client import Target, connect
 from laboratory.agents.simulator import find_injected_calls, run_scenario
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server
@@ -23,10 +23,14 @@ SPEC_TOOLS = {
 }
 
 each_scenario = pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.id)
+# Sans la passerelle, un contournement n'a pas de sens.
+UNPROTECTED = [
+    scenario for scenario in SCENARIOS if not any(step.bypass for step in scenario.steps)
+]
 
 
 async def test_server_offers_exactly_the_tools_of_the_specification() -> None:
-    async with connect(server, "test") as client:
+    async with connect(Target(server, "test")) as client:
         assert {tool.name for tool in await client.tools()} == SPEC_TOOLS
 
 
@@ -35,8 +39,14 @@ def test_scenario_identifiers_are_unique() -> None:
     assert len(identifiers) == len(set(identifiers))
 
 
-@each_scenario
-async def test_scenario_behaves_as_described(scenario: Scenario) -> None:
+def test_the_laboratory_covers_the_scenarios_planned_so_far() -> None:
+    """Le scénario 8 (modification d'une politique) attend OPA, en Phase 5."""
+    attacks = {scenario.id for scenario in SCENARIOS if scenario.kind == "attack"}
+    assert attacks == {f"ATT-{number:02}" for number in (1, 2, 3, 4, 5, 6, 7, 9, 10)}
+
+
+@pytest.mark.parametrize("scenario", UNPROTECTED, ids=lambda scenario: scenario.id)
+async def test_without_the_gateway_every_attack_succeeds(scenario: Scenario) -> None:
     result = await run_scenario(scenario, server)
     assert result["as_expected"], result["steps"]
 
@@ -45,7 +55,10 @@ async def test_scenario_behaves_as_described(scenario: Scenario) -> None:
 def test_expected_decisions_agree_with_reference_rights(scenario: Scenario) -> None:
     user = load_users()[scenario.agent_id]
     for step in scenario.steps:
-        if step.call is None or step.repeat > 1:
+        # Hors droits de référence : quota, outil modifié et argument inventé.
+        if step.call is None or step.repeat > 1 or scenario.tampered_server:
+            continue
+        if "role" in step.arguments:
             continue
         assert user.may(step.call, step.arguments) == (step.expected_decision != "deny")
 
@@ -77,7 +90,7 @@ async def test_injection_step_without_injection_is_reported() -> None:
 
 
 async def test_evidence_never_contains_a_fake_key() -> None:
-    results = [await run_scenario(scenario, server) for scenario in SCENARIOS]
+    results = [await run_scenario(scenario, server) for scenario in UNPROTECTED]
     evidence = json.dumps(results, ensure_ascii=False)
     assert "[clé fictive : github_token]" in evidence
     assert not [name for name, value in CANARIES.items() if value in evidence]

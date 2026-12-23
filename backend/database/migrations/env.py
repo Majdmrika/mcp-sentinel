@@ -6,6 +6,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 from backend.core.config import load_settings
+from backend.database import models  # noqa: F401 - déclare les tables à comparer
 from backend.database.base import SCHEMA, Base
 from backend.database.engine import build_engine
 

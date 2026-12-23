@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 2 sur 12.** Le socle et le laboratoire existent. La passerelle, la détection et Splunk ne sont pas encore développés : **rien ne protège encore le serveur de démonstration**, volontairement vulnérable et isolé. Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 3 sur 12.** La passerelle authentifie les agents, contrôle chaque appel et le journalise. **Elle n'inspecte pas encore le contenu des réponses**, et rien n'est encore envoyé à Splunk. Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -38,7 +38,7 @@ memory=8GB
 ## Laboratoire
 
 ```powershell
-wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 11 scénarios
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 14 scénarios
 wsl -d Ubuntu-24.04 -- bash scripts/lab.sh ATT-01     # un seul
 ```
 
@@ -49,7 +49,20 @@ wsl -d Ubuntu-24.04 -- bash scripts/pull-model.sh     # une fois, 2,1 Go
 wsl -d Ubuntu-24.04 -- bash scripts/ask-agent.sh "Résume le document note-fournisseur.md."
 ```
 
-La première question prend une à deux minutes, le temps de charger le modèle, puis 8 à 10 secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
+Un second argument choisit l'agent, par exemple `agent-rh`. La première question prend environ trois minutes, le temps de charger le modèle, puis une vingtaine de secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
+
+## Administrer la passerelle
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin issue-tokens --by VotreNom essai=agent-rh
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin revoke-tokens --by VotreNom agent-rh
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin release-tool --by VotreNom --reason "vérifié" search_documents
+```
+
+- Droits des agents : [policies/gateway/access.yaml](policies/gateway/access.yaml). Relancer la passerelle avec `--build` après une modification.
+- Outils approuvés : [policies/gateway/catalog.json](policies/gateway/catalog.json). Si une définition change légitimement, `admin approve-catalog` affiche le nouveau catalogue : le relire, puis remplacer le fichier.
+
+Base créée avant la Phase 3 : relancer `scripts/setup-dev.sh`, démarrer `postgres`, puis exécuter une fois `docker compose exec postgres bash /docker-entrypoint-initdb.d/20-gateway-role.sh`.
 
 ## Vérifier
 
@@ -65,7 +78,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | Document | Contenu |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Flux, décisions, réseaux, ports, mémoire |
-| [SECURITY_DESIGN.md](SECURITY_DESIGN.md) | Menaces et contrôles prévus |
+| [SECURITY_DESIGN.md](SECURITY_DESIGN.md) | Menaces, contrôles et limites connues |
 | [SECURITY.md](SECURITY.md) | Consignes de sécurité pour contribuer |
 | [TECH_STACK.md](TECH_STACK.md) | Versions, compatibilité, licences |
 | [ROADMAP.md](ROADMAP.md) | Phases et preuves attendues |

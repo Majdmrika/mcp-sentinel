@@ -10,8 +10,8 @@
 | 0 | Analyse et préparation | `COMPLETED` (validée le 2026-12-22) | 1 | – |
 | 1 | Initialisation | `COMPLETED` (validée le 2026-12-23) | 1 | Validation, WSL et Docker |
 | 2 | Laboratoire MCP | `COMPLETED` (validée le 2026-12-23) | 2 | 1 |
-| 3 | Gateway | `IN_PROGRESS` | 3 | 2 |
-| 4 | Security Engine | `NOT_STARTED` | 4 | 3 |
+| 3 | Gateway | `COMPLETED` (validée le 2026-12-24) | 3 | 2 |
+| 4 | Security Engine | `IN_PROGRESS` | 4 | 3 |
 | 5 | Policy Engine | `NOT_STARTED` | 4 | 3 |
 | 6 | Splunk SIEM | `NOT_STARTED` | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
@@ -46,14 +46,14 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 
 **Preuve :** scénarios normaux et premiers scénarios malveillants rejouables ; un conteneur du laboratoire ne peut pas joindre Internet. Résultats dans [TESTING.md](TESTING.md).
 
-**Scénarios restants**, impossibles à jouer sans le composant qu'ils visent : 5 (élévation de privilèges), 9 (métadonnées d'un outil) et 10 (contournement) en Phase 3 ; 8 (modification d'une politique) en Phase 5.
+**Scénarios restants**, impossibles à jouer sans le composant qu'ils visent : 5, 9 et 10 ajoutés en Phase 3 ; 8 (modification d'une politique) en Phase 5.
 
 ### Phase 3 – Gateway
 
 - Serveur bas niveau du SDK v2, validation de schéma, catalogue épinglé, sessions, outbox.
 - Contrôle d'accès provisoire en refus par défaut, remplacé par OPA en Phase 5.
 
-**Preuve :** 100 % des appels passent par la passerelle ; une connexion directe au serveur MCP échoue ; un client d'ancienne version subit les mêmes contrôles.
+**Preuve :** 100 % des appels passent par la passerelle ; une connexion directe au serveur MCP échoue ; un client d'ancienne version subit les mêmes contrôles. Résultats dans [TESTING.md](TESTING.md).
 
 ### Phase 4 – Security Engine
 

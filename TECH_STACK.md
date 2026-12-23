@@ -31,6 +31,7 @@
 | uv | 0.13.15 | Installation et verrouillage des dépendances Python |
 | Python | 3.12 | Le SDK MCP v2 exige 3.11 ou plus |
 | `mcp` | 2.3.0 | La 2.4.0 a moins de 7 jours |
+| `jsonschema`, `referencing` | 4.26.0, 0.37.0 | Validation des arguments ; déjà requis par `mcp` |
 | FastAPI / Uvicorn | 0.168.1 / 0.57.0 | |
 | Pydantic | 2.14.4 | |
 | SQLAlchemy / Alembic / asyncpg | 2.1.10 / 1.20.1 / 0.32.0 | |

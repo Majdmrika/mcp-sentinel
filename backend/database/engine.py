@@ -34,9 +34,14 @@ def build_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
         settings.database_url,
         pool_pre_ping=True,
+        # Une erreur SQL ne doit pas recopier ses paramètres dans les journaux techniques.
+        hide_parameters=True,
         connect_args={
             "timeout": CONNECT_TIMEOUT_SECONDS,
             "command_timeout": COMMAND_TIMEOUT_SECONDS,
+            # Le rôle « sentinel » porte le nom de son schéma, que PostgreSQL prendrait alors pour
+            # schéma par défaut : Alembic ne reconnaîtrait plus ses propres tables.
+            "server_settings": {"search_path": "public"},
         },
     )
 

@@ -23,7 +23,7 @@ flowchart TB
     AG["Agent IA de laboratoire<br/>PydanticAI + client MCP"]
     SIM["Simulateurs déterministes<br/>(10 scénarios)"]
     AG --> LLM
-    GW["MCP Sentinel Gateway<br/>+ Security Engine (en processus)"]
+    GW["MCP Sentinel Gateway<br/>+ Security Engine (en processus, Phase 4)"]
     OPA["Open Policy Agent"]
     LAB["Serveur(s) MCP de laboratoire<br/>réseau interne, aucun port publié"]
     PG[("PostgreSQL<br/>état + outbox")]
@@ -56,19 +56,27 @@ Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, 
 
 ## 3. Traitement d'un appel d'outil
 
-| # | Étape | En cas d'échec |
-|---|---|---|
-| 1 | Contrôle `Origin` et `Host`, taille de requête, cohérence en-têtes/corps | 403, ou 400 `HeaderMismatch` (-32020) |
-| 2 | Authentification de l'agent (jeton propre à la passerelle, audience vérifiée) | 401 |
-| 3 | Attribution de `session_id`, `correlation_id`, `event_id` | refus |
-| 4 | Outil présent au catalogue approuvé, empreinte de sa définition inchangée | refus (indice de *tool poisoning*) |
-| 5 | Validation des arguments contre le schéma JSON **épinglé** | refus |
-| 6 | Détection sur la requête, calcul du score de risque | refus si un détecteur échoue |
-| 7 | Décision OPA (identité, outil, ressource, sensibilité, score) | refus |
-| 8 | Écriture durable de l'événement de décision | refus |
-| 9 | Exécution par le serveur MCP, avec délai maximal | erreur journalisée |
-| 10 | Inspection de la réponse : secrets, données personnelles, injection indirecte | réponse masquée ou bloquée |
-| 11 | Écriture de l'événement de résultat, réponse à l'agent | – |
+Du contrôle le moins coûteux au plus coûteux ; le premier refus arrête tout.
+
+| # | Étape | En cas d'échec | Phase |
+|---|---|---|---|
+| 1 | `Host`, `Origin`, type de contenu, taille | 421, 403, 400, 413 | 3 |
+| 2 | Jeton de l'agent : empreinte, expiration, révocation, audience | 401, motif précis dans le journal seulement | 3 |
+| 3 | Cohérence des en-têtes et du corps (SDK) | 400, `HeaderMismatch` (-32020) | 3 |
+| 4 | Attribution de `session_id` et `correlation_id` | refus | 3 |
+| 5 | Politique et catalogue chargés, agent connu, quota par minute | refus | 3 |
+| 6 | Outil au catalogue et permis à ce rôle | refus | 3 |
+| 7 | Arguments conformes au schéma **approuvé**, aucun argument inconnu | refus | 3 |
+| 8 | Ressource visée : nom sûr, puis autorisée | refus | 3, puis OPA en Phase 5 |
+| 9 | Définitions actuelles du serveur identiques au catalogue | quarantaine de l'outil et refus | 3 |
+| 10 | Détection sur la requête, calcul du score de risque | refus si un détecteur échoue | 4 |
+| 11 | Écriture durable de la décision | refus | 3 |
+| 12 | Exécution par le serveur MCP, 10 s au plus | erreur journalisée, sans détail pour l'agent | 3 |
+| 13 | Réponse limitée au texte et à 1 Mo | réponse retenue | 3 |
+| 14 | Inspection de la réponse : secrets, données personnelles, injection indirecte | réponse masquée ou bloquée | 4 |
+| 15 | Écriture durable du résultat, puis réponse à l'agent | réponse retenue | 3 |
+
+Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 15), `policy.py`, `catalog.py`, `journal.py`.
 
 La décision finale est **la plus restrictive** entre le moteur de détection et OPA. Un score faible ne peut jamais transformer un DENY en ALLOW.
 
@@ -98,21 +106,36 @@ L'appel n'est pas maintenu en attente. La passerelle répond par une erreur lisi
 | ADR-16 | Aucune version publiée depuis moins de 7 jours | Réduit le risque d'adopter un paquet piégé (R-15) |
 | ADR-17 | Ollama et l'agent IA dans Docker, sur réseaux internes, et non sous Windows | Sous Windows, l'agent n'aurait pu joindre le serveur vulnérable qu'en publiant son port ; le modèle n'a ainsi aucun accès à Internet |
 | ADR-18 | Fausses clés du laboratoire calculées à l'exécution | Détectables comme de vraies clés, sans jamais figurer dans le dépôt |
+| ADR-19 | Rôle PostgreSQL `sentinel_gateway`, distinct du propriétaire | La passerelle est exposée aux agents : elle ajoute au journal sans pouvoir le lire, le modifier ni l'effacer, ne crée pas de jeton et ne lève pas de quarantaine |
+| ADR-20 | Catalogue d'outils approuvé, versionné dans Git (`policies/gateway/catalog.json`) | Les agents reçoivent la définition relue par un humain, jamais celle du serveur ; tout écart isole l'outil |
+| ADR-21 | `correlation_id` toujours créé par la passerelle | Repris de l'agent, il lui permettrait de brouiller l'enquête ; son `traceparent` est gardé à part, comme indice |
+| ADR-22 | Passerelle non publiée sur Windows | Aucun client n'en a besoin ; elle n'a ainsi aucune sortie vers Internet |
+| ADR-23 | Jetons opaques d'une heure, émis par une commande, sans serveur OAuth | Un serveur d'autorisation serait disproportionné ici ; un jeton opaque se révoque immédiatement |
 
 ## 5. Sessions et corrélation
 
 | Champ | Origine | Usage |
 |---|---|---|
 | `agent_id` | Jeton authentifié | Identité fiable, clé principale de corrélation |
-| `session_id` | Passerelle : identifiant aléatoire lié à l'agent ; à défaut, session implicite fermée après inactivité | Regroupe les appels d'une même activité |
-| `correlation_id` | `traceparent` s'il est valide, sinon généré | Relie tous les événements d'un même appel |
+| `session_id` | Passerelle : identifiant aléatoire lié au jeton, renouvelé après 15 min d'inactivité ou 8 h | Regroupe les appels d'une même activité |
+| `correlation_id` | Passerelle, un par appel ; rendu à l'agent comme référence | Relie tous les événements d'un même appel |
+| `client_trace_id`, `declared_client` | Agent, donc non fiables | Indices pour l'enquête |
 | `event_id` | UUID généré à l'écriture | Dédoublonnage dans Splunk |
 
-Un agent qui omet ou falsifie son identifiant de session reste corrélé par `agent_id`.
+L'agent ne fournit ni son identité ni sa session : il ne peut donc ni les omettre ni les falsifier.
 
 ## 6. Événements et ingestion Splunk
 
-Le schéma du cahier des charges (§11) est conservé et complété par : `schema_version`, `user_id`, `mcp_server`, `resource`, `resource_sensitivity`, `tool_definition_hash`, `decision_source`, `policy_id`, `detections[]`, `atlas_techniques[]`, `args_hash`, `latency_ms`, `environment`. Les arguments bruts ne sont jamais envoyés : empreinte et aperçu masqué uniquement.
+Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. `risk_score`, `detections[]` et `atlas_techniques[]` s'ajouteront en Phase 4, avec les détecteurs qui les calculent.
+
+| Événement | Moment |
+|---|---|
+| `mcp_tool_decision` | Avant toute exécution, pour chaque appel |
+| `mcp_tool_execution` | Après l'exécution : résultat, taille, durée |
+| `mcp_tools_listed` | Liste des outils demandée |
+| `mcp_authentication_failed`, `mcp_request_rejected`, `mcp_requests_throttled` | Refus à la porte d'entrée |
+| `mcp_tool_quarantined`, `mcp_tool_released` | Définition modifiée, puis levée par un humain |
+| `mcp_token_issued`, `mcp_token_revoked` | Vie des jetons |
 
 | Index | Sourcetypes | Contenu |
 |---|---|---|
@@ -138,9 +161,9 @@ Ce classement est notre interprétation : Splunk publie les codes sans dire lesq
 
 | Réseau Docker | Type | Membres |
 |---|---|---|
-| `edge` | publié sur `127.0.0.1` | console, backend, passerelle, Splunk |
-| `lab_agents` | interne | simulateurs, passerelle |
-| `mcp_backend` | interne | passerelle, serveurs MCP de laboratoire. **En Phase 2, simulateur et agent y sont aussi** ; ils passent sur `lab_agents` en Phase 3 |
+| `edge` | publié sur `127.0.0.1` | console, backend, Splunk |
+| `lab_agents` | interne | simulateur, agent IA, passerelle |
+| `mcp_backend` | interne | passerelle, serveur MCP de laboratoire, `admin` (commandes d'un humain) |
 | `llm` | interne | agent, Ollama |
 | `download` | sortie Internet | téléchargement ponctuel du modèle, aucun autre service |
 | `control` | interne | passerelle, backend, OPA |
@@ -155,7 +178,7 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 |---|---|---|---|
 | 5173 | Console React (développement) | 10 | oui |
 | 8443 | Console React (production, HTTPS) | 10 | oui |
-| 8100 | Gateway, chemin `/mcp` | 3 | oui |
+| 8100 | Gateway, chemin `/mcp` | 3 | non |
 | 8200 | API backend | 3 | oui |
 | 8000 | Splunk Web | 6 | oui |
 | 8088 | Splunk HEC (HTTPS) | 6 | oui |

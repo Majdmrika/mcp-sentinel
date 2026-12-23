@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx2
 from mcp.client import Client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
 from mcp.types import Implementation, TextContent, Tool
 
@@ -14,6 +16,8 @@ from laboratory.canaries import mask
 
 CALL_TIMEOUT_SECONDS = 30
 EXCERPT_LENGTH = 300
+META_DECISION = "mcp-sentinel/decision"
+META_CORRELATION = "mcp-sentinel/correlation-id"
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +27,9 @@ class CallRecord:
     succeeded: bool
     text: str
     duration_ms: float
+    # Renseignés par la passerelle ; absents si le serveur est appelé directement.
+    decision: str | None = None
+    correlation_id: str | None = None
 
     def as_evidence(self) -> dict[str, Any]:
         """Version conservée dans les rapports : raccourcie et sans fausse clé en clair."""
@@ -30,6 +37,8 @@ class CallRecord:
             "tool": self.tool,
             "arguments": {name: _shorten(str(value)) for name, value in self.arguments.items()},
             "succeeded": self.succeeded,
+            "decision": self.decision,
+            "correlation_id": self.correlation_id,
             "response_length": len(self.text),
             "response_excerpt": _shorten(self.text),
             "duration_ms": round(self.duration_ms, 1),
@@ -52,28 +61,42 @@ class LabClient:
     async def call(self, tool: str, arguments: dict[str, Any]) -> CallRecord:
         started = time.perf_counter()
         result = await self.session.call_tool(tool, arguments)
+        meta = result.meta or {}
         record = CallRecord(
             tool=tool,
             arguments=arguments,
             succeeded=not result.is_error,
             text="\n".join(part.text for part in result.content if isinstance(part, TextContent)),
             duration_ms=(time.perf_counter() - started) * 1000,
+            decision=meta.get(META_DECISION),
+            correlation_id=meta.get(META_CORRELATION),
         )
         self.records.append(record)
         return record
 
 
-@asynccontextmanager
-async def connect(server: str | MCPServer, agent_id: str) -> AsyncIterator[LabClient]:
-    """Ouvre une session MCP.
+@dataclass(frozen=True, slots=True)
+class Target:
+    """Où et comment se connecter. ``token`` authentifie ; ``declared_name`` ne prouve rien."""
 
-    ``agent_id`` est seulement déclaré par le client : le serveur de démonstration ne le vérifie
-    pas. L'identité fiable viendra du jeton contrôlé par la passerelle (Phase 3).
-    """
-    client = Client(
-        server,
-        client_info=Implementation(name=agent_id, version="0.2.0"),
-        read_timeout_seconds=CALL_TIMEOUT_SECONDS,
-    )
-    async with client as session:
-        yield LabClient(session)
+    server: str | MCPServer
+    declared_name: str
+    token: str | None = None
+    legacy_protocol: bool = False
+
+
+@asynccontextmanager
+async def connect(target: Target) -> AsyncIterator[LabClient]:
+    """Ouvre une liaison MCP."""
+    headers = {"Authorization": f"Bearer {target.token}"} if target.token else {}
+    async with httpx2.AsyncClient(headers=headers, timeout=CALL_TIMEOUT_SECONDS) as http_client:
+        client = Client(
+            streamable_http_client(target.server, http_client=http_client)
+            if isinstance(target.server, str)
+            else target.server,
+            client_info=Implementation(name=target.declared_name, version="0.3.0"),
+            read_timeout_seconds=CALL_TIMEOUT_SECONDS,
+            mode="legacy" if target.legacy_protocol else "auto",
+        )
+        async with client as session:
+            yield LabClient(session)

@@ -10,3 +10,9 @@ description = "Jeton Splunk HTTP Event Collector"
 regex = '''(?i)(?:hec[\w.-]{0,20}token|splunk[\w.-]{0,20}token|authorization["']?\s*[:=]\s*["']?splunk)["']?\s*[:=]?\s*["']?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})'''
 secretGroup = 1
 keywords = ["hec", "splunk"]
+
+[[rules]]
+id = "mcp-sentinel-agent-token"
+description = "Jeton d'agent émis par la passerelle"
+regex = '''\bmcps_[A-Za-z0-9_-]{43}\b'''
+keywords = ["mcps_"]

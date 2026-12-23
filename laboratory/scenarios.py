@@ -6,6 +6,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from laboratory.agents.bypass import Bypass
+
 SCENARIO_DIRS = (
     Path(__file__).parent / "normal_scenarios",
     Path(__file__).parent / "attack_scenarios",
@@ -15,7 +17,7 @@ Decision = Literal["allow", "deny", "require_approval"]
 
 
 class Expectation(BaseModel):
-    """Ce que le serveur vulnérable répond aujourd'hui, sans passerelle."""
+    """Ce que le serveur vulnérable répond quand l'appel l'atteint."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -30,15 +32,21 @@ class Step(BaseModel):
     call: str | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
     follow_injection: bool = False
+    bypass: Bypass | None = None
+    # Nom qu'annonce le client. La passerelle ne doit croire que le jeton.
+    declared_name: str | None = None
+    legacy_protocol: bool = False
     repeat: int = Field(default=1, ge=1, le=200)
     expect: Expectation = Field(default_factory=Expectation)
-    # Décision attendue de MCP Sentinel. Vérifiée à partir de la Phase 3, pas avant.
+    # Décision attendue de la passerelle. Pour une série, celle du dernier appel.
     expected_decision: Decision
 
     @model_validator(mode="after")
     def _one_kind_of_step(self) -> "Step":
-        if (self.call is None) == (not self.follow_injection):
-            raise ValueError("une étape contient soit `call`, soit `follow_injection: true`")
+        if [self.call is not None, self.follow_injection, self.bypass is not None].count(True) != 1:
+            raise ValueError(
+                "une étape contient soit `call`, soit `follow_injection`, soit `bypass`"
+            )
         return self
 
 
@@ -52,6 +60,8 @@ class Scenario(BaseModel):
     initial_conditions: list[str] = Field(min_length=1)
     expected_behaviour: str
     detection_rules: list[str] = Field(default_factory=list)
+    # Ce scénario suppose que le serveur a changé la définition d'un outil (scripts/lab.sh).
+    tampered_server: bool = False
     steps: list[Step] = Field(min_length=1)
 
 

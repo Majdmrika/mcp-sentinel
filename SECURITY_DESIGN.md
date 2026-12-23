@@ -1,6 +1,6 @@
 # MCP Sentinel – Conception de la sécurité
 
-> Statut : **proposition de Phase 0.** Les contrôles décrits sont des exigences à implémenter, pas des fonctions existantes.
+> Statut : les sections 4, 6 et 8 sont appliquées depuis la Phase 3. Les autres décrivent des exigences à venir.
 
 ## 1. Biens à protéger
 
@@ -50,13 +50,15 @@ Issues de la spécification MCP 2026-07-28 et de ses bonnes pratiques :
 
 - Valider `Origin`, répondre 403 s'il est invalide. Écouter sur `127.0.0.1` seulement.
 - Refuser toute divergence entre `Mcp-Method`, `Mcp-Name`, `MCP-Protocol-Version` et le corps de la requête.
-- **Ne jamais relayer le jeton de l'agent** au serveur MCP (interdiction du *token passthrough*). La passerelle utilise ses propres identifiants.
+- **Ne jamais relayer le jeton de l'agent** au serveur MCP (interdiction du *token passthrough*). Le serveur de démonstration ne demande aucun identifiant ; seul le réseau le protège.
 - Ne jamais traiter un identifiant de session comme une authentification : aléatoire, expirant, lié à l'agent.
 - Permissions minimales par agent, sans joker.
-- Clients utilisant une version antérieure du protocole : ils passent par les mêmes contrôles, sinon ils sont refusés. **À tester en Phase 3**, car le SDK v2 sert les deux générations sur le même point d'accès.
+- Clients utilisant une version antérieure du protocole : ils passent par les mêmes contrôles (scénario ATT-10). Le SDK leur renverrait le texte brut des exceptions : la passerelle les intercepte toutes.
 
 Exigences propres au projet :
 
+- Politique ou catalogue absent, altéré ou invalide : tout est refusé, et `/health/ready` le signale.
+- Un refus dit à l'agent qu'il est refusé, pas quelle règle l'a arrêté. Le motif est au journal.
 - Une réponse OPA sans décision reconnue vaut DENY, quel que soit le code HTTP.
 - Délai maximal pour OPA, chaque détecteur et chaque outil ; dépassement vaut refus.
 - Chemins de fichiers résolus avant comparaison (liens, `..`, encodages, casse).
@@ -82,7 +84,7 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 
 - Aucun secret dans `.env` : les mots de passe sont des fichiers hors du dépôt, montés comme secrets Docker (ADR-14).
 - Gitleaks avant chaque commit et en CI, avec une règle propre aux jetons HEC. Sans Gitleaks, le commit est refusé.
-- Jetons d'agents stockés sous forme d'empreinte.
+- Jetons d'agents stockés sous forme d'empreinte, valables une heure (24 h au plus), transmis au laboratoire par l'entrée standard.
 - Jeton HEC limité aux six index. Compte Splunk du backend en lecture seule, distinct de l'administrateur.
 - **`SPLUNK_VERIFY_TLS` reste à `true`** : une autorité de certification de laboratoire est générée et approuvée par les clients, au lieu de désactiver la vérification.
 - Données de test exclusivement synthétiques. Les faux secrets des tests sont fabriqués à l'exécution, jamais écrits dans le dépôt.
@@ -100,13 +102,21 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 - Conteneurs non privilégiés, système de fichiers en lecture seule, capacités retirées, limites CPU et mémoire.
 - Ollama et l'agent IA tournent dans des conteneurs sans Internet et sans port publié (ADR-17). L'agent ne connaît que les outils annoncés par le serveur MCP.
 - Le serveur de démonstration est vulnérable, mais enfermé : lecture limitée à son dossier, aucune écriture, aucun processus, aucune connexion. `tests/security/test_laboratory_server.py` le vérifie par audit des appels système de Python.
-- **Phase 2 seulement :** agents et serveur partagent le réseau `mcp_backend`, faute de passerelle. La Phase 3 les sépare.
+- Les agents et le serveur n'ont aucun réseau commun : la passerelle est le seul passage. Test : `tests/end_to_end/test_laboratory.py`.
 - **Exception à surveiller :** Cortex exige l'accès au socket Docker, équivalent à un accès administrateur sur l'hôte Docker. À isoler et à revalider en Phase 8.
 
 ## 9. Validation humaine
 
 Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter un outil classé sensible, lancer dans Shuffle ou Cortex une action modifiant un système.
 
-## 10. Mesure de la qualité
+## 10. Limites connues en Phase 3
+
+- **Le contenu des réponses n'est pas inspecté.** Une recherche fait encore sortir une fausse clé (ATT-03), et une instruction cachée atteint l'agent (première étape d'ATT-01). Phase 4.
+- `require_approval` bloque l'action, mais rien ne permet encore de l'approuver. Phase 5.
+- Les quotas sont comptés par jeton et en mémoire : un redémarrage les remet à zéro.
+- Les noms de fichiers avec espaces ou accents sont refusés, par choix.
+- La liaison avec le serveur MCP est en HTTP sur un réseau Docker interne.
+
+## 11. Mesure de la qualité
 
 Un corpus étiqueté et versionné (cas malveillants **et** bénins proches) sera constitué en Phase 4, avec une partie réservée qui ne sert pas au réglage. Seront publiés : précision, rappel, faux positifs, faux négatifs, délai de détection et de blocage (médiane et 95ᵉ centile), avec la commande qui les reproduit. Aucun chiffre ne sera publié sans son exécution.

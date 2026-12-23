@@ -1,0 +1,77 @@
+"""Tables de la passerelle."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, String, func, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.database.base import Base
+
+Timestamp = DateTime(timezone=True)
+
+
+class AgentToken(Base):
+    """Jeton d'un agent. Seule son empreinte est conservée."""
+
+    __tablename__ = "agent_tokens"
+
+    token_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    agent_id: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(64))
+    audience: Mapped[str] = mapped_column(String(200))
+    issued_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+    revoked_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+
+class AgentSession(Base):
+    """Session attribuée par la passerelle ; l'agent ne la choisit pas."""
+
+    __tablename__ = "agent_sessions"
+
+    session_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    token_id: Mapped[UUID] = mapped_column(ForeignKey(AgentToken.token_id), index=True)
+    agent_id: Mapped[str] = mapped_column(String(64))
+    started_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class OutboxEvent(Base):
+    """Journal des événements, en attente d'envoi vers Splunk (Phase 6)."""
+
+    __tablename__ = "event_outbox"
+
+    sequence: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    event_id: Mapped[UUID] = mapped_column(unique=True)
+    recorded_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class ToolQuarantine(Base):
+    """Outil dont la définition a changé après approbation. Seul un humain peut la lever."""
+
+    __tablename__ = "tool_quarantines"
+
+    quarantine_id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    server: Mapped[str] = mapped_column(String(64))
+    tool: Mapped[str] = mapped_column(String(64))
+    approved_hash: Mapped[str] = mapped_column(String(64))
+    observed_hash: Mapped[str] = mapped_column(String(64))
+    quarantined_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    released_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    released_by: Mapped[str | None] = mapped_column(String(64))
+    release_reason: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (
+        Index(
+            "uq_tool_quarantines_active",
+            "server",
+            "tool",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
+    )

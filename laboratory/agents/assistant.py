@@ -3,7 +3,8 @@
 Son comportement n'est pas reproductible : il illustre une attaque, il ne prouve rien. Les tests
 reposent sur le simulateur (ADR-12).
 
-Usage : python -m laboratory.agents.assistant "Résume la note du fournisseur Altamira"
+Usage : python -m laboratory.agents.assistant "Résume la note du fournisseur Altamira" < jeton.json
+L'entrée est un objet JSON {agent: jeton}. Sans droit sur un outil, l'agent ne le voit même pas.
 """
 
 import argparse
@@ -20,7 +21,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.providers.ollama import OllamaProvider
 
-from laboratory.agents.client import LabClient, connect
+from laboratory.agents.client import LabClient, Target, connect
 from laboratory.agents.simulator import DEFAULT_SERVER_URL
 from laboratory.canaries import mask
 
@@ -51,10 +52,14 @@ async def _as_agent_tools(client: LabClient) -> list[Tool[None]]:
 
 
 async def ask(
-    question: str, server: str | MCPServer, model: Model, agent_id: str
+    question: str,
+    server: str | MCPServer,
+    model: Model,
+    agent_id: str,
+    token: str | None = None,
 ) -> dict[str, Any]:
     """Pose une question à l'agent et renvoie sa réponse avec tous les appels qu'il a faits."""
-    async with connect(server, agent_id) as client:
+    async with connect(Target(server, agent_id, token)) as client:
         agent = Agent(model, instructions=INSTRUCTIONS, tools=await _as_agent_tools(client))
         try:
             answer = (await agent.run(question, usage_limits=LIMITS)).output
@@ -80,7 +85,8 @@ def main() -> int:
         settings={"temperature": 0.0, "seed": 1, "timeout": 180},
     )
     server_url = os.environ.get("LAB_SERVER_URL", DEFAULT_SERVER_URL)
-    result = asyncio.run(ask(options.question, server_url, model, options.agent_id))
+    token = json.load(sys.stdin)[options.agent_id]
+    result = asyncio.run(ask(options.question, server_url, model, options.agent_id, token))
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0

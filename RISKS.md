@@ -1,6 +1,6 @@
 # MCP Sentinel – Registre des risques
 
-> Révisé en fin de Phase 2, 2026-12-23. Probabilité (P) et impact (I) : faible, moyen, élevé. À réviser à chaque fin de phase.
+> Révisé en fin de Phase 3, 2026-12-24. Probabilité (P) et impact (I) : faible, moyen, élevé. À réviser à chaque fin de phase.
 
 | ID | Risque | P | I | Réponse | Échéance |
 |---|---|---|---|---|---|
@@ -23,6 +23,7 @@
 | R-17 | Modèle local trop faible pour appeler les outils correctement | moyen | faible | Constaté en Phase 2 : le modèle appelle les outils correctement, avec des erreurs qu'il corrige. Les tests reposent sur le simulateur | suivi |
 | R-18 | WSL s'arrête, conteneurs compris, quand aucun terminal Ubuntu n'est ouvert | élevé | moyen | Lancer la pile au premier plan ([README](README.md)) ; à traiter avant les recherches planifiées de Splunk | étape 6.1 |
 | R-19 | Ollama (2,4 Go) et Splunk (3,5 Go) ne tiennent pas ensemble confortablement | élevé | faible | Profil `llm` séparé, démarré seulement pour les démonstrations | étape 6.1 |
+| R-20 | Le journal PostgreSQL grossit sans purge jusqu'à son envoi vers Splunk | faible | moyen | Rafales limitées à la porte d'entrée ; purge après accusé de réception | Phase 6 |
 
 ## R-01 – Mémoire insuffisante pour les phases 7 à 9
 

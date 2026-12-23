@@ -12,9 +12,10 @@ COMPOSE: dict[str, Any] = yaml.safe_load((ROOT / "docker-compose.yml").read_text
 SERVICES: dict[str, dict[str, Any]] = COMPOSE["services"]
 
 # Services qui ne doivent jamais être joignables depuis la machine hôte (ARCHITECTURE.md §8).
-NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp", "ollama"}
+NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp", "ollama", "gateway"}
 # Tout ce qui exécute ou côtoie le serveur vulnérable et les agents.
 LABORATORY = {"lab-mcp", "simulator", "agent", "ollama"}
+AGENTS = {"simulator", "agent"}
 PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 each_service = pytest.mark.parametrize("name", sorted(SERVICES))
@@ -46,6 +47,24 @@ def test_laboratory_has_no_way_out(name: str) -> None:
         assert network != "data", f"{name} ne doit pas voir la base de données"
 
 
+def test_gateway_is_the_only_passage_to_the_mcp_server() -> None:
+    def members(network: str) -> set[str]:
+        return {name for name, service in SERVICES.items() if network in service["networks"]}
+
+    assert SERVICES["lab-mcp"]["networks"] == ["mcp_backend"]
+    # « admin » ne sert qu'à un humain et n'est relié à aucun agent.
+    assert members("mcp_backend") == {"lab-mcp", "gateway", "admin"}
+    assert members("lab_agents") == AGENTS | {"gateway"}
+    for name in AGENTS:
+        assert set(SERVICES[name]["networks"]) <= {"lab_agents", "llm"}
+
+
+def test_gateway_does_not_hold_the_owner_password() -> None:
+    assert [secret["source"] for secret in SERVICES["gateway"]["secrets"]] == [
+        "sentinel_gateway_password"
+    ]
+
+
 @each_service
 def test_containers_are_hardened(name: str) -> None:
     service = SERVICES[name]
@@ -53,6 +72,7 @@ def test_containers_are_hardened(name: str) -> None:
     assert "no-new-privileges:true" in service["security_opt"]
     assert service["read_only"] is True
     assert service.get("privileged", False) is False
+    assert service["init"] is True
     assert "mem_limit" in service
     assert not [v for v in service.get("volumes", []) if "docker.sock" in str(v)]
 

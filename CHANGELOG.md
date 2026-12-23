@@ -2,6 +2,17 @@
 
 ## [Non publié]
 
+### Phase 3 – Gateway (2026-12-24)
+
+- Passerelle MCP : authentification par jeton, sessions, quotas, validation des arguments, contrôle d'accès en refus par défaut.
+- Journal durable : décision écrite avant l'exécution, résultat écrit avant la réponse.
+- Catalogue d'outils approuvé et quarantaine d'un outil modifié.
+- Agents et serveur MCP placés sur des réseaux séparés.
+- Commandes d'administration : jetons, quarantaines, catalogue.
+- `lab.sh` conserve aussi le journal d'accès du serveur vulnérable, preuve que seule la passerelle lui parle.
+- Corrigé : un conteneur arrêté pendant son démarrage était tué au bout de 10 s.
+- Scénarios ATT-05, ATT-09 et ATT-10 ; décisions désormais vérifiées pour chaque scénario.
+
 ### Phase 2 – Laboratoire MCP (2026-12-23)
 
 - Serveur MCP de démonstration, volontairement vulnérable et enfermé, avec les cinq outils demandés.

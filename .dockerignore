@@ -5,6 +5,7 @@
 !uv.lock
 !backend/**
 !laboratory/**
+!policies/gateway/**
 !tools/requirements/uv.txt
 **/__pycache__
 **/.gitkeep

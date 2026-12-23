@@ -1,0 +1,131 @@
+"""Schéma commun des événements (cahier des charges §11, ARCHITECTURE.md §6).
+
+Les valeurs des arguments et des réponses n'y figurent jamais : empreintes, types et tailles
+seulement. Les noms fournis par l'agent sont réduits à un jeu de caractères sûr.
+"""
+
+import re
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated, Any, Literal, NamedTuple, Self
+from uuid import UUID, uuid4
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from backend.gateway.policy import Decision, Reason, Sensitivity
+
+_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}")
+# Forme d'une clé : longue suite sans séparateur contenant un chiffre, ou UUID (jeton HEC). C'est un
+# filet pour les noms choisis par l'agent ; la vraie détection de secrets viendra en Phase 4.
+_KEY_LIKE = re.compile(
+    r"(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{16,}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
+)
+MASKED = "[masqué]"
+
+
+def _mask_keys(text: str) -> str:
+    return _KEY_LIKE.sub(MASKED, text)
+
+
+# Nom en partie choisi par l'agent : une clé pourrait y être glissée.
+AgentText = Annotated[str, AfterValidator(_mask_keys)]
+
+Severity = Literal["informational", "low", "medium", "high", "critical"]
+
+
+class EventType(StrEnum):
+    TOOL_DECISION = "mcp_tool_decision"
+    TOOL_EXECUTION = "mcp_tool_execution"
+    TOOLS_LISTED = "mcp_tools_listed"
+    AUTHENTICATION_FAILED = "mcp_authentication_failed"
+    REQUEST_REJECTED = "mcp_request_rejected"
+    REQUESTS_THROTTLED = "mcp_requests_throttled"
+    TOOL_QUARANTINED = "mcp_tool_quarantined"
+    TOOL_RELEASED = "mcp_tool_released"
+    TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
+    TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
+
+
+class Assessment(NamedTuple):
+    severity: Severity
+    attack_type: str | None = None
+
+
+# Ce que chaque motif laisse supposer. Un refus isolé n'est qu'un indice : la corrélation se fera
+# dans Splunk.
+ASSESSMENTS: dict[Reason, Assessment] = {
+    Reason.PERMITTED: Assessment("informational"),
+    Reason.APPROVAL_REQUIRED: Assessment("low"),
+    Reason.POLICY_UNAVAILABLE: Assessment("high"),
+    Reason.CATALOG_UNAVAILABLE: Assessment("high"),
+    Reason.UPSTREAM_UNAVAILABLE: Assessment("medium"),
+    Reason.UNKNOWN_AGENT: Assessment("high", "unauthorized_agent"),
+    Reason.QUOTA_EXCEEDED: Assessment("medium", "excessive_calls"),
+    Reason.TOOL_NOT_IN_CATALOG: Assessment("medium", "unauthorized_tool"),
+    Reason.TOOL_NOT_PERMITTED: Assessment("medium", "unauthorized_tool"),
+    Reason.TOOL_QUARANTINED: Assessment("high", "tool_poisoning"),
+    Reason.INVALID_ARGUMENTS: Assessment("low"),
+    Reason.UNSAFE_RESOURCE_NAME: Assessment("high", "path_traversal"),
+    Reason.RESOURCE_NOT_PERMITTED: Assessment("high", "unauthorized_resource"),
+}
+
+
+class SecurityEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal[1] = 1
+    event_id: UUID = Field(default_factory=uuid4)
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    event_type: EventType
+    severity: Severity = "informational"
+    source_component: Literal["mcp_gateway", "gateway_admin"] = "mcp_gateway"
+    environment: str
+    correlation_id: UUID = Field(default_factory=uuid4)
+
+    # Qui. `declared_client` et `client_trace_id` viennent de l'agent : ce sont des indices.
+    agent_id: str | None = None
+    token_id: UUID | None = None
+    session_id: UUID | None = None
+    declared_client: AgentText | None = None
+    client_trace_id: str | None = None
+    source_address: str | None = None
+    operator: str | None = None
+
+    # Quoi.
+    mcp_server: str | None = None
+    tool_name: AgentText | None = None
+    tool_definition_hash: str | None = None
+    observed_definition_hash: str | None = None
+    resource: AgentText | None = None
+    resource_sensitivity: Sensitivity | None = None
+    args_hash: str | None = None
+    args_shape: dict[str, str] | None = None
+
+    # Décision et résultat.
+    decision: Decision | None = None
+    decision_source: Literal["gateway_access_policy", "gateway_transport"] | None = None
+    policy_id: str | None = None
+    reason: str | None = None
+    attack_type: str | None = None
+    outcome: str | None = None
+    response_length: int | None = None
+    latency_ms: float | None = None
+    http_status: int | None = None
+    error_code: int | None = None
+
+    def with_fields(self, **changes: Any) -> Self:
+        """Le même événement, complété. Revalide tout, contrairement à ``model_copy``."""
+        return self.model_validate(self.model_dump() | changes)
+
+    def following(self, event_type: EventType, **changes: Any) -> Self:
+        """Un nouvel événement du même échange : identifiant et heure neufs, même corrélation."""
+        fresh = {"event_id": uuid4(), "timestamp": datetime.now(UTC), "event_type": event_type}
+        return self.with_fields(**fresh, **changes)
+
+
+def safe_label(value: object) -> str | None:
+    """Garde un nom fourni par l'agent s'il est court et simple ; sinon, ne le copie pas."""
+    if value is None:
+        return None
+    text = str(value)
+    return text if _LABEL.fullmatch(text) else "[nom invalide]"

@@ -8,8 +8,12 @@ dependencies = [
     "alembic==1.20.1",
     "asyncpg==0.32.0",
     "fastapi==0.168.1",
+    "jsonschema==4.26.0",
+    "mcp==2.3.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    "pyyaml==6.0.5",
+    "referencing==0.37.0",
     "sqlalchemy[asyncio]==2.1.10",
     "uvicorn==0.57.0",
 ]
@@ -17,6 +21,7 @@ dependencies = [
 [dependency-groups]
 # Laboratoire : serveur MCP de démonstration et simulateurs, sans les dépendances du backend.
 lab = [
+    "httpx2==2.18.1",
     "mcp==2.3.0",
     "pydantic==2.14.4",
     "pyyaml==6.0.5",
@@ -28,12 +33,12 @@ agent = [
 ]
 dev = [
     { include-group = "agent" },
-    "httpx2==2.18.1",
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.7",
+    "types-jsonschema==4.26.0.20261006",
     "types-pyyaml==6.0.12.20261215",
 ]
 

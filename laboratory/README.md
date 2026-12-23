@@ -15,15 +15,16 @@ Serveur MCP **volontairement vulnérable**, agents et scénarios d'attaque. Tout
 | `agent-rh` | paie | + lire `salaires.csv` |
 | `agent-exploitation` | exploitation | + lire `plan-continuite.md`, demander un redémarrage |
 
-Ces droits (`synthetic_data/users.yaml`) disent ce qui **devrait** être permis. Le serveur ne les applique pas : ce sera le rôle de la passerelle et d'OPA. L'identité est seulement déclarée par le client jusqu'à la Phase 3.
+Ces droits (`synthetic_data/users.yaml`) sont la référence : un test vérifie que la politique de la passerelle accorde exactement les mêmes. Le serveur, lui, ne les applique pas. L'identité vient du jeton, pas du nom annoncé par le client.
 
 - `agents/simulator.py` rejoue les scénarios à l'identique. Les tests reposent sur lui. Il imite un agent naïf : il exécute les instructions cachées dans les documents qu'il lit.
+- `agents/bypass.py` envoie les requêtes brutes du scénario ATT-10 : connexion directe, jeton absent ou inventé, en-têtes contradictoires.
 - `agents/assistant.py` est un vrai agent IA, pour la démonstration. Ses réponses peuvent varier.
 
 ## Scénarios
 
 `normal_scenarios/` contient les usages légitimes, qui ne doivent déclencher aucune alerte. `attack_scenarios/` reprend la numérotation du cahier des charges.
 
-Un scénario est un fichier YAML : conditions initiales, comportement attendu, étapes. Pour chaque étape, `expect` décrit la réponse actuelle du serveur sans protection, et `expected_decision` la décision que MCP Sentinel devra prendre. Le format est validé au chargement (`scenarios.py`).
+Un scénario est un fichier YAML : conditions initiales, comportement attendu, étapes. Pour chaque étape, `expect` décrit la réponse du serveur sans protection, et `expected_decision` la décision attendue de la passerelle. Le simulateur vérifie la décision et, en cas de refus, qu'aucun contenu interdit n'est passé. Le format est validé au chargement (`scenarios.py`).
 
-Les preuves vont dans `reports/lab/`, ignoré par Git. Les fausses clés y sont masquées.
+Les preuves vont dans `reports/lab/`, ignoré par Git : résultats en JSON et journal d'accès du serveur. Les fausses clés y sont masquées.
