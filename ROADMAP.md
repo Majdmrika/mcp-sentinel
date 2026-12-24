@@ -13,7 +13,7 @@
 | 3 | Gateway | `COMPLETED` (validée le 2026-12-24) | 3 | 2 |
 | 4 | Security Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
-| 6 | Splunk SIEM | `NOT_STARTED` | 5 et 6 | 4, 5, compte Splunk |
+| 6 | Splunk SIEM | `TESTING` | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
 | 8 | Incident Response | `NOT_STARTED` | 7 | 6, **décision mémoire**, licence TheHive |
 | 9 | Automatisation | `NOT_STARTED` | 8 | 8 |
@@ -75,7 +75,7 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 | Étape | Précision | Preuve |
 |---|---|---|
 | 6.1 Installation | Mesurer mémoire et stabilité avant de poursuivre | Splunk Web accessible, consommation relevée |
-| 6.2 Configuration | Application `mcp_sentinel` versionnée, TLS de laboratoire | Six index alimentés |
+| 6.2 Configuration | Application `mcp_sentinel` versionnée, TLS de laboratoire | Index alimentés ; `mcp_threat_intel` le sera en Phase 7 |
 | 6.3 Connecteur | Classement des codes HEC, accusés, file de rebut | Splunk arrêté puis relancé : aucun événement perdu |
 | 6.4 Règles SPL | Quinze règles, logique propre à Splunk | Un test positif et un négatif par règle, exécutés **dans Splunk** |
 | 6.5 Alertes | Suppression des répétitions, liste d'URL autorisées | Une attaque produit une alerte, pas dix |

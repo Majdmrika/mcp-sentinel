@@ -45,7 +45,12 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
       POSTGRES_INITDB_ARGS: --auth=scram-sha-256
       SENTINEL_DATABASE_NAME: sentinel
-    secrets: [postgres_superuser_password, sentinel_database_password, sentinel_gateway_password]
+    secrets:
+      - postgres_superuser_password
+      - sentinel_database_password
+      - sentinel_gateway_password
+      - sentinel_shipper_password
+      - sentinel_alerts_password
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -155,6 +160,146 @@ services:
       opa: { condition: service_healthy }
     restart: "no"
 
+  # --- SIEM ---
+
+  # Prépare le disque de Splunk, avec son utilisateur, avant que nos fichiers y soient montés :
+  # - les dossiers : créés par Docker, ils seraient à root et Splunk ne pourrait plus y écrire ;
+  # - la clé privée : la base interne de Splunk refuse une clé qui ne lui appartient pas.
+  splunk-prepare:
+    <<: *hardening
+    profiles: [siem]
+    image: &splunk-image splunk/splunk:10.6.2.5@sha256:e26840dfe69ec9ff305c10681664900168849c3ff346a9cf49322b5351841f3f
+    user: splunk
+    entrypoint: [bash, -euc]
+    command:
+      - |
+        cd /opt/splunk/etc
+        mkdir -p auth apps/mcp_sentinel/{default,lookups,metadata} apps/mcp_sentinel_server/{default,local,metadata}
+        install -m 600 /run/secrets/splunk_server auth/mcp_sentinel.pem
+    secrets: [splunk_server]
+    volumes: [splunk-etc:/opt/splunk/etc]
+    network_mode: none
+    mem_limit: 64m
+    restart: "no"
+
+  # Splunk Enterprise. Refuse de démarrer tant que son contrat n'est pas accepté dans .env.
+  splunk:
+    <<: *hardening
+    profiles: [siem]
+    image: *splunk-image
+    user: splunk
+    # L'image prépare sa configuration sur son propre disque à chaque démarrage.
+    read_only: false
+    pids_limit: 2000
+    ulimits: { nofile: 65536 }
+    environment:
+      SPLUNK_GENERAL_TERMS: ${SPLUNK_GENERAL_TERMS:-}
+      SPLUNK_START_ARGS: ${SPLUNK_START_ARGS:-}
+      SPLUNK_HOME_OWNERSHIP_ENFORCEMENT: "false"
+      # L'image lit le fichier dont on lui donne le chemin.
+      SPLUNK_PASSWORD: /run/secrets/splunk_admin_password
+    secrets:
+      - splunk_admin_password
+      - splunk_reader_password
+      - splunk_ca
+      - source: splunk_hec_inputs
+        target: /opt/splunk/etc/apps/mcp_sentinel_server/local/inputs.conf
+    volumes:
+      - splunk-etc:/opt/splunk/etc
+      - splunk-var:/opt/splunk/var
+      - ./infrastructure/splunk/default.yml:/tmp/defaults/default.yml:ro
+      - ./splunk/apps/mcp_sentinel/default:/opt/splunk/etc/apps/mcp_sentinel/default:ro
+      - ./splunk/apps/mcp_sentinel/lookups:/opt/splunk/etc/apps/mcp_sentinel/lookups:ro
+      - ./splunk/apps/mcp_sentinel/metadata:/opt/splunk/etc/apps/mcp_sentinel/metadata:ro
+      - ./splunk/apps/mcp_sentinel_server/default:/opt/splunk/etc/apps/mcp_sentinel_server/default:ro
+      - ./splunk/apps/mcp_sentinel_server/metadata:/opt/splunk/etc/apps/mcp_sentinel_server/metadata:ro
+    networks: [siem, console]
+    # Aucun nom d'Internet n'est résolu : le DNS peut servir à faire sortir des données.
+    dns: [127.0.0.1]
+    # Interface Web seulement. HEC (8088) et REST (8089) ne servent qu'aux autres conteneurs.
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 3584m
+    depends_on:
+      splunk-prepare: { condition: service_completed_successfully }
+    # Le temps d'écrire les données en mémoire et de fermer les index.
+    stop_grace_period: 2m
+    healthcheck:
+      test: [CMD, /sbin/checkstate.sh]
+      interval: 15s
+      timeout: 35s
+      retries: 5
+      start_period: 5m
+      start_interval: 5s
+
+  # Envoie le journal PostgreSQL à Splunk et attend ses accusés d'indexation.
+  shipper:
+    <<: *backend
+    profiles: [siem]
+    command: [python, -m, backend.integrations.splunk.shipper]
+    environment:
+      SENTINEL_ENVIRONMENT: ${SENTINEL_ENVIRONMENT:-development}
+      SENTINEL_DATABASE_HOST: postgres
+      SENTINEL_DATABASE_NAME: sentinel
+      SPLUNK_HEC_URL: ${SPLUNK_HEC_URL:-https://splunk:8088}
+      SPLUNK_INDEX: ${SPLUNK_INDEX:-mcp_security}
+      SPLUNK_SOURCE: ${SPLUNK_SOURCE:-mcp-sentinel}
+      SPLUNK_VERIFY_TLS: ${SPLUNK_VERIFY_TLS:-true}
+    secrets:
+      - source: sentinel_shipper_password
+        target: sentinel_database_password
+      - splunk_hec_token
+      - splunk_ca
+    networks: [data, siem]
+    mem_limit: 256m
+    stop_grace_period: 20s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      splunk: { condition: service_healthy }
+    healthcheck:
+      # Sain : il tourne et Splunk reçoit les événements.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import pathlib, sys, time
+          state = pathlib.Path("/tmp/shipper-state")
+          sys.exit(state.read_text() != "delivering" or time.time() - state.stat().st_mtime > 30)
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+      start_interval: 1s
+
+  # Reçoit les alertes de Splunk. Le signal vient par HTTP, sur un réseau interne et sans contenu
+  # utile : l'alerte elle-même est relue dans Splunk, en HTTPS.
+  alerts:
+    <<: *backend
+    profiles: [siem]
+    command: [uvicorn, --factory, "backend.integrations.splunk.alerts:create_app", --host, 0.0.0.0, --port, "8300", --no-server-header, --no-access-log]
+    secrets:
+      - source: sentinel_alerts_password
+        target: sentinel_database_password
+      - splunk_reader_password
+      - splunk_ca
+    networks: [data, siem]
+    mem_limit: 256m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      splunk: { condition: service_healthy }
+    healthcheck:
+      # Sain : les alertes de Splunk ont été relues dans le dernier quart d'heure.
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen('http://127.0.0.1:8300/health', timeout=2)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+
   # --- Laboratoire. Aucun port publié, réseaux internes sans Internet. ---
 
   # Serveur MCP volontairement vulnérable. Les agents ne peuvent pas le joindre.
@@ -259,12 +404,21 @@ networks:
     internal: true
   llm:
     internal: true
+  siem:
+    internal: true
+  # Le PC peut entrer, le conteneur ne peut pas sortir : sans traduction d'adresse, aucune réponse
+  # d'Internet ne lui revient.
+  console:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
   edge: {}
   download: {}
 
 volumes:
   postgres-data: {}
   ollama-models: {}
+  splunk-etc: {}
+  splunk-var: {}
 
 secrets:
   postgres_superuser_password:
@@ -273,3 +427,19 @@ secrets:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_database_password
   sentinel_gateway_password:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_gateway_password
+  sentinel_shipper_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_shipper_password
+  splunk_admin_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_admin_password
+  splunk_hec_token:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_hec_token
+  splunk_hec_inputs:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_hec_inputs
+  splunk_ca:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_ca
+  splunk_server:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_server
+  sentinel_alerts_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_alerts_password
+  splunk_reader_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_reader_password

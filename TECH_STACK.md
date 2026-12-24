@@ -42,7 +42,7 @@
 | NeMo Guardrails | 0.25.0 | Python 3.11 à 3.13 ; agent de laboratoire |
 | Open Policy Agent | 1.23.3, image `static` | Syntaxe Rego v1 (`if`, `contains`). 32 Mo de mémoire en service. Apache 2.0 |
 | PostgreSQL | 18.7 | La 19.0 est disponible ; la 18 est retenue par prudence |
-| Splunk Enterprise | image `splunk/splunk:10.6.2.5` | Repli : 10.4.6. Image compressée de 2,16 Go |
+| Splunk Enterprise | image `splunk/splunk:10.6.2.5` | Installé, épinglé par empreinte. Repli : 10.4.6. Image compressée de 2,16 Go |
 | Ollama | 0.40.22 | Conteneur Docker. La carte graphique passe par `/dev/dxg`, sans NVIDIA Container Toolkit |
 | Modèle de l'agent | `granite4.1:3b` | 2,1 Go, Apache 2.0, outils et français pris en charge. Tient à 87 % sur la carte graphique |
 | Semgrep / Gitleaks | 1.189.0 / 8.30.1 | Semgrep en environnement isolé ; Windows natif encore en bêta |
@@ -97,7 +97,7 @@ Autres incompatibilités : `splunk-sdk` 3.0.2 exige Python ≥ 3.13 ; `cortex4py
 
 | Produit | Conditions | Effet sur le projet |
 |---|---|---|
-| **Splunk Trial** | 60 jours, 500 Mo/jour, toutes fonctions, instance unique | Suffisant pour développer la Phase 6 |
+| **Splunk Trial** | 60 jours, 500 Mo/jour, toutes fonctions, instance unique | **En cours, jusqu'au 22/02/2027** |
 | **Splunk Free** | 500 Mo/jour, sans expiration, **ni alertes ni authentification** | **Inutilisable** : le critère de la Phase 6 exige des alertes |
 | **Splunk Developer** | Gratuite, 10 Go/jour, 6 mois renouvelables, toutes fonctions, développement uniquement ; inscription au programme, étude jusqu'à 3 jours | **Solution retenue** après l'essai |
 | **TheHive Community** | Gratuite, 2 utilisateurs, 1 organisation, usage non commercial ; **adresse Gmail refusée**, adresse professionnelle ou universitaire exigée | Sans elle : 14 jours d'essai, puis lecture seule |
@@ -108,14 +108,13 @@ Autres incompatibilités : `splunk-sdk` 3.0.2 exige Python ≥ 3.13 ; `cortex4py
 
 **Coût logiciel prévu : 0 €**, si les licences Splunk Developer et TheHive Community sont accordées. Coût matériel possible : mémoire supplémentaire ou machine distante pour les phases 7 à 9.
 
-Volume Splunk : 500 Mo/jour représentent environ 330 000 événements de 1,5 Ko. Le laboratoire en est loin, mais une boucle de test non maîtrisée pourrait bloquer les recherches ; un plafond d'envoi quotidien est prévu dans l'expéditeur.
+Volume Splunk mesuré : 7,9 Mo pendant une journée d'essais intensifs, soit 1,6 % des 500 Mo quotidiens. Une alerte Splunk se déclenche à 70 %. Le plafond d'envoi prévu au départ n'a pas été ajouté : les quotas de la passerelle limitent déjà les rafales.
 
 ## 6. Points non confirmés
 
 | Point | Vérification prévue |
 |---|---|
-| Consommation réelle de Splunk sous le plafond de 3,5 Go (référence officielle : 12 cœurs, 12 Go) | Mesure à l'étape 6.1 |
-| Support de WSL2 par Splunk : les pages lues n'en parlent pas | Test à l'étape 6.1 |
+| Stabilité de Splunk sous WSL2 sur plusieurs semaines : les pages lues n'en parlent pas. Il fonctionne ici, avec 2,4 Go | À suivre jusqu'à la fin du projet |
 | Apport d'un modèle français pour Presidio (noms, adresses) : il faudrait le télécharger et mesurer ses erreurs | Non prévu ; à décider par l'utilisateur |
 
 ## 7. Sources principales

@@ -1,0 +1,235 @@
+<form version="1.1" theme="dark">
+  <label>4. SOC Investigation</label>
+  <description>Cliquer sur une alerte affiche ses événements ; cliquer sur un événement déroule toute sa session. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Période</label>
+      <default>
+        <earliest>-7d@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+    <input type="dropdown" token="gravite" searchWhenChanged="true">
+      <label>Gravité</label>
+      <choice value="*">Toutes</choice>
+      <choice value="critique">critique</choice>
+      <choice value="haute">haute</choice>
+      <choice value="moyenne">moyenne</choice>
+      <choice value="faible">faible</choice>
+      <default>*</default>
+    </input>
+    
+
+    <input type="dropdown" token="agent" searchWhenChanged="true">
+      <label>Agent</label>
+      <choice value="*">Tous</choice>
+      <default>*</default>
+      <fieldForLabel>agent_id</fieldForLabel>
+      <fieldForValue>agent_id</fieldForValue>
+      <search>
+        <query>`mcp_calls` | stats count by agent_id | sort agent_id</query>
+        <earliest>$periode.earliest$</earliest>
+        <latest>$periode.latest$</latest>
+      </search>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <single>
+        <title>Alertes à examiner</title>
+        <search>
+          <query>`mcp_alerts`
+| search gravite=$gravite|s$
+| fillnull value=&quot;-&quot; agent_id
+| search agent_id=$agent|s$
+| search alert_status=&quot;new&quot;
+| stats count</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Dont critiques</title>
+        <search>
+          <query>`mcp_alerts`
+| search gravite=$gravite|s$
+| fillnull value=&quot;-&quot; agent_id
+| search agent_id=$agent|s$
+| search alert_status=&quot;new&quot; gravite=&quot;critique&quot;
+| stats count</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Risque le plus élevé, sur 100</title>
+        <search>
+          <query>`mcp_calls`
+| search agent_id=$agent|s$
+| stats max(risk_score) as risque
+| fillnull value=0</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Sessions avec au moins un refus</title>
+        <search>
+          <query>`mcp_calls`
+| search agent_id=$agent|s$ refused=1
+| stats dc(session_id) as total</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Alertes à examiner (statut : nouvelle, en attendant la gestion des incidents de la Phase 8)</title>
+        <search>
+          <query>`mcp_alerts`
+| search gravite=$gravite|s$
+| fillnull value=&quot;-&quot; agent_id
+| search agent_id=$agent|s$
+| eval ordre=case(gravite=&quot;critique&quot;,1,gravite=&quot;haute&quot;,2,gravite=&quot;moyenne&quot;,3,true(),4), Heure=strftime(_time,&quot;%d/%m %H:%M&quot;), Statut=if(alert_status=&quot;new&quot;,&quot;nouvelle&quot;,alert_status)
+| sort 0 ordre - _time
+| eval &quot;Règle&quot;=rule_name
+| rename gravite as &quot;Gravité&quot;, agent_id as Agent, reason as Constat
+| table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat Statut alert_key rule_name</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <fields>[&quot;Heure&quot;,&quot;Gravité&quot;,&quot;Règle&quot;,&quot;Agent&quot;,&quot;Constat&quot;,&quot;Statut&quot;]</fields>
+        <option name="count">10</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+        <drilldown>
+          <set token="cle">$row.alert_key$</set>
+          <set token="alerte">$row.rule_name$</set>
+          <unset token="session"/>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+  <row depends="$cle$">
+    <panel>
+      <table>
+        <title>Événements associés à : $alerte$</title>
+        <search>
+          <query>`mcp_events(&quot;event_id=*&quot;)`
+| search [search `mcp_alerts` | search alert_key=$cle|s$ | eval event_id=coalesce('related_events{}',&quot;aucun&quot;) | mvexpand event_id | fields event_id]
+| sort 0 _time
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M:%S&quot;), Signaux=mvjoin(signals,&quot;, &quot;), Risque=risk_score
+| eval &quot;Décision&quot;=case(event_type=&quot;mcp_tool_execution&quot;,&quot;exécuté : &quot;.outcome,decision=&quot;allow&quot;,&quot;autorisé&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusé&quot;,true(),event_type)
+| rename agent_id as Agent, tool_name as Outil, resource as Ressource, reason as Motif, session_id as Session
+| table Heure Agent Outil Ressource &quot;Décision&quot; Motif Signaux Risque Session</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <drilldown>
+          <set token="session">$row.Session$</set>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+  <row depends="$session$">
+    <panel>
+      <table>
+        <title>Historique de la session $session$</title>
+        <search>
+          <query>`mcp_events(&quot;session_id=*&quot;)`
+| search session_id=$session|s$
+| sort 0 _time
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M:%S&quot;), Signaux=mvjoin(signals,&quot;, &quot;), Risque=risk_score
+| eval &quot;Décision&quot;=case(event_type=&quot;mcp_tool_execution&quot;,&quot;exécuté : &quot;.outcome,decision=&quot;allow&quot;,&quot;autorisé&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusé&quot;,true(),event_type)
+| rename agent_id as Agent, tool_name as Outil, resource as Ressource, reason as Motif, session_id as Session
+| table Heure Agent Outil Ressource &quot;Décision&quot; Motif Signaux Risque</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">20</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Corrélation : signaux de nature différente réunis par agent (MCP-015)</title>
+        <search>
+          <query>`mcp_alerts`
+| search rule_id=&quot;MCP-015&quot;
+| search gravite=$gravite|s$
+| fillnull value=&quot;-&quot; agent_id
+| search agent_id=$agent|s$
+| sort 0 - _time
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;)
+| rename gravite as &quot;Gravité&quot;, agent_id as Agent, reason as &quot;Enchaînement&quot;
+| table Heure &quot;Gravité&quot; Agent &quot;Enchaînement&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+      </table>
+    </panel>
+    <panel>
+      <table>
+        <title>Sessions les plus risquées</title>
+        <search>
+          <query>`mcp_calls`
+| search agent_id=$agent|s$
+| stats max(risk_score) as Risque count as Appels sum(refused) as Refus values(signals) as signaux min(_time) as debut by session_id agent_id
+| where Risque&gt;0
+| sort 0 - Risque - Refus
+| eval &quot;Début&quot;=strftime(debut,&quot;%d/%m %H:%M&quot;), Signaux=mvjoin(signaux,&quot;, &quot;)
+| rename agent_id as Agent, session_id as Session
+| table &quot;Début&quot; Agent Risque Refus Appels Signaux Session</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">8</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <drilldown>
+          <set token="session">$row.Session$</set>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+</form>

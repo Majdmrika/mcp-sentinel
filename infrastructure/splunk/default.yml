@@ -1,0 +1,35 @@
+# Lu par l'image officielle à chaque démarrage. Aucun secret ici.
+splunk:
+  ssl:
+    enable: true
+    cert: /opt/splunk/etc/auth/mcp_sentinel.pem
+    ca: /run/secrets/splunk_ca
+  hec:
+    enable: true
+    ssl: true
+    port: 8088
+    cert: /opt/splunk/etc/auth/mcp_sentinel.pem
+  # Application mobile de Splunk : elle passe par un relais sur Internet, inutilisable ici.
+  conf:
+    - key: app
+      value:
+        directory: /opt/splunk/etc/apps/splunk_secure_gateway/local
+        content:
+          install:
+            state: disabled
+    # Le webhook n'appelle que le récepteur d'alertes. Sans liste, il accepterait toute adresse.
+    - key: alert_actions
+      value:
+        directory: /opt/splunk/etc/apps/alert_webhook/local
+        content:
+          webhook:
+            enable_allowlist: "true"
+            allowlist.sentinel: ^http://alerts:8300/alerts$
+  # Compte du récepteur d'alertes. Un chemin : l'image lit le fichier.
+  users:
+    sentinel_reader:
+      password: /run/secrets/splunk_reader_password
+      roles: [mcp_reader]
+  # Port de réception des agents Splunk : inutilisé ici.
+  s2s:
+    enable: false

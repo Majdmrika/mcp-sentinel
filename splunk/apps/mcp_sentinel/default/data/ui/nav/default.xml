@@ -1,0 +1,8 @@
+<nav search_view="search" color="#171d21">
+  <view name="mcp_security_overview" default="true"/>
+  <view name="mcp_threat_detection"/>
+  <view name="mcp_activity_monitoring"/>
+  <view name="mcp_soc_investigation"/>
+  <view name="alerts"/>
+  <view name="search"/>
+</nav>

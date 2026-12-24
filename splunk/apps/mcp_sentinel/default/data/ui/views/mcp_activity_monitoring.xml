@@ -1,0 +1,170 @@
+<form version="1.1" theme="dark">
+  <label>3. MCP Activity Monitoring</label>
+  <description>Qui appelle quoi, et à quel rythme. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <search id="appels">
+    <query>`mcp_calls`
+| eval verdict=case(decision=&quot;allow&quot;,&quot;autorisés&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusés&quot;)
+| table _time verdict agent_id tool_name mcp_server reason session_id</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Période</label>
+      <default>
+        <earliest>-24h@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <single>
+        <title>Serveurs MCP</title>
+        <search base="appels">
+          <query>stats dc(mcp_server) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Agents actifs</title>
+        <search base="appels">
+          <query>stats dc(agent_id) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Outils demandés</title>
+        <search base="appels">
+          <query>stats dc(tool_name) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Sessions</title>
+        <search base="appels">
+          <query>stats dc(session_id) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Appels par agent, selon la décision</title>
+        <search base="appels">
+          <query>chart limit=0 count over agent_id by verdict | eval total=coalesce('autorisés',0)+coalesce('approbation demandée',0)+coalesce('refusés',0) | sort - total | rename agent_id as Agent | fields Agent &quot;autorisés&quot; &quot;approbation demandée&quot; &quot;refusés&quot;</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Appels</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;autorisés&quot;:0x338ced,&quot;approbation demandée&quot;:0x00a888,&quot;refusés&quot;:0xe76624}</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Outils demandés, selon la décision</title>
+        <search base="appels">
+          <query>chart limit=0 count over tool_name by verdict | eval total=coalesce('autorisés',0)+coalesce('approbation demandée',0)+coalesce('refusés',0) | sort - total | rename tool_name as Outil | fields Outil &quot;autorisés&quot; &quot;approbation demandée&quot; &quot;refusés&quot;</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Appels</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;autorisés&quot;:0x338ced,&quot;approbation demandée&quot;:0x00a888,&quot;refusés&quot;:0xe76624}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Rythme des appels : maximum en une minute</title>
+        <search base="appels">
+          <query>bin _time span=1m | stats count by _time | timechart max(count) as &quot;Appels par minute&quot;</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Appels par minute</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.seriesColors">[0x338ced]</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Serveurs MCP</title>
+        <search>
+          <query>`mcp_activity`
+| stats dc(tool_name) as Outils count(eval(event_type=&quot;mcp_tool_execution&quot;)) as &quot;Exécutions&quot; count(eval(event_type=&quot;mcp_tool_execution&quot; AND outcome!=&quot;success&quot;)) as Erreurs p95(eval(if(event_type=&quot;mcp_tool_execution&quot;,latency_ms,null()))) as p95 min(_time) as vu max(_time) as dernier by mcp_server
+| eval &quot;95 % des réponses en moins de (ms)&quot;=round(p95), &quot;Premier appel&quot;=strftime(vu,&quot;%d/%m %H:%M&quot;), &quot;Dernier appel&quot;=strftime(dernier,&quot;%d/%m %H:%M&quot;)
+| rename mcp_server as Serveur
+| table Serveur Outils &quot;Exécutions&quot; Erreurs &quot;95 % des réponses en moins de (ms)&quot; &quot;Premier appel&quot; &quot;Dernier appel&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+    <panel>
+      <table>
+        <title>Appels refusés, par motif</title>
+        <search base="appels">
+          <query>search verdict=&quot;refusés&quot; | stats count as Refus dc(session_id) as Sessions by agent_id tool_name reason | sort - Refus | rename agent_id as Agent, tool_name as Outil, reason as Motif</query>
+        </search>
+        <option name="count">8</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Activités inhabituelles : rythme, exploration, comportement (règles MCP-005, 008, 009 et 012)</title>
+        <search>
+          <query>`mcp_alerts`
+| search rule_id IN (&quot;MCP-005&quot;,&quot;MCP-008&quot;,&quot;MCP-009&quot;,&quot;MCP-012&quot;)
+| sort 0 - _time
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;)
+| rename gravite as &quot;Gravité&quot;, rule_name as &quot;Règle&quot;, agent_id as Agent, reason as Constat
+| table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">8</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</form>

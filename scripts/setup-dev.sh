@@ -25,13 +25,26 @@ git config core.hooksPath .githooks
 echo "== Mots de passe locaux, hors du dépôt"
 secrets_dir="${XDG_CONFIG_HOME:-$HOME/.config}/mcp-sentinel/secrets"
 install -d -m 0700 "$(dirname "$secrets_dir")" "$secrets_dir"
-for name in postgres_superuser_password sentinel_database_password sentinel_gateway_password; do
+for name in postgres_superuser_password sentinel_{database,gateway,shipper,alerts}_password \
+    splunk_{admin,reader}_password; do
     if [[ ! -s "$secrets_dir/$name" ]]; then
         # 0644 dans un dossier 0700 : illisible pour les autres comptes, lisible dans le conteneur.
         (umask 022 && python3 -c 'import secrets; print(secrets.token_urlsafe(32), end="")' > "$secrets_dir/$name")
         echo "créé : $name"
     fi
 done
+
+# Un UUID, forme habituelle des jetons HEC : Gitleaks le reconnaît s'il fuit.
+if [[ ! -s "$secrets_dir/splunk_hec_token" ]]; then
+    (umask 022 && python3 -c 'import uuid; print(uuid.uuid4(), end="")' > "$secrets_dir/splunk_hec_token")
+    echo "créé : splunk_hec_token"
+fi
+
+echo "== Certificat de Splunk, signé par une autorité propre à ce PC"
+bash scripts/create-splunk-certificate.sh "$secrets_dir"
+# Le jeton seul ; ses droits sont dans splunk/apps/mcp_sentinel_server/default/inputs.conf.
+printf '[http://mcp_sentinel]\ntoken = %s\n' "$(cat "$secrets_dir/splunk_hec_token")" \
+    > "$secrets_dir/splunk_hec_inputs"
 
 if [[ ! -e .env ]]; then
     sed "s|^SENTINEL_SECRETS_DIR=.*|SENTINEL_SECRETS_DIR=$secrets_dir|" .env.example > .env

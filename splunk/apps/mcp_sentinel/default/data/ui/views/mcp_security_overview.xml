@@ -1,0 +1,151 @@
+<form version="1.1" theme="dark">
+  <label>1. MCP Security Overview</label>
+  <description>Situation générale de la passerelle. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <search id="appels">
+    <query>`mcp_calls`
+| eval verdict=case(decision=&quot;allow&quot;,&quot;autorisés&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusés&quot;)
+| bin _time span=30m
+| stats count by _time verdict agent_id</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <search id="alertes">
+    <query>`mcp_alerts`
+| table _time gravite rule_id rule_name agent_id reason alert_key</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Période</label>
+      <default>
+        <earliest>-24h@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <single>
+        <title>Événements enregistrés</title>
+        <search>
+          <query>(index=mcp_gateway OR index=mcp_security OR index=mcp_audit) `mcp_scope` | stats dc(event_id) as total</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Alertes</title>
+        <search base="alertes">
+          <query>stats count</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Alertes critiques</title>
+        <search base="alertes">
+          <query>stats count(eval(gravite=&quot;critique&quot;)) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Agents surveillés</title>
+        <search base="appels">
+          <query>stats dc(agent_id) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Appels autorisés</title>
+        <search base="appels">
+          <query>stats sum(eval(if(verdict=&quot;autorisés&quot;,count,0))) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Appels refusés</title>
+        <search base="appels">
+          <query>stats sum(eval(if(verdict=&quot;refusés&quot;,count,0))) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Évolution des appels, par décision de la passerelle</title>
+        <search base="appels">
+          <query>timechart sum(count) as appels by verdict | fields _time &quot;autorisés&quot; &quot;approbation demandée&quot; &quot;refusés&quot;</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Appels</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;autorisés&quot;:0x338ced,&quot;approbation demandée&quot;:0x00a888,&quot;refusés&quot;:0xe76624}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Alertes par gravité</title>
+        <search base="alertes">
+          <query>eval ordre=case(gravite=&quot;critique&quot;,1,gravite=&quot;haute&quot;,2,gravite=&quot;moyenne&quot;,3,gravite=&quot;faible&quot;,4), categorie=gravite | chart limit=0 count over categorie by gravite | eval ordre=case(categorie=&quot;critique&quot;,1,categorie=&quot;haute&quot;,2,categorie=&quot;moyenne&quot;,3,categorie=&quot;faible&quot;,4) | sort ordre | fields categorie critique haute moyenne faible</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Alertes</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;critique&quot;:0xdc3c3d,&quot;haute&quot;:0xd28e05,&quot;moyenne&quot;:0x338ced,&quot;faible&quot;:0x8a8f98}</option>
+      </chart>
+    </panel>
+    <panel>
+      <table>
+        <title>Dernières alertes</title>
+        <search base="alertes">
+          <query>sort 0 - _time | eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;) | rename gravite as &quot;Gravité&quot;, rule_name as &quot;Règle&quot;, agent_id as &quot;Agent&quot;, reason as &quot;Constat&quot; | table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat</query>
+        </search>
+        <option name="count">8</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</form>

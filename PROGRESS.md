@@ -1,5 +1,28 @@
 # MCP Sentinel – Progression
 
+## Phase 6 – Splunk : `TESTING`
+
+En attente de votre validation.
+
+| Étape | État | Où |
+|---|---|---|
+| 6.1 Installation | fait : 2,4 Go utilisés, interface sur `127.0.0.1:8000` | `docker-compose.yml`, `infrastructure/splunk/` |
+| 6.2 Configuration de HEC | fait : HTTPS, jeton limité à six index. `mcp_threat_intel` reste vide jusqu'à la Phase 7 | `splunk/apps/` |
+| 6.3 Connecteur Python | fait : accusés, reprises, événements refusés conservés | `backend/integrations/splunk/` |
+| 6.4 Règles SPL | fait : 15 règles, testées dans Splunk | `splunk/apps/mcp_sentinel/default/savedsearches.conf` |
+| 6.5 Alertes | fait : planifiées, sans doublon, transmises à MCP Sentinel | `backend/integrations/splunk/alerts.py` |
+| 6.6 Tableaux de bord | fait : quatre, sur les données indexées | `splunk/apps/mcp_sentinel/default/data/ui/views/` |
+| 6.7 Validation | fait : 14 attaques, de l'appel à l'alerte | `tests/splunk/` |
+
+**Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-6-2026-12-24)) : chaque attaque du laboratoire est visible dans Splunk, détectée par une règle SPL et enregistrée comme alerte.
+
+**À faire par vous :**
+
+- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
+- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)).
+
+**Reste ouvert :** suivi des alertes (Phase 8), interface d'investigation (Phase 10), stabilité de Splunk sur plusieurs semaines.
+
 ## Phase 5 – Policy Engine : `COMPLETED`
 
 Validée le 2026-12-24.

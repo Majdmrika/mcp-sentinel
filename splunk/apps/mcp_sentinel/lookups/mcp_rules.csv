@@ -1,0 +1,16 @@
+rule_id,rule_name,severity,atlas_techniques
+MCP-001,Prompt Injection,high,AML.T0051
+MCP-002,Unauthorized Tool Execution,high,AML.T0053
+MCP-003,Sensitive File Access,high,AML.T0053
+MCP-004,Secret Exposure,high,AML.T0055 AML.T0098
+MCP-005,Excessive Tool Calls,medium,AML.T0034.002 AML.T0029
+MCP-006,Privilege Escalation,high,AML.T0012
+MCP-007,Data Exfiltration,critical,AML.T0086
+MCP-008,Repeated Policy Violations,medium,AML.T0053
+MCP-009,Suspicious Agent Behavior,low,AML.T0053
+MCP-010,Unauthorized Policy Modification,critical,AML.T0081
+MCP-011,Suspicious MCP Server Activity,high,AML.T0010.005
+MCP-012,Authentication Anomaly,medium,AML.T0012
+MCP-013,Tool Poisoning Indicators,critical,AML.T0110 AML.T0011.002
+MCP-014,Context Injection,high,AML.T0080 AML.T0099
+MCP-015,Multiple Attack Correlation,critical,

@@ -1,0 +1,13 @@
+# Lecture pour l'analyste et pour le récepteur d'alertes ; écriture réservée à l'administrateur.
+# Ces droits portent sur les règles et leurs résultats ; ceux sur les données sont dans
+# mcp_sentinel_server/default/authorize.conf.
+[]
+access = read : [ admin, mcp_analyst, mcp_reader ], write : [ admin ]
+export = none
+
+# Index et sourcetypes doivent valoir dans toutes les applications.
+[indexes]
+export = system
+
+[props]
+export = system

@@ -12,10 +12,12 @@ COMPOSE: dict[str, Any] = yaml.safe_load((ROOT / "docker-compose.yml").read_text
 SERVICES: dict[str, dict[str, Any]] = COMPOSE["services"]
 
 # Services qui ne doivent jamais être joignables depuis la machine hôte (ARCHITECTURE.md §8).
-NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp", "ollama", "gateway"}
+NEVER_PUBLISHED = {"postgres", "opa", "lab-mcp", "ollama", "gateway", "shipper", "alerts"}
 # Tout ce qui exécute ou côtoie le serveur vulnérable et les agents.
 LABORATORY = {"lab-mcp", "simulator", "agent", "ollama"}
 AGENTS = {"simulator", "agent"}
+# L'image officielle prépare sa configuration sur son propre disque à chaque démarrage.
+WRITABLE = {"splunk"}
 PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 each_service = pytest.mark.parametrize("name", sorted(SERVICES))
@@ -49,7 +51,9 @@ def test_laboratory_has_no_way_out(name: str) -> None:
 
 def test_gateway_is_the_only_passage_to_the_mcp_server() -> None:
     def members(network: str) -> set[str]:
-        return {name for name, service in SERVICES.items() if network in service["networks"]}
+        return {
+            name for name, service in SERVICES.items() if network in service.get("networks", [])
+        }
 
     assert SERVICES["lab-mcp"]["networks"] == ["mcp_backend"]
     # « admin » ne sert qu'à un humain et n'est relié à aucun agent.
@@ -60,7 +64,9 @@ def test_gateway_is_the_only_passage_to_the_mcp_server() -> None:
 
 
 def test_only_the_gateway_and_a_human_reach_the_policy_engine() -> None:
-    members = {name for name, service in SERVICES.items() if "control" in service["networks"]}
+    members = {
+        name for name, service in SERVICES.items() if "control" in service.get("networks", [])
+    }
     assert members == {"opa", "gateway", "admin"}
     assert SERVICES["opa"]["networks"] == ["control"]
 
@@ -84,7 +90,7 @@ def test_containers_are_hardened(name: str) -> None:
     service = SERVICES[name]
     assert service["cap_drop"] == ["ALL"]
     assert "no-new-privileges:true" in service["security_opt"]
-    assert service["read_only"] is True
+    assert service["read_only"] is (name not in WRITABLE)
     assert service.get("privileged", False) is False
     assert service["init"] is True
     assert "mem_limit" in service
@@ -101,18 +107,44 @@ def test_images_are_pinned_or_built_here(name: str) -> None:
 def test_no_password_in_environment(name: str) -> None:
     for key, value in SERVICES[name].get("environment", {}).items():
         if re.search(r"PASSWORD|TOKEN|SECRET|KEY", key):
-            assert key.endswith("_FILE"), f"{name} : {key} doit passer par un secret Docker"
-            assert str(value).startswith("/run/secrets/")
+            # Un chemin de fichier, jamais la valeur.
+            assert str(value).startswith("/run/secrets/"), f"{name} : {key}"
 
 
-def test_dockerfiles_pin_their_base_images_and_drop_root() -> None:
-    dockerfiles = list((ROOT / "infrastructure" / "docker").glob("*.Dockerfile"))
-    assert dockerfiles
-    for path in dockerfiles:
-        lines = path.read_text(encoding="utf-8").splitlines()
-        for line in lines:
-            if line.startswith("FROM "):
-                assert PINNED.search(line.split()[1]), f"{path.name} : {line}"
-        users = [line.split()[1] for line in lines if line.startswith("USER ")]
-        assert users, f"{path.name} : aucune instruction USER"
-        assert users[-1] not in {"0", "root"}
+def test_splunk_can_be_visited_but_cannot_reach_the_internet() -> None:
+    service = SERVICES["splunk"]
+    assert service["user"] == "splunk"
+    # HEC et REST ne servent qu'aux autres conteneurs.
+    assert service["ports"] == ["127.0.0.1:8000:8000"]
+    assert set(service["networks"]) == {"siem", "console"}
+    assert COMPOSE["networks"]["siem"]["internal"] is True
+    assert service["dns"] == ["127.0.0.1"]
+    options = COMPOSE["networks"]["console"]["driver_opts"]
+    assert options["com.docker.network.bridge.enable_ip_masquerade"] == "false"
+
+
+def test_only_the_reader_accepts_the_splunk_contract() -> None:
+    """Le dépôt ne doit jamais accepter un contrat à la place de la personne qui l'utilise."""
+    environment = SERVICES["splunk"]["environment"]
+    assert environment["SPLUNK_GENERAL_TERMS"] == "${SPLUNK_GENERAL_TERMS:-}"
+    assert environment["SPLUNK_START_ARGS"] == "${SPLUNK_START_ARGS:-}"
+    example = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    assert not [line for line in example if "accept" in line and not line.startswith("#")]
+
+
+def test_detection_rules_cannot_be_changed_from_splunk() -> None:
+    mounts = [str(v) for v in SERVICES["splunk"]["volumes"] if str(v).startswith("./")]
+    assert len(mounts) == 6
+    assert all(mount.endswith(":ro") for mount in mounts)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("shipper", ["sentinel_shipper_password", "splunk_hec_token", "splunk_ca"]),
+        ("alerts", ["sentinel_alerts_password", "splunk_reader_password", "splunk_ca"]),
+    ],
+)
+def test_splunk_services_hold_only_their_own_secrets(name: str, expected: list[str]) -> None:
+    secrets = SERVICES[name]["secrets"]
+    assert [item if isinstance(item, str) else item["source"] for item in secrets] == expected

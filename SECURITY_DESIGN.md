@@ -1,6 +1,6 @@
 # MCP Sentinel – Conception de la sécurité
 
-> Statut : les sections 4, 6 et 8 sont appliquées depuis la Phase 3. Les autres décrivent des exigences à venir.
+> Statut : appliqué jusqu'à la Phase 6. Restent à venir la CTI (Phase 7), les incidents (Phase 8) et l'identité des analystes (Phase 10).
 
 ## 1. Biens à protéger
 
@@ -114,16 +114,25 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 - Aucun secret dans `.env` : les mots de passe sont des fichiers hors du dépôt, montés comme secrets Docker (ADR-14).
 - Gitleaks avant chaque commit et en CI, avec une règle propre aux jetons HEC. Sans Gitleaks, le commit est refusé.
 - Jetons d'agents stockés sous forme d'empreinte, valables une heure (24 h au plus), transmis au laboratoire par l'entrée standard.
-- Jeton HEC limité aux six index. Compte Splunk du backend en lecture seule, distinct de l'administrateur.
+- Jeton HEC limité aux six index. Le récepteur d'alertes a son propre compte Splunk, qui ne lit aucun événement.
 - **`SPLUNK_VERIFY_TLS` reste à `true`** : une autorité de certification de laboratoire est générée et approuvée par les clients, au lieu de désactiver la vérification.
 - Données de test exclusivement synthétiques. Les faux secrets des tests sont fabriqués à l'exécution, jamais écrits dans le dépôt.
 
 ## 7. Alertes Splunk vers Sentinel
 
-1. Liste d'URL autorisées activée dans `alert_actions.conf` (`enable_allowlist = true`), limitée au backend. Sans liste définie, Splunk autorise toutes les destinations.
-2. Le webhook ne transmet qu'un signal. Le backend extrait le `sid`, puis relit les résultats par l'API REST avec son propre compte.
-3. Un `sid` inconnu, déjà traité ou expiré est rejeté et journalisé.
-4. L'incident est créé une seule fois par couple règle et session, sur une fenêtre configurable.
+| Menace | Protection |
+|---|---|
+| Fausse alerte envoyée au récepteur | Le webhook n'est qu'un signal. Le récepteur n'en garde que le numéro de recherche (`sid`), puis relit le résultat dans Splunk en HTTPS |
+| `sid` d'une recherche ordinaire, qui imiterait une règle | Seul le résultat d'une règle enregistrée, terminée et nommée `MCP-0xx` est accepté |
+| Récepteur compromis | Son compte Splunk ne lit aucun événement et ne modifie rien ; son rôle PostgreSQL ne peut qu'ajouter des alertes |
+| Splunk utilisé pour joindre une autre machine | Liste d'adresses autorisées limitée au récepteur. Sans liste, Splunk accepterait toute destination |
+| Même alerte reçue plusieurs fois | Une ligne par `alert_key` en base |
+| Signal perdu | La liste des alertes déclenchées est relue toutes les cinq minutes |
+| Résultat démesuré ou mal formé | Taille limitée, champs validés ; une ligne invalide est signalée, le récepteur se déclare en défaut |
+| Règle modifiée dans Splunk | Application montée en lecture seule depuis Git |
+| Filtre d'un tableau de bord détourné par un lien piégé | Chaque valeur de filtre est entourée de guillemets par Splunk (`\|s`) avant d'entrer dans une recherche |
+
+Limite : le compte `admin` de Splunk peut tout changer dans Splunk, sauf l'application. Son mot de passe protège l'ensemble.
 
 ## 8. Isolement du laboratoire
 

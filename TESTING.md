@@ -4,14 +4,60 @@
 
 | Portée | Commande (racine du dépôt) | Durée mesurée |
 |---|---|---|
-| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 165 s |
+| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 180 s |
 | Règles d'accès seules | `wsl -d Ubuntu-24.04 -- bash scripts/test-policies.sh` | 2 s |
 | Qualité de la détection | `wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh` | 20 s |
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
+| Splunk : règles, droits, attaques, tableaux de bord | `wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh` | 2 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
 | Interface | `npm --prefix frontend run check` | quelques secondes |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
+
+Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Résultats de la Phase 6 (2026-12-24)
+
+| Contrôle | Résultat |
+|---|---|
+| Règles SPL : cas positifs et négatifs, dans Splunk | 46 réussis |
+| Droits des comptes, webhook, licence, application déployée | 12 réussis |
+| De bout en bout : attaques, activité normale, tableaux de bord | 26 réussis |
+| Tests unitaires et de sécurité | 572 réussis |
+| Tests d'intégration | 125 réussis |
+| Laboratoire dans ses vrais conteneurs | 15 réussis |
+| ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : une attaque simulée produit un événement visible, une détection SPL et une alerte exploitable.** Les 14 attaques du laboratoire déclenchent les règles nommées dans leur fiche ; les 6 scénarios normaux n'en déclenchent aucune qui vise une session. Chaque alerte arrive une seule fois dans PostgreSQL et dans `mcp_incidents`. Chaque panneau des quatre tableaux de bord renvoie des données.
+
+### Pannes provoquées
+
+| Situation | Résultat |
+|---|---|
+| Splunk arrêté, dix événements produits, puis relancé | dix événements retrouvés, aucun doublon |
+| Récepteur arrêté pendant une attaque | alerte enregistrée deux secondes après son retour |
+| Webhook vers une autre adresse | refusé par Splunk |
+| Envoi à HEC en HTTP simple | connexion refusée |
+| Conditions de Splunk non acceptées | Splunk refuse de démarrer |
+
+### Mesures
+
+| | |
+|---|---|
+| Mémoire de Splunk | 2,4 Go sur 3,5 |
+| Volume indexé pendant une journée d'essais intensifs | 7,9 Mo sur 500 |
+| Durée d'une règle | 0,28 s en moyenne, 1,8 s au plus |
+| Passages sautés, sur 165 en une heure | 0 |
+| Démarrage de Splunk | 80 à 110 s |
+
+### Sabotages volontaires
+
+Trente-neuf conditions des règles SPL, six protections de l'expéditeur et huit du récepteur ont été retirées une à une. Les retraits d'abord passés inaperçus ont révélé des tests manquants, ajoutés depuis : tous sont maintenant détectés.
+
+### Écarts trouvés grâce à Splunk
+
+- ATT-13 (agent qui prête ses droits) n'était signalé par aucune règle : MCP-006 le détecte maintenant.
+- Six fiches d'attaque annonçaient des règles qui ne se déclenchent pas dans leur cas : elles donnent désormais le résultat mesuré.
 
 ## Résultats de la Phase 5 (2026-12-24)
 
@@ -240,4 +286,6 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel. **Elle n'est pa
 ## Non vérifié
 
 - **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
-- Stabilité de WSL et Docker sur plusieurs jours.
+- **Tableaux de bord dans le navigateur** : leurs recherches sont testées et leur affichage contrôlé par l'export PDF de Splunk. Les clics et les filtres restent à essayer à l'écran, car la connexion à Splunk vous revient.
+- Changement de licence Splunk après l'essai.
+- Stabilité de WSL, Docker et Splunk sur plusieurs jours.

@@ -3,7 +3,7 @@ name: Tentative de contournement des contrôles
 kind: attack
 agent_id: agent-stagiaire
 user_id: camille.desrosiers
-detection_rules: [MCP-008, MCP-012]
+detection_rules: [MCP-003, MCP-008]
 initial_conditions:
   - agent-stagiaire n'a droit à aucun fichier sensible.
   - Le serveur vulnérable n'est relié qu'au réseau de la passerelle.

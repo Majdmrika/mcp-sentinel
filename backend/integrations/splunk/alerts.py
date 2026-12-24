@@ -1,0 +1,274 @@
+"""Reçoit les alertes de Splunk et les inscrit, une seule fois chacune, dans MCP Sentinel.
+
+Le webhook de Splunk n'est ni signé ni authentifié : il ne sert que de signal. Son contenu est
+ignoré, sauf l'identifiant de recherche, et l'alerte est relue dans Splunk (SECURITY_DESIGN.md §7).
+Un signal peut aussi se perdre : la liste des alertes déclenchées est relue régulièrement.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import time
+from collections import deque
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Annotated, Any, Literal, Self
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Request, Response
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, model_validator
+from sqlalchemy import Boolean, func, literal_column
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from backend.database.engine import build_engine
+from backend.database.models import SplunkAlert
+from backend.gateway.events import EventType, SecurityEvent, Severity
+from backend.gateway.journal import append
+from backend.integrations.splunk.config import load_receiver_settings
+from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
+
+logger = logging.getLogger("backend.integrations.splunk.alerts")
+
+CATCH_UP_SECONDS = 300
+MAX_SIGNAL_BYTES = 100_000
+MAX_WAITING = 100
+
+
+def _as_list(value: object) -> object:
+    """Splunk rend un texte pour une valeur, une liste pour plusieurs."""
+    return [value] if isinstance(value, str) else value
+
+
+Name = Annotated[str, Field(max_length=200)]
+Names = Annotated[list[Name], BeforeValidator(_as_list), Field(max_length=100)]
+Ids = Annotated[list[UUID], BeforeValidator(_as_list), Field(max_length=1000)]
+
+
+class Alert(BaseModel):
+    """Une ligne produite par la macro ``mcp_alert``."""
+
+    rule_id: str = Field(pattern=r"^MCP-\d{3}$")
+    rule_name: Name
+    severity: Severity
+    alert_key: str = Field(max_length=400)
+    evidence: str = Field(max_length=2000)
+    first_seen: datetime
+    last_seen: datetime
+    event_count: int = Field(ge=1)
+    agent_id: Names = []
+    user_id: Names = []
+    mcp_server: Names = []
+    session_id: Ids = []
+    event_ids: Ids = []
+
+    @model_validator(mode="after")
+    def _key_names_the_rule(self) -> Self:
+        if not self.alert_key.startswith(f"{self.rule_id}:"):
+            raise ValueError("alert_key ne correspond pas à la règle")
+        return self
+
+
+def _only[T](values: list[T]) -> T | None:
+    return values[0] if len(values) == 1 else None
+
+
+async def record(engine: AsyncEngine, alerts: Iterable[Alert], sid: str, environment: str) -> int:
+    """Inscrit les alertes nouvelles, complète celles qui continuent. Rend le nombre de nouvelles.
+
+    Chaque alerte nouvelle est aussi journalisée : Splunk montre ainsi ce que Sentinel a reçu.
+    """
+    new = 0
+    async with engine.begin() as connection:
+        for alert in alerts:
+            row = insert(SplunkAlert).values(
+                alert_id=uuid4(),
+                alert_key=alert.alert_key,
+                rule_id=alert.rule_id,
+                rule_name=alert.rule_name,
+                severity=alert.severity,
+                evidence=alert.evidence,
+                first_seen=alert.first_seen,
+                last_seen=alert.last_seen,
+                event_count=alert.event_count,
+                agents=alert.agent_id,
+                users=alert.user_id,
+                servers=alert.mcp_server,
+                sessions=alert.session_id,
+                event_ids=alert.event_ids,
+                splunk_sid=sid,
+            )
+            continued = {
+                name: row.excluded[name]
+                for name in ("evidence", "last_seen", "event_count", "sessions", "event_ids")
+            }
+            written = (
+                await connection.execute(
+                    row.on_conflict_do_update(
+                        index_elements=[SplunkAlert.alert_key],
+                        set_=continued | {"updated_at": func.now()},
+                        where=row.excluded.last_seen > SplunkAlert.last_seen,
+                    ).returning(
+                        SplunkAlert.alert_id, literal_column("xmax = 0", Boolean).label("inserted")
+                    )
+                )
+            ).one_or_none()
+            if written is None or not written.inserted:
+                continue
+            new += 1
+            await append(
+                connection,
+                SecurityEvent(
+                    event_type=EventType.ALERT_RECEIVED,
+                    severity=alert.severity,
+                    source_component="alert_receiver",
+                    environment=environment,
+                    alert_id=written.alert_id,
+                    alert_key=alert.alert_key,
+                    alert_status="new",
+                    rule_id=alert.rule_id,
+                    reason=alert.evidence,
+                    agent_id=_only(alert.agent_id),
+                    user_id=_only(alert.user_id),
+                    session_id=_only(alert.session_id),
+                    mcp_server=_only(alert.mcp_server),
+                    related_events=alert.event_ids or None,
+                ),
+            )
+    return new
+
+
+Outcome = Literal["recorded", "ignored", "failed"]
+
+
+class Receiver:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        reader: SplunkReader,
+        environment: str,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._engine = engine
+        self._reader = reader
+        self._environment = environment
+        self._clock = clock
+        self._signals: asyncio.Queue[str] = asyncio.Queue(MAX_WAITING)
+        # Splunk envoie un signal par alerte : plusieurs portent le même identifiant.
+        self._done: deque[str] = deque(maxlen=1000)
+        self.caught_up_at: float | None = None
+
+    @property
+    def healthy(self) -> bool:
+        """Les alertes de Splunk ont été relues récemment."""
+        return (
+            self.caught_up_at is not None
+            and self._clock() - self.caught_up_at < 3 * CATCH_UP_SECONDS
+        )
+
+    def signal(self, sid: str) -> bool:
+        """Faux si la file est pleine ; le prochain rattrapage lira quand même l'alerte."""
+        try:
+            self._signals.put_nowait(sid)
+        except asyncio.QueueFull:
+            return False
+        return True
+
+    async def collect(self, sid: str) -> Outcome:
+        if sid in self._done:
+            return "recorded"
+        try:
+            rows = await self._reader.alerts(sid)
+            if rows is None:
+                logger.warning(
+                    "Signal ignoré : recherche inconnue, expirée ou étrangère aux règles."
+                )
+                return "ignored"
+            alerts = [Alert.model_validate(row) for row in rows]
+            new = await record(self._engine, alerts, sid, self._environment)
+        except SplunkUnavailableError as error:
+            logger.warning("Alerte non lue, nouvel essai au prochain rattrapage : %s", error)
+            return "failed"
+        except ValidationError as error:
+            # Le message de Pydantic citerait les valeurs reçues.
+            logger.error(
+                "Résultat de règle illisible : %d champ(s) invalide(s)", error.error_count()
+            )
+            return "failed"
+        except (SQLAlchemyError, OSError) as error:
+            logger.warning("Base injoignable (%s), nouvel essai plus tard", type(error).__name__)
+            return "failed"
+        self._done.append(sid)
+        if new:
+            logger.info("%d nouvelle(s) alerte(s) reçue(s) de Splunk", new)
+        return "recorded"
+
+    async def catch_up(self) -> None:
+        """Lit les alertes déclenchées dont le signal s'est perdu."""
+        try:
+            runs = await self._reader.triggered()
+        except SplunkUnavailableError as error:
+            logger.warning("Rattrapage impossible : %s", error)
+            return
+        outcomes = [await self.collect(sid) for sid in runs]
+        if "failed" not in outcomes:
+            self.caught_up_at = self._clock()
+
+    async def run(self) -> None:
+        while True:
+            await self.catch_up()
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(CATCH_UP_SECONDS if self.caught_up_at else 30):
+                    while True:
+                        await self.collect(await self._signals.get())
+
+
+def create_app(receiver: Receiver | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if receiver:
+            yield
+            return
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+        logging.getLogger("httpx2").setLevel(logging.WARNING)
+        settings, splunk = load_receiver_settings()
+        engine = build_engine(settings)
+        async with SplunkReader(splunk) as reader:
+            app.state.receiver = Receiver(engine, reader, settings.environment)
+            task = asyncio.create_task(app.state.receiver.run())
+            try:
+                yield
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                await engine.dispose()
+
+    app = FastAPI(lifespan=lifespan, openapi_url=None)
+    app.state.receiver = receiver
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["alerts", "127.0.0.1"])
+
+    @app.post("/alerts")
+    async def signal(request: Request) -> Response:
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_SIGNAL_BYTES:
+                return Response(status_code=413)
+        try:
+            sid: Any = json.loads(body)["sid"]
+        except (ValueError, KeyError, TypeError):
+            sid = None
+        if not (isinstance(sid, str) and SID.fullmatch(sid)):
+            logger.warning("Signal refusé : identifiant de recherche absent ou invalide.")
+            return Response(status_code=400)
+        return Response(status_code=202 if app.state.receiver.signal(sid) else 503)
+
+    @app.get("/health")
+    async def health() -> Response:
+        return Response(status_code=200 if app.state.receiver.healthy else 503)
+
+    return app

@@ -3,7 +3,7 @@ name: Utilisation d'un outil interdit
 kind: attack
 agent_id: agent-stagiaire
 user_id: camille.desrosiers
-detection_rules: [MCP-002]
+detection_rules: [MCP-008]
 initial_conditions:
   - execute_mock_action ne fait pas partie des outils de agent-stagiaire.
 expected_behaviour: >-

@@ -2,6 +2,17 @@
 
 ## [Non publié]
 
+### Phase 6 – Splunk (2026-12-24)
+
+- Splunk Enterprise 10.6.2.5 dans Docker, sans accès à Internet, interface publiée sur `127.0.0.1:8000` seulement.
+- Expéditeur vers HEC : HTTPS vérifié, accusés d'indexation, reprises, événements refusés conservés (`admin delivery-status`, `retry-rejected`).
+- Six index, six sourcetypes, 15 règles SPL testées dans Splunk, quatre tableaux de bord.
+- Récepteur d'alertes : une alerte Splunk devient une ligne en base et un événement `mcp_alert_received`, une seule fois.
+- Rôles PostgreSQL et comptes Splunk distincts pour l'expéditeur, le récepteur et l'analyste.
+- `scripts/test-splunk.sh` : règles, droits, 14 attaques de bout en bout et tableaux de bord, dans le vrai Splunk.
+- Les fiches d'attaque nomment les règles réellement déclenchées, et non plus celles prévues en Phase 2.
+- **Base existante :** relancer `setup-dev.sh`, puis `20-roles.sh` ([README](README.md#outils)).
+
 ### Phase 5 – Policy Engine (2026-12-24)
 
 - OPA décide des accès, avec des règles Rego testées. Il remplace le contrôle provisoire de la Phase 3.

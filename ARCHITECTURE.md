@@ -1,7 +1,7 @@
 # MCP Sentinel – Architecture
 
-> Statut : **proposition de Phase 0, en attente de validation.** Aucun composant décrit ici n'est encore développé ni installé.
-> Date : 2026-12-22. Versions et sources : [TECH_STACK.md](TECH_STACK.md). Menaces et contrôles : [SECURITY_DESIGN.md](SECURITY_DESIGN.md).
+> Statut : décrit ce qui est en place jusqu'à la Phase 6. Les phases 7 à 10 (CTI, incidents, automatisation, console complète) restent des prévisions.
+> Révisé le 2026-12-24. Versions et sources : [TECH_STACK.md](TECH_STACK.md). Menaces et contrôles : [SECURITY_DESIGN.md](SECURITY_DESIGN.md).
 
 ## 1. Principes
 
@@ -28,6 +28,7 @@ flowchart TB
     LAB["Serveur(s) MCP de laboratoire<br/>réseau interne, aucun port publié"]
     PG[("PostgreSQL<br/>état + outbox")]
     SHIP["Expéditeur HEC"]
+    REC["Récepteur d'alertes"]
     API["Backend FastAPI"]
     UI["Console React"]
     SPL["Splunk Enterprise"]
@@ -43,13 +44,15 @@ flowchart TB
   GW -->|appels autorisés| LAB
   GW -->|outbox| PG
   PG --> SHIP -->|HEC HTTPS| SPL
-  SPL -->|webhook d'alerte| API
-  API -->|"REST 8089 : relecture du sid"| SPL
+  SPL -->|"webhook : simple signal"| REC
+  REC -->|"REST 8089 : relecture du sid"| SPL
+  REC --> PG
   API <--> PG
   API <--> CTI
   API <--> HIVE
   SHUF <--> API
   BR --> UI --> API
+  BR -->|"tableaux de bord, 8000"| SPL
 ```
 
 Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = OpenCTI ; 7 = TheHive, Cortex, Shuffle ; 8 = React et FastAPI.
@@ -117,7 +120,7 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-08 | `httpx2` à la place de `httpx` | Le SDK MCP v2 et PydanticAI dépendent déjà de `httpx2` ; éviter deux clients HTTP |
 | ADR-09 | Semgrep et `pycti` hors de l'environnement principal | Conflits de dépendances démontrés ([TECH_STACK §4](TECH_STACK.md#4-compatibilité-vérifiée)) |
 | ADR-10 | API REST Splunk appelée directement, sans `splunk-sdk` | `splunk-sdk` 3.0.2 exige Python ≥ 3.13 |
-| ADR-11 | Webhook Splunk traité comme un simple signal | La documentation ne décrit aucune signature ; le backend relit l'alerte par son `sid` via l'API REST |
+| ADR-11 | Webhook Splunk traité comme un simple signal | La documentation ne décrit aucune signature ; le récepteur relit l'alerte par son `sid` via l'API REST |
 | ADR-12 | Tests fondés sur des simulateurs déterministes, l'agent LLM servant à la démonstration | Un modèle de langage n'est pas reproductible |
 | ADR-13 | Dépôt dans `C:\dev\mcp-sentinel` | `Documents` est synchronisé par OneDrive et le profil utilisateur est déjà un dépôt Git relié à GitHub |
 | ADR-14 | Mots de passe dans `~/.config/mcp-sentinel/secrets` (Ubuntu), montés comme secrets Docker | Hors du dépôt, absents de l'environnement des conteneurs et de `docker inspect` |
@@ -139,6 +142,12 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-30 | Version des règles approuvée en base, hors de Git, et vérifiée à chaque appel | Modifier les fichiers et relancer OPA ne suffit pas : il faut aussi un humain, dont le nom reste au journal |
 | ADR-31 | Règles montées en lecture seule dans l'image officielle d'OPA, sans image à construire | L'image reste celle de l'éditeur, épinglée ; les règles relues sont exactement celles du dépôt |
 | ADR-32 | Tests avec le vrai programme OPA, extrait de l'image épinglée | Une imitation aurait pu accepter ce qu'OPA refuse |
+| ADR-33 | Application Splunk versionnée dans Git, montée en lecture seule | Une règle modifiée dans l'interface échapperait à la relecture et aux tests |
+| ADR-34 | Règles SPL rejouées sur sept jours **d'indexation**, une seule alerte par `alert_key` | Un événement en retard ou un PC éteint ne fait manquer aucune attaque ; une attaque qui dure ne donne pas dix alertes |
+| ADR-35 | Récepteur d'alertes dans un service à part, avec un compte Splunk qui ne lit aucun événement | Le webhook n'est pas signé et Splunk doit pouvoir le joindre : ce service ne doit rien exposer d'autre |
+| ADR-36 | Rattrapage sur la liste des alertes déclenchées, et non sur la dernière exécution de chaque règle | Splunk efface les résultats des exécutions sans alerte ; un signal perdu serait resté perdu |
+| ADR-37 | Splunk sans DNS ni sortie Internet ; copie privée de la clé TLS faite par `splunk-prepare` | L'application n'a rien à envoyer à l'extérieur. Sa base interne refuse une clé qui ne lui appartient pas |
+| ADR-38 | Tests des règles dans le vrai Splunk, événements marqués `environment=test-…` | Une imitation de SPL n'aurait rien prouvé. Les tests ne modifient ni les alertes ni les tableaux de bord |
 
 ## 5. Sessions et corrélation
 
@@ -167,15 +176,19 @@ Le schéma du cahier des charges (§11) est conservé et complété. Référence
 | `mcp_approval_requested`, `mcp_approval_granted`, `mcp_approval_refused` | Demande d'accord et réponse d'un humain. L'usage de l'accord figure dans `mcp_tool_decision` |
 | `mcp_policy_changed`, `mcp_policy_approved` | Règles en service jamais approuvées, puis approuvées par un humain |
 | `mcp_token_issued`, `mcp_token_revoked` | Vie des jetons |
+| `mcp_alert_received` | Alerte d'une règle SPL reçue de Splunk : règle, clé, constat, événements associés |
+| `mcp_events_requeued` | Événements refusés par Splunk, renvoyés par un humain |
 
 | Index | Sourcetypes | Contenu |
 |---|---|---|
-| `mcp_gateway` | `mcp:gateway`, `mcp:agent` | Appels, résultats, authentification, activité des agents |
-| `mcp_detection` | `mcp:security` | Résultat unitaire de chaque détecteur |
-| `mcp_security` | `mcp:security` | Événement consolidé avec la décision finale |
-| `mcp_audit` | `mcp:policy` | Décisions OPA, approbations, modifications de politiques |
-| `mcp_threat_intel` | `mcp:threat` | Enrichissements, source, date, expiration |
-| `mcp_incidents` | `mcp:incident` | Cycle de vie des incidents |
+| `mcp_gateway` | `mcp:gateway`, `mcp:agent` | Événements autorisés ou neutres, de gravité faible ou informative |
+| `mcp_security` | `mcp:gateway`, `mcp:agent` | Refus, demandes d'approbation, gravité moyenne ou plus |
+| `mcp_detection` | `mcp:security` | Un événement par constat de détecteur, relié à son appel |
+| `mcp_audit` | `mcp:policy` | Approbations, règles d'accès, jetons, quarantaines |
+| `mcp_incidents` | `mcp:incident` | Alertes reçues ; cycle de vie des incidents en Phase 8 |
+| `mcp_threat_intel` | `mcp:threat` | Enrichissements, source, date, expiration. Vide jusqu'à la Phase 7 |
+
+Un événement va dans un seul des index `mcp_gateway`, `mcp_security`, `mcp_audit` et `mcp_incidents`. Le contenu et l'usage sont décrits dans [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md).
 
 **Garantie de livraison : au moins une fois.** Une ligne ne quitte l'outbox qu'après l'accusé HEC. Un doublon reste possible après une coupure ; les recherches dédoublonnent sur `event_id`.
 
@@ -183,23 +196,26 @@ Le schéma du cahier des charges (§11) est conservé et complété. Référence
 |---|---|---|
 | Réseau, délai dépassé, HTTP 500, 503 (codes 8, 9, 18, 19, 20, 23), HTTP 429 (26, 27) | Temporaire | Réessai, attente exponentielle avec gigue, plafonnée |
 | HTTP 200 avec codes 24, 25 | Avertissement | Ralentir l'envoi |
-| HTTP 401/403 (1, 2, 3, 4), codes 21, 22 | Configuration | Suspendre l'envoi, **conserver** les événements, alerter |
-| HTTP 400 (5, 6, 7, 10 à 16) | Permanent | File de rebut consultable, jamais de suppression silencieuse |
+| HTTP 401/403 (1, 2, 3, 4), codes 7, 10, 11, 14, 16, 21, 22 et tout code inconnu | Configuration | Suspendre l'envoi, **conserver** les événements, l'afficher dans `admin delivery-status` |
+| HTTP 400 (5, 6, 12, 13, 15), HTTP 413 | Permanent | Événement isolé, conservé avec son motif, renvoyé par `admin retry-rejected` |
 
 Ce classement est notre interprétation : Splunk publie les codes sans dire lesquels réessayer.
+
+**Retour des alertes.** Une règle planifiée lève une alerte ; le webhook prévient le service `alerts`, qui relit le résultat par l'API REST, l'inscrit dans `splunk_alerts` (une ligne par `alert_key`) et journalise `mcp_alert_received`. Toutes les cinq minutes et au démarrage, il relit aussi la liste des alertes déclenchées.
 
 ## 7. Réseaux
 
 | Réseau Docker | Type | Membres |
 |---|---|---|
-| `edge` | publié sur `127.0.0.1` | console, backend, Splunk |
+| `edge` | publié sur `127.0.0.1` | console, backend |
+| `console` | publié sur `127.0.0.1`, sans sortie | Splunk, pour son interface Web |
 | `lab_agents` | interne | simulateur, agent IA, passerelle |
 | `mcp_backend` | interne | passerelle, serveur MCP de laboratoire, `admin` (commandes d'un humain) |
 | `llm` | interne | agent, Ollama |
 | `download` | sortie Internet | téléchargement ponctuel du modèle, aucun autre service |
 | `control` | interne | passerelle, OPA, `admin` |
-| `data` | interne | passerelle, `admin`, backend, expéditeur, PostgreSQL |
-| `siem` | interne | expéditeur, backend, Splunk |
+| `data` | interne | passerelle, `admin`, backend, expéditeur, récepteur d'alertes, PostgreSQL |
+| `siem` | interne | expéditeur, récepteur d'alertes, Splunk |
 
 ## 8. Ports
 
@@ -212,8 +228,9 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 | 8100 | Gateway, chemin `/mcp` | 3 | non |
 | 8200 | API backend | 3 | oui |
 | 8000 | Splunk Web | 6 | oui |
-| 8088 | Splunk HEC (HTTPS) | 6 | oui |
-| 8089 | Splunk REST | 6 | oui |
+| 8088 | Splunk HEC (HTTPS) | 6 | non |
+| 8089 | Splunk REST (HTTPS) | 6 | non |
+| 8300 | Récepteur d'alertes | 6 | non |
 | 11434 | Ollama | 2 | non |
 | 9100 | Serveur MCP de laboratoire | 2 | **jamais** |
 | 8181 | OPA | 5 | non |
@@ -227,11 +244,11 @@ Conflits évités : OpenCTI passe sur 8180 ; le stockage objet d'OpenCTI (9000) 
 
 ## 9. Mémoire
 
-Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Les plafonds du socle sont des **cibles à mesurer**, pas des mesures.
+Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Mesures en Phase 6, pendant les essais : Splunk 2,4 Go, passerelle 0,13, récepteur 0,08, expéditeur 0,06, OPA 0,06, PostgreSQL 0,04. Le tableau donne les plafonds.
 
 | Profil Compose | Contenu | Mémoire |
 |---|---|---|
-| `core` | Splunk 3,5 ; passerelle et moteur 2 ; backend 0,5 ; PostgreSQL 0,5 ; laboratoire 0,25 ; OPA 0,125 ; expéditeur 0,125 ; console 0,06 ; système 0,7 | **≈ 7,8 Go** (plafond WSL : 8 Go) |
+| `core` et `siem` | Splunk 3,5 ; passerelle, backend et PostgreSQL 0,5 chacun ; laboratoire, expéditeur et récepteur 0,25 chacun ; OPA 0,125 | **≈ 5,9 Go** (plafond WSL : 8 Go) |
 | `cti` | OpenCTI, somme des minimums officiels par composant | **≈ 18 Go** (hôte officiel : 32 Go minimum) |
 | `ir` | TheHive + Cortex, profil officiel de test | **8 Go, 4 vCPU** |
 | `soar` | Shuffle | **4 Go minimum**, 8 Go conseillés |
@@ -262,7 +279,9 @@ Le total laisserait environ 20 Go libres : suffisant mais étroit. Les données 
 
 | Cible du cahier des charges | Proposition | Raison |
 |---|---|---|
-| `splunk/{indexes,sourcetypes,saved_searches,alerts,dashboards}` et `splunk/app/default` | Une seule application `splunk/apps/mcp_sentinel/` | Splunk lit `default/*.conf` ; dupliquer créerait des divergences |
+| `splunk/{indexes,sourcetypes,saved_searches,alerts,dashboards,queries}` et `splunk/app/default` | Une application `splunk/apps/mcp_sentinel/` | Splunk lit `default/*.conf` ; dupliquer créerait des divergences |
+| `splunk/documentation/` | [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) et [DETECTION_RULES.md](DETECTION_RULES.md) | Un seul endroit à tenir à jour |
+| – | `splunk/apps/mcp_sentinel_server/` | Réglages du serveur (HEC, rôles, chiffrement), séparés de l'application que voit l'analyste |
 | `splunk/app/local/` | Exclu de Git | Contient les secrets et la configuration locale |
 | `frontend/{components,pages,services}` | Sous `frontend/src/` | Convention Vite et TypeScript |
 | – | `tools/requirements/` | Environnements isolés de Semgrep et de l'agent de laboratoire |

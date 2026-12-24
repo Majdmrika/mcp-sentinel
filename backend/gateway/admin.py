@@ -12,6 +12,8 @@ ni se fabriquer un jeton, ni lever une quarantaine, ni s'accorder une approbatio
   approve-policy EMPREINTE     approuve les règles d'OPA affichées par policy-status
   release-tool OUTIL           lève la quarantaine d'un outil
   review-rights                liste les droits accordés mais jamais utilisés
+  delivery-status              état de l'envoi du journal vers Splunk
+  retry-rejected               renvoie les événements que Splunk avait refusés
   approve-catalog              affiche les définitions actuelles du serveur, à relire avant usage
 """
 
@@ -22,16 +24,16 @@ import json
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from backend.core.config import DOCKER_SECRETS_DIR
 from backend.core.verdicts import Reason
 from backend.database.engine import build_engine
-from backend.database.models import AgentSession, ToolQuarantine
+from backend.database.models import AgentSession, DeliveryStatus, OutboxEvent, ToolQuarantine
 from backend.gateway import approvals, tokens
 from backend.gateway.catalog import Catalog, load_catalog
 from backend.gateway.config import GatewaySettings
@@ -322,6 +324,73 @@ async def approve_policy(
     return rules
 
 
+# --- Envoi vers Splunk ---
+
+
+async def delivery_status(engine: AsyncEngine) -> str:
+    pending = and_(OutboxEvent.delivered_at.is_(None), OutboxEvent.rejected_at.is_(None))
+    async with engine.connect() as connection:
+        status = (await connection.execute(select(DeliveryStatus.__table__))).one()
+        counts = (
+            await connection.execute(
+                select(
+                    func.count(OutboxEvent.delivered_at).label("delivered"),
+                    func.count().filter(pending).label("pending"),
+                    func.min(OutboxEvent.recorded_at).filter(pending).label("oldest"),
+                )
+            )
+        ).one()
+        rejections = (
+            await connection.execute(
+                select(OutboxEvent.rejection, func.count())
+                .where(OutboxEvent.rejected_at.is_not(None))
+                .group_by(OutboxEvent.rejection)
+                .order_by(OutboxEvent.rejection)
+            )
+        ).all()
+
+    def moment(value: datetime | None) -> str:
+        return f"{value:%d/%m/%Y à %H:%M:%S} (UTC)" if value else "jamais"
+
+    lines = [
+        f"État : {status.state} depuis le {moment(status.since)}"
+        + (f" : {status.detail}" if status.detail else ""),
+        f"Dernière livraison confirmée : {moment(status.last_delivery_at)}",
+        f"Livrés, encore dans le journal : {counts.delivered}",
+        f"En attente : {counts.pending}"
+        + (f", le plus ancien du {moment(counts.oldest)}" if counts.pending else ""),
+        f"Refusés par Splunk : {sum(count for _, count in rejections)}",
+        *(f"  {count} : {reason}" for reason, count in rejections),
+    ]
+    return _printable("\n".join(lines) + "\n")
+
+
+async def retry_rejected(
+    engine: AsyncEngine, settings: GatewaySettings, operator: str, reason: str
+) -> int:
+    async with engine.begin() as connection:
+        retried = (
+            await connection.execute(
+                update(OutboxEvent)
+                .where(OutboxEvent.rejected_at.is_not(None))
+                .values(rejected_at=None, rejection=None)
+            )
+        ).rowcount
+        if retried:
+            await append(
+                connection,
+                _event(
+                    settings,
+                    EventType.EVENTS_REQUEUED,
+                    operator=operator,
+                    reason=reason,
+                    outcome=str(retried),
+                    severity="low",
+                ),
+            )
+    return retried
+
+
 async def current_catalog(settings: GatewaySettings, server: str | None) -> Catalog:
     known = load_catalog(settings.catalog_file)
     name = server or (known.server if known else None)
@@ -351,7 +420,10 @@ def _parser() -> argparse.ArgumentParser:
     policy = commands.add_parser("approve-policy", help="approuver les règles d'OPA en service")
     policy.add_argument("policy_hash", metavar="EMPREINTE")
     policy.add_argument("--reason", required=True)
-    for command in (issue, revoke, release, grant, refuse, policy):
+    commands.add_parser("delivery-status", help="état de l'envoi vers Splunk")
+    retry = commands.add_parser("retry-rejected", help="renvoyer les événements refusés par Splunk")
+    retry.add_argument("--reason", required=True)
+    for command in (issue, revoke, release, grant, refuse, policy, retry):
         command.add_argument("--by", required=True, help="nom de l'opérateur, inscrit au journal")
     review = commands.add_parser("review-rights", help="lister les droits jamais utilisés")
     review.add_argument("--days", type=int, default=30, help="période observée, 30 par défaut")
@@ -385,6 +457,11 @@ async def _run(options: argparse.Namespace, settings: GatewaySettings) -> str:
                 engine, settings, options.approval_id, answer, options.by, options.reason
             )
             return "Action autorisée une fois.\n" if granted else "Action refusée.\n"
+        if options.command == "delivery-status":
+            return await delivery_status(engine)
+        if options.command == "retry-rejected":
+            count = await retry_rejected(engine, settings, options.by, options.reason)
+            return f"{count} événement(s) à renvoyer\n"
         if options.command == "policy-status":
             return await policy_status(engine, settings)
         if options.command == "approve-policy":

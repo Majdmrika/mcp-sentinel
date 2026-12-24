@@ -1,0 +1,114 @@
+<form version="1.1" theme="dark">
+  <label>2. Threat Detection</label>
+  <description>Ce que le moteur de sécurité et les règles SPL ont reconnu. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <search id="alertes">
+    <query>`mcp_alerts`
+| table _time gravite rule_id rule_name agent_id reason atlas_techniques</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <search id="signaux">
+    <query>`mcp_detections`
+| rename &quot;atlas_techniques{}&quot; as techniques, &quot;detection.rule&quot; as signal, &quot;detection.title&quot; as titre
+| table _time attack_type signal titre techniques agent_id severity session_id</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Période</label>
+      <default>
+        <earliest>-24h@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <chart>
+        <title>Types d'attaque reconnus par le moteur de sécurité</title>
+        <search base="signaux">
+          <query>stats count as Signaux by attack_type | sort - Signaux | rename attack_type as Type</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Signaux</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.seriesColors">[0x338ced]</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Alertes par règle et par gravité</title>
+        <search base="alertes">
+          <query>chart limit=0 count over rule_name by gravite | eval total=coalesce(critique,0)+coalesce(haute,0)+coalesce(moyenne,0)+coalesce(faible,0) | sort - total | fields rule_name critique haute moyenne faible</query>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Alertes</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;critique&quot;:0xdc3c3d,&quot;haute&quot;:0xd28e05,&quot;moyenne&quot;:0x338ced,&quot;faible&quot;:0x8a8f98}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Évolution des signaux du moteur de sécurité</title>
+        <search base="signaux">
+          <query>eval gravite=case(severity=&quot;critical&quot;,&quot;critique&quot;,severity=&quot;high&quot;,&quot;haute&quot;,severity=&quot;medium&quot;,&quot;moyenne&quot;,true(),&quot;faible&quot;) | timechart count by gravite | fields _time critique haute moyenne faible</query>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Signaux</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{&quot;critique&quot;:0xdc3c3d,&quot;haute&quot;:0xd28e05,&quot;moyenne&quot;:0x338ced,&quot;faible&quot;:0x8a8f98}</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Techniques MITRE ATLAS observées</title>
+        <search base="signaux">
+          <query>mvexpand techniques | stats count as Signaux dc(session_id) as Sessions values(attack_type) as &quot;Types d'attaque&quot; by techniques | sort - Signaux | rename techniques as Technique</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+    <panel>
+      <table>
+        <title>Agents concernés</title>
+        <search base="alertes">
+          <query>chart limit=0 count over agent_id by gravite | eval Total=coalesce(critique,0)+coalesce(haute,0)+coalesce(moyenne,0)+coalesce(faible,0) | sort - Total | rename agent_id as Agent, critique as Critiques, haute as Hautes, moyenne as Moyennes, faible as Faibles | fields Agent Critiques Hautes Moyennes Faibles Total | fillnull value=0</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Détections récurrentes : même signal, même agent, au moins trois fois</title>
+        <search base="signaux">
+          <query>stats count as Fois dc(session_id) as Sessions min(_time) as debut max(_time) as fin by signal titre agent_id | where Fois&gt;=3 | sort - Fois | eval Depuis=strftime(debut,&quot;%d/%m %H:%M&quot;), &quot;Dernière fois&quot;=strftime(fin,&quot;%d/%m %H:%M&quot;) | rename signal as Signal, titre as Description, agent_id as Agent | table Signal Description Agent Fois Sessions Depuis &quot;Dernière fois&quot;</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+</form>

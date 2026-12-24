@@ -47,6 +47,8 @@ class EventType(StrEnum):
     APPROVAL_REQUESTED = "mcp_approval_requested"
     APPROVAL_GRANTED = "mcp_approval_granted"
     APPROVAL_REFUSED = "mcp_approval_refused"
+    ALERT_RECEIVED = "mcp_alert_received"
+    EVENTS_REQUEUED = "mcp_events_requeued"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
 
@@ -97,7 +99,7 @@ class SecurityEvent(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     event_type: EventType
     severity: Severity = "informational"
-    source_component: Literal["mcp_gateway", "gateway_admin"] = "mcp_gateway"
+    source_component: Literal["mcp_gateway", "gateway_admin", "alert_receiver"] = "mcp_gateway"
     environment: str
     correlation_id: UUID = Field(default_factory=uuid4)
 
@@ -141,6 +143,13 @@ class SecurityEvent(BaseModel):
     risk_score: int | None = Field(default=None, ge=0, le=100)
     detections: list[dict[str, Any]] | None = None
     atlas_techniques: list[str] | None = None
+
+    # Alerte levée par une règle SPL et reçue de Splunk.
+    alert_id: UUID | None = None
+    alert_key: str | None = None
+    alert_status: Literal["new"] | None = None
+    rule_id: str | None = None
+    related_events: list[UUID] | None = None
 
     # Refus à la porte d'entrée.
     http_status: int | None = None
