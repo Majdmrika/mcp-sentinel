@@ -2,6 +2,16 @@
 
 ## [Non publié]
 
+### Phase 5 – Policy Engine (2026-12-24)
+
+- OPA décide des accès, avec des règles Rego testées. Il remplace le contrôle provisoire de la Phase 3.
+- Chaque jeton désigne aussi un utilisateur : il faut le droit de l'agent **et** celui de la personne.
+- Approbation humaine à usage unique : `admin approvals`, `approve`, `refuse`.
+- Règles vérifiées à chaque appel : une version qu'aucun humain n'a approuvée bloque tout et déclenche une alerte critique (`admin policy-status`, `approve-policy`).
+- `issue-tokens` accepte `NOM=AGENT:UTILISATEUR`. Les jetons émis avant la mise à jour sont refusés.
+- `policies/gateway/access.yaml` devient `tools.yaml` : il décrit les outils, plus les droits.
+- Scénarios ATT-08, ATT-13 et ATT-14.
+
 ### Phase 4 – Security Engine (2026-12-24)
 
 - Moteur de sécurité : sept modules, 24 règles, score de risque explicable.

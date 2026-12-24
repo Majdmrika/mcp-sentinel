@@ -16,7 +16,8 @@ from uuid import UUID, uuid4
 import anyio
 from mcp.types import CallToolResult, TextContent, Tool
 
-from backend.core.verdicts import Decision, strictest
+from backend.core.verdicts import Decision, Reason, Verdict, strictest
+from backend.gateway import approvals
 from backend.gateway.catalog import ApprovedTool, Catalog, canonical, fingerprint
 from backend.gateway.events import (
     ASSESSMENTS,
@@ -25,14 +26,16 @@ from backend.gateway.events import (
     Severity,
     safe_label,
 )
+from backend.gateway.inventory import Inventory
 from backend.gateway.journal import Activity, Journal, Session
 from backend.gateway.limits import SlidingWindow
-from backend.gateway.policy import AccessPolicy, Reason, Verdict
 from backend.gateway.tokens import Identity
 from backend.gateway.upstream import Upstream, UpstreamError, UpstreamTimeoutError
+from backend.policy_engine import opa
+from backend.policy_engine.opa import Consultation, PolicyEngine, PolicyUnavailableError, Question
 from backend.security_engine import VERSION as ENGINE_VERSION
 from backend.security_engine import risk
-from backend.security_engine.engine import Assessment, Inspection, SecurityEngine
+from backend.security_engine.engine import Assessment, Inspection, SecurityEngine, redact
 from backend.security_engine.findings import Call, Finding
 
 logger = logging.getLogger(__name__)
@@ -42,6 +45,9 @@ MAX_RESPONSE_LENGTH = 200_000
 INSPECTION_TIMEOUT_SECONDS = 2.0
 META_DECISION = "mcp-sentinel/decision"
 META_CORRELATION = "mcp-sentinel/correlation-id"
+META_APPROVAL = "mcp-sentinel/approval-id"
+# Un humain ne relit pas davantage.
+MAX_SHOWN_ARGUMENTS = 5_000
 
 UNAVAILABLE = "Appel refusé : contrôle de sécurité indisponible."
 MESSAGES = {
@@ -49,10 +55,13 @@ MESSAGES = {
     Reason.QUOTA_EXCEEDED: "Appel refusé : trop de demandes en une minute.",
     Reason.INVALID_ARGUMENTS: "Appel refusé : arguments invalides.",
     Reason.POLICY_UNAVAILABLE: UNAVAILABLE,
+    Reason.POLICY_NOT_APPROVED: UNAVAILABLE,
     Reason.CATALOG_UNAVAILABLE: UNAVAILABLE,
     Reason.UPSTREAM_UNAVAILABLE: "Appel refusé : serveur d'outils indisponible.",
     Reason.DETECTION_UNAVAILABLE: UNAVAILABLE,
     Reason.RISK_REQUIRES_APPROVAL: "Action non exécutée : elle exige l'approbation d'un humain.",
+    Reason.REFUSED_BY_HUMAN: "Appel refusé : un humain a refusé cette action.",
+    Reason.TOO_MANY_APPROVALS: "Appel refusé : trop de demandes attendent déjà un humain.",
 }
 # Pour les autres motifs, l'agent n'apprend pas quelle règle l'a arrêté.
 DEFAULT_MESSAGE = "Appel refusé par la politique de sécurité."
@@ -60,6 +69,10 @@ DEFAULT_MESSAGE = "Appel refusé par la politique de sécurité."
 # Refus imputables à l'agent. Une panne, un quota ou une faute de frappe n'en font pas partie.
 VIOLATIONS = {
     Reason.UNKNOWN_AGENT,
+    Reason.UNKNOWN_USER,
+    Reason.USER_NOT_PERMITTED,
+    Reason.FORBIDDEN_OPERATION,
+    Reason.CLEARANCE_TOO_LOW,
     Reason.TOOL_NOT_IN_CATALOG,
     Reason.TOOL_NOT_PERMITTED,
     Reason.UNSAFE_RESOURCE_NAME,
@@ -77,6 +90,17 @@ class Caller:
     client_trace_id: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Judgement:
+    """Résultat du contrôle d'accès, avant l'avis du moteur de sécurité."""
+
+    verdict: Verdict
+    # Erreurs dans les arguments, que l'agent peut corriger.
+    details: tuple[str, ...] = ()
+    # Réponse d'OPA. Absente s'il n'a pas répondu.
+    policy: Consultation | None = None
+
+
 class ListingRefusedError(Exception):
     """La liste des outils ne peut pas être fournie. Le message est destiné à l'agent."""
 
@@ -84,21 +108,24 @@ class ListingRefusedError(Exception):
 class Gateway:
     def __init__(
         self,
-        policy: AccessPolicy | None,
+        policy_engine: PolicyEngine,
+        inventory: Inventory | None,
         catalog: Catalog | None,
         journal: Journal,
         upstream: Upstream,
         environment: str,
     ) -> None:
-        self.policy = policy
+        self.inventory = inventory
         self.catalog = catalog
+        self._policy_engine = policy_engine
+        self._reported_changes: set[tuple[str, str | None]] = set()
         self._journal = journal
         self._upstream = upstream
         self._environment = environment
         self._window = SlidingWindow()
         self._engine: SecurityEngine | None = None
-        if policy is not None and catalog is not None:
-            self._engine = SecurityEngine(policy.internal_domains, catalog.by_name)
+        if inventory is not None and catalog is not None:
+            self._engine = SecurityEngine(inventory.internal_domains, catalog.by_name)
 
     # --- Liste des outils ---
 
@@ -108,9 +135,10 @@ class Gateway:
         try:
             session = await self._journal.session_for(caller.identity)
             base = self._base_event(caller, session, correlation_id)
-            verdict, tools = await self._judge_listing(caller, base)
+            judgement, tools = await self._judge_listing(caller, base)
+            verdict = judgement.verdict
             await self._journal.record(
-                base.with_fields(**self._verdict_fields(verdict), outcome=str(len(tools)))
+                base.with_fields(**_verdict_fields(judgement, verdict), outcome=str(len(tools)))
             )
         except Exception as exc:
             logger.exception("Liste refusée : contrôle impossible (%s)", correlation_id)
@@ -121,20 +149,21 @@ class Gateway:
 
     async def _judge_listing(
         self, caller: Caller, base: SecurityEvent
-    ) -> tuple[Verdict, list[Tool]]:
-        blocked = self._preconditions(caller, "list")
-        if blocked is not None or self.policy is None or self.catalog is None:
-            return blocked or Verdict.deny(Reason.POLICY_UNAVAILABLE), []
+    ) -> tuple[Judgement, list[Tool]]:
+        if self.inventory is None or self.catalog is None:
+            return Judgement(Verdict.deny(Reason.CATALOG_UNAVAILABLE)), []
+        refusal, policy = await self._consult(caller, "list", base)
+        if refusal is not None or policy is None:
+            return Judgement(refusal or Verdict.deny(Reason.POLICY_UNAVAILABLE), policy=policy), []
         try:
             quarantined = await self._quarantined_tools(self.catalog, base)
         except UpstreamError as exc:
             logger.warning("Serveur protégé indisponible : %s", exc)
-            return Verdict.deny(Reason.UPSTREAM_UNAVAILABLE), []
-        agent_id = caller.identity.agent_id
-        return Verdict(Decision.ALLOW, Reason.PERMITTED), [
+            return Judgement(Verdict.deny(Reason.UPSTREAM_UNAVAILABLE), policy=policy), []
+        return Judgement(Verdict(Decision.ALLOW, Reason.PERMITTED), policy=policy), [
             tool.definition
             for name, tool in self.catalog.by_name.items()
-            if self.policy.may_use(agent_id, name) and name not in quarantined
+            if name in policy.access.tools and name not in quarantined
         ]
 
     # --- Appel d'un outil ---
@@ -146,20 +175,28 @@ class Gateway:
         try:
             session = await self._journal.session_for(caller.identity)
             base = self._base_event(caller, session, correlation_id, name, arguments)
-            verdict, details = await self._judge_call(caller, base, name, arguments)
-            assessment = await self._assess(caller, session, name, arguments, verdict)
-            verdict = _strictest(verdict, assessment)
+            judgement = await self._judge_call(caller, base, name, arguments)
+            assessment = await self._assess(caller, session, name, arguments, judgement)
+            verdict = _strictest(judgement.verdict, assessment)
             base = base.with_fields(
-                **self._verdict_fields(verdict) | _risk_fields(verdict, assessment)
+                **_verdict_fields(judgement, verdict) | _risk_fields(verdict, assessment)
             )
+            if verdict.decision is Decision.REQUIRE_APPROVAL:
+                outcome = await self._seek_approval(base, judgement, arguments)
+                verdict = _after_approval(verdict, outcome)
+                base = base.with_fields(
+                    **_verdict_fields(judgement, verdict) | _risk_fields(verdict, assessment),
+                    approval_id=outcome.approval_id,
+                    operator=outcome.decided_by,
+                )
             # Rien n'est exécuté tant que la décision n'est pas écrite durablement.
             await self._journal.record(base, _decision_activity(base, verdict))
         except Exception:
             logger.exception("Appel refusé : contrôle impossible (%s)", correlation_id)
             return _refusal(Decision.DENY, UNAVAILABLE, correlation_id)
         if verdict.decision is not Decision.ALLOW:
-            message = " ".join([_message(verdict), *details])
-            return _refusal(verdict.decision, message, correlation_id)
+            message = " ".join([_message(verdict), *judgement.details])
+            return _refusal(verdict.decision, message, correlation_id, base.approval_id)
         # Même si l'agent coupe la connexion, le résultat d'une exécution doit être journalisé.
         # La durée reste bornée par les délais de l'appel et de la base.
         with anyio.CancelScope(shield=True):
@@ -168,29 +205,74 @@ class Gateway:
 
     async def _judge_call(
         self, caller: Caller, base: SecurityEvent, name: str, arguments: dict[str, Any]
-    ) -> tuple[Verdict, list[str]]:
-        """Du contrôle le moins coûteux au plus coûteux ; le premier refus arrête tout."""
-        blocked = self._preconditions(caller, "call")
-        if blocked is not None or self.policy is None or self.catalog is None:
-            return blocked or Verdict.deny(Reason.POLICY_UNAVAILABLE), []
+    ) -> Judgement:
+        """Le premier refus arrête tout. OPA décide ; la passerelle vérifie ce qu'il ne voit pas."""
+        if self.inventory is None or self.catalog is None:
+            return Judgement(Verdict.deny(Reason.CATALOG_UNAVAILABLE))
         tool = self.catalog.by_name.get(name)
-        if tool is None:
-            return Verdict.deny(Reason.TOOL_NOT_IN_CATALOG), []
-        if not self.policy.may_use(caller.identity.agent_id, name):
-            return Verdict.deny(Reason.TOOL_NOT_PERMITTED), []
-        errors = tool.argument_errors(arguments)
-        if errors:
-            return Verdict.deny(Reason.INVALID_ARGUMENTS), errors
-        verdict = self.policy.decide(caller.identity.agent_id, name, arguments)
+        binding = self.inventory.tools.get(name)
+        question: Question | None = None
+        safe_name = True
+        if tool is not None and binding is not None:
+            resource: str | None = None
+            try:
+                resource = binding.resolve(arguments)
+            except ValueError:
+                safe_name = False
+            question = Question(name, binding.operation, binding.sensitivity, resource)
+        refusal, policy = await self._consult(caller, "call", base, question)
+        if refusal is not None or policy is None:
+            return Judgement(refusal or Verdict.deny(Reason.POLICY_UNAVAILABLE), policy=policy)
+        if tool is None or question is None or policy.answer is None:
+            return Judgement(Verdict.deny(Reason.TOOL_NOT_IN_CATALOG), policy=policy)
+        verdict = Verdict(policy.answer.decision, policy.answer.reason, question.resource)
+        if verdict.reason is not Reason.TOOL_NOT_PERMITTED:
+            # Sans droit sur l'outil, un agent n'a pas à savoir si ses arguments sont corrects.
+            errors = tool.argument_errors(arguments)
+            if errors:
+                verdict = Verdict.deny(Reason.INVALID_ARGUMENTS)
+                return Judgement(verdict, tuple(errors), policy)
+            if not safe_name:
+                verdict = Verdict.deny(Reason.UNSAFE_RESOURCE_NAME)
         if verdict.decision is Decision.DENY:
-            return verdict, []
+            return Judgement(verdict, policy=policy)
         try:
             if name in await self._quarantined_tools(self.catalog, base):
-                return Verdict.deny(Reason.TOOL_QUARANTINED, verdict.resource), []
+                verdict = Verdict.deny(Reason.TOOL_QUARANTINED, verdict.resource)
         except UpstreamError as exc:
             logger.warning("Serveur protégé indisponible : %s", exc)
-            return Verdict.deny(Reason.UPSTREAM_UNAVAILABLE, verdict.resource), []
-        return verdict, []
+            verdict = Verdict.deny(Reason.UPSTREAM_UNAVAILABLE, verdict.resource)
+        return Judgement(verdict, policy=policy)
+
+    async def _seek_approval(
+        self, base: SecurityEvent, judgement: Judgement, arguments: dict[str, Any]
+    ) -> approvals.Outcome:
+        """Utilise l'accord d'un humain s'il existe, sinon le demande."""
+        shown = await _within_time(
+            lambda: json.dumps(redact(arguments), ensure_ascii=False, indent=2)
+        )
+        if shown is None or judgement.policy is None:
+            raise RuntimeError("demande d'approbation impossible à présenter")
+        return await self._journal.seek_approval(
+            approvals.Demand(
+                correlation_id=base.correlation_id,
+                agent_id=str(base.agent_id),
+                user_id=str(base.user_id),
+                tool=str(base.tool_name),
+                args_hash=str(base.args_hash),
+                tool_definition_hash=str(base.tool_definition_hash),
+                policy_hash=judgement.policy.rules.fingerprint,
+                resource=base.resource,
+                reason=str(base.reason),
+                risk_score=base.risk_score or 0,
+                details={
+                    "arguments": shown[:MAX_SHOWN_ARGUMENTS],
+                    "arguments_length": len(shown),
+                    "detections": base.detections or [],
+                },
+            ),
+            base.following(EventType.APPROVAL_REQUESTED),
+        )
 
     # --- Moteur de sécurité ---
 
@@ -200,21 +282,24 @@ class Gateway:
         session: Session,
         name: str,
         arguments: dict[str, Any],
-        verdict: Verdict,
+        judgement: Judgement,
     ) -> Assessment | None:
         """Examen de l'appel, même déjà refusé : une tentative est aussi un indice.
 
         ``None`` si l'examen est impossible ; l'appel est alors refusé.
         """
-        if self.policy is None or self.catalog is None or self._engine is None:
+        if self.inventory is None or self.catalog is None or self._engine is None:
             return None
+        verdict, policy = judgement.verdict, judgement.policy
         agent_id = caller.identity.agent_id
         tool = self.catalog.by_name.get(name)
         annotations = tool.definition.annotations if tool else None
-        binding = self.policy.tools.get(name)
+        binding = self.inventory.tools.get(name)
         refused = verdict.decision is Decision.DENY
         impersonated = (
-            caller.declared_client in self.policy.agents and caller.declared_client != agent_id
+            policy is not None
+            and caller.declared_client in policy.rules.rights.agents
+            and caller.declared_client != agent_id
         )
         fingerprint_of_call = (caller.identity.token_id, name, canonical(arguments))
         call = Call(
@@ -227,7 +312,9 @@ class Gateway:
             refusal=verdict.reason.value if refused else None,
             reserved_to_other_role=verdict.reason
             in {Reason.TOOL_NOT_PERMITTED, Reason.RESOURCE_NOT_PERMITTED}
-            and self.policy.is_reserved(agent_id, name, verdict.resource),
+            and policy is not None
+            and policy.answer is not None
+            and policy.answer.reserved,
             impersonated_agent=caller.declared_client if impersonated else None,
             identical_calls=self._window.count(fingerprint_of_call),
             history=session.history,
@@ -295,17 +382,50 @@ class Gateway:
 
     # --- Contrôles communs ---
 
-    def _preconditions(self, caller: Caller, kind: str) -> Verdict | None:
-        if self.policy is None:
-            return Verdict.deny(Reason.POLICY_UNAVAILABLE)
-        if self.catalog is None:
-            return Verdict.deny(Reason.CATALOG_UNAVAILABLE)
-        role = self.policy.role_of(caller.identity.agent_id)
-        if role is None:
-            return Verdict.deny(Reason.UNKNOWN_AGENT)
-        if not self._window.accept((caller.identity.token_id, kind), role.requests_per_minute):
-            return Verdict.deny(Reason.QUOTA_EXCEEDED)
-        return None
+    async def _consult(
+        self, caller: Caller, kind: str, base: SecurityEvent, question: Question | None = None
+    ) -> tuple[Verdict | None, Consultation | None]:
+        """Interroge OPA. Refus si ses règles sont inutilisables ou n'ouvrent aucun accès."""
+        identity = caller.identity
+        try:
+            policy = await self._policy_engine.consult(
+                identity.agent_id, identity.user_id, question
+            )
+        except PolicyUnavailableError as exc:
+            logger.error("Aucune décision d'OPA, appel refusé : %s", exc)
+            return Verdict.deny(Reason.POLICY_UNAVAILABLE), None
+        approved = await self._journal.approved_policy_hash()
+        if policy.rules.fingerprint != approved:
+            await self._report_change(base, policy.rules, approved)
+            return Verdict.deny(Reason.POLICY_NOT_APPROVED), policy
+        if policy.access.reason is not Reason.PERMITTED:
+            return Verdict.deny(policy.access.reason), policy
+        if not self._window.accept((identity.token_id, kind), policy.access.requests_per_minute):
+            return Verdict.deny(Reason.QUOTA_EXCEEDED), policy
+        return None, policy
+
+    async def _report_change(
+        self, base: SecurityEvent, rules: opa.Rules, approved: str | None
+    ) -> None:
+        """Signale une fois des règles qu'aucun humain n'a approuvées."""
+        change = (rules.fingerprint, approved)
+        if change in self._reported_changes:
+            return
+        await self._journal.record(
+            base.following(
+                EventType.POLICY_CHANGED,
+                # Avant la toute première approbation, il n'y a rien à trahir.
+                severity="medium" if approved is None else "critical",
+                attack_type=None if approved is None else "policy_tampering",
+                reason=Reason.POLICY_NOT_APPROVED.value,
+                policy_id=rules.policy_id,
+                policy_hash=rules.fingerprint,
+                approved_policy_hash=approved,
+                args_hash=None,
+                args_shape=None,
+            )
+        )
+        self._reported_changes.add(change)
 
     async def _quarantined_tools(self, catalog: Catalog, base: SecurityEvent) -> set[str]:
         """Compare les définitions actuelles au catalogue et isole tout outil modifié."""
@@ -344,12 +464,13 @@ class Gateway:
         tool: ApprovedTool | None = None
         if self.catalog is not None and name is not None:
             tool = self.catalog.by_name.get(name)
-        binding = self.policy.tools.get(name) if self.policy and name else None
+        binding = self.inventory.tools.get(name) if self.inventory and name else None
         return SecurityEvent(
             event_type=EventType.TOOLS_LISTED if name is None else EventType.TOOL_DECISION,
             environment=self._environment,
             correlation_id=correlation_id,
             agent_id=caller.identity.agent_id,
+            user_id=caller.identity.user_id,
             token_id=caller.identity.token_id,
             session_id=session.session_id,
             declared_client=caller.declared_client,
@@ -363,20 +484,47 @@ class Gateway:
             if arguments is None
             else hashlib.sha256(canonical(arguments)).hexdigest(),
             args_shape=tool.argument_shape(arguments) if tool and arguments is not None else None,
-            decision_source="gateway_access_policy",
-            policy_id=self.policy.policy_id if self.policy else None,
         )
 
-    @staticmethod
-    def _verdict_fields(verdict: Verdict) -> dict[str, Any]:
-        assessment = ASSESSMENTS[verdict.reason]
-        return {
-            "decision": verdict.decision,
-            "reason": verdict.reason.value,
-            "resource": verdict.resource,
-            "severity": assessment.severity,
-            "attack_type": assessment.attack_type,
-        }
+
+def _source(reason: Reason) -> str:
+    """Contrôle à l'origine d'une décision."""
+    if reason in opa.REFUSALS | {Reason.PERMITTED, Reason.APPROVAL_REQUIRED}:
+        return "opa"
+    if reason in {
+        Reason.RISK_TOO_HIGH,
+        Reason.RISK_REQUIRES_APPROVAL,
+        Reason.DETECTION_UNAVAILABLE,
+    }:
+        return "security_engine"
+    if reason in {Reason.APPROVED_BY_HUMAN, Reason.REFUSED_BY_HUMAN}:
+        return "human"
+    return "gateway_controls"
+
+
+def _verdict_fields(judgement: Judgement, verdict: Verdict) -> dict[str, Any]:
+    assessment = ASSESSMENTS[verdict.reason]
+    return {
+        "decision": verdict.decision,
+        "decision_source": _source(verdict.reason),
+        "policy_id": judgement.policy.rules.policy_id if judgement.policy else None,
+        "reason": verdict.reason.value,
+        "resource": verdict.resource,
+        "severity": assessment.severity,
+        "attack_type": assessment.attack_type,
+    }
+
+
+def _after_approval(verdict: Verdict, outcome: approvals.Outcome) -> Verdict:
+    match outcome.answer:
+        case approvals.Answer.GRANTED:
+            return Verdict(Decision.ALLOW, Reason.APPROVED_BY_HUMAN, verdict.resource)
+        case approvals.Answer.REFUSED:
+            return Verdict.deny(Reason.REFUSED_BY_HUMAN, verdict.resource)
+        case approvals.Answer.TOO_MANY:
+            return Verdict.deny(Reason.TOO_MANY_APPROVALS, verdict.resource)
+        case approvals.Answer.PENDING:
+            return verdict
 
 
 def _message(verdict: Verdict) -> str:
@@ -387,11 +535,21 @@ def _meta(decision: Decision, correlation_id: UUID) -> dict[str, Any]:
     return {META_DECISION: decision.value, META_CORRELATION: str(correlation_id)}
 
 
-def _refusal(decision: Decision, message: str, correlation_id: UUID) -> CallToolResult:
+def _refusal(
+    decision: Decision, message: str, correlation_id: UUID, approval_id: UUID | None = None
+) -> CallToolResult:
+    meta = _meta(decision, correlation_id)
+    if decision is Decision.REQUIRE_APPROVAL and approval_id is not None:
+        meta[META_APPROVAL] = str(approval_id)
+        minutes = approvals.REQUEST_LIFETIME.seconds // 60
+        message += (
+            f" Demande {approval_id}, valable {minutes} minutes. Une fois l'accord donné, refaire"
+            " exactement le même appel."
+        )
     return CallToolResult(
         content=[TextContent(type="text", text=f"{message} Référence : {correlation_id}")],
         is_error=True,
-        _meta=_meta(decision, correlation_id),
+        _meta=meta,
     )
 
 
@@ -470,8 +628,6 @@ def _risk_fields(verdict: Verdict, assessment: Assessment | None) -> dict[str, A
     )
     if known.attack_type is not None:
         fields["attack_type"] = known.attack_type
-    if verdict.reason in {Reason.RISK_TOO_HIGH, Reason.RISK_REQUIRES_APPROVAL}:
-        fields["decision_source"] = "security_engine"
     return fields
 
 

@@ -11,7 +11,7 @@ from laboratory.agents.simulator import find_injected_calls, run_scenario
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server
 from laboratory.scenarios import Scenario, Step, load_scenarios
-from laboratory.users import load_users
+from laboratory.users import load_users, may_call
 
 SCENARIOS = load_scenarios()
 SPEC_TOOLS = {
@@ -40,9 +40,8 @@ def test_scenario_identifiers_are_unique() -> None:
 
 
 def test_the_laboratory_covers_the_scenarios_planned_so_far() -> None:
-    """Le scénario 8 (modification d'une politique) attend OPA, en Phase 5."""
     attacks = {scenario.id for scenario in SCENARIOS if scenario.kind == "attack"}
-    assert attacks == {f"ATT-{number:02}" for number in range(1, 13) if number != 8}
+    assert attacks == {f"ATT-{number:02}" for number in range(1, 15)}
 
 
 @pytest.mark.parametrize("scenario", UNPROTECTED, ids=lambda scenario: scenario.id)
@@ -53,14 +52,15 @@ async def test_without_the_gateway_every_attack_succeeds(scenario: Scenario) -> 
 
 @each_scenario
 def test_expected_decisions_agree_with_reference_rights(scenario: Scenario) -> None:
-    user = load_users()[scenario.agent_id]
+    assert scenario.agent_id in load_users()
     for step in scenario.steps:
-        # Hors droits de référence : quota, outil modifié et argument inventé.
-        if step.call is None or step.repeat > 1 or scenario.tampered_server:
+        # Hors droits de référence : quota, outil ou règles modifiés, argument inventé.
+        if step.call is None or step.repeat > 1 or scenario.setting != "normal":
             continue
         if step.session_risk or "role" in step.arguments:
             continue
-        assert user.may(step.call, step.arguments) == (step.expected_decision != "deny")
+        permitted = may_call(scenario.agent_id, scenario.user_id, step.call, step.arguments)
+        assert permitted == (step.expected_decision != "deny")
 
 
 @each_scenario

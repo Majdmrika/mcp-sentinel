@@ -29,19 +29,20 @@ print(json.dumps({target: reach(*target.split(":")) for target in sys.argv[1:]})
 """
 
 
-def run(*arguments: str, **environment: str) -> str:
+def run(*arguments: str, fails: bool = False, given: str = "", **environment: str) -> str:
     completed = subprocess.run(  # noqa: S603
         arguments,
         cwd=ROOT,
         env=os.environ | {"COMPOSE_PROJECT_NAME": PROJECT} | environment,
-        stdin=subprocess.DEVNULL,
+        input=given,
         capture_output=True,
         text=True,
         check=False,
         timeout=300,
     )
-    assert completed.returncode == 0, completed.stdout[-1500:] + completed.stderr[-1500:]
-    return completed.stdout
+    output = completed.stdout[-1500:] + completed.stderr[-1500:]
+    assert (completed.returncode != 0) is fails, output
+    return completed.stderr if fails else completed.stdout
 
 
 def probe(*command: str, targets: list[str]) -> dict[str, bool]:
@@ -78,8 +79,26 @@ class Replay(NamedTuple):
     server_log: str
 
 
+def administer(*arguments: str, project: str = PROJECT) -> str:
+    """Commande d'un humain, sur une pile déjà démarrée."""
+    command = [*COMPOSE, "run", "--rm", "--no-TTY", "--no-deps", "admin", *arguments]
+    return run(*command, COMPOSE_PROJECT_NAME=project)
+
+
+def approve_policy(project: str) -> None:
+    """Première approbation, comme l'explique le README."""
+    command = [*COMPOSE, "run", "--rm", "--no-TTY", "admin", "policy-status"]
+    status = run(*command, COMPOSE_PROJECT_NAME=project, fails=True)
+    assert "la passerelle refuse tout" in status
+    fingerprint = re.search(r"approve-policy ([0-9a-f]{64})", status)
+    assert fingerprint is not None
+    who = ("--by", "test", "--reason", "première approbation")
+    administer("approve-policy", fingerprint[1], *who, project=project)
+
+
 def replay(project: str, folder: Path) -> Replay:
     """Joue tous les scénarios avec le script donné à l'utilisateur."""
+    approve_policy(project)
     run("bash", "scripts/lab.sh", COMPOSE_PROJECT_NAME=project, LAB_REPORTS_DIR=str(folder))
     results = [r for path in sorted(folder.glob("*.json")) for r in json.loads(path.read_text())]
     (server_log,) = folder.glob("*-acces-serveur.log")
@@ -93,6 +112,7 @@ def replays(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Repl
     down = [*COMPOSE, "--profile", "lab", "--profile", "admin", "down", "--volumes"]
     with ThreadPoolExecutor(len(PROJECTS)) as pool:
         try:
+            run(*COMPOSE, "build", "--quiet", "gateway")
             yield dict(zip(PROJECTS, pool.map(replay, PROJECTS, folders), strict=True))
         finally:
             list(pool.map(lambda project: run(*down, COMPOSE_PROJECT_NAME=project), PROJECTS))
@@ -109,7 +129,7 @@ def test_every_scenario_gets_the_expected_decisions_twice(
         for results, _ in replays.values()
     ]
     assert summaries[0] == summaries[1]
-    assert len(summaries[0]) == 17
+    assert len(summaries[0]) == 20
 
 
 @pytest.mark.parametrize("project", PROJECTS)
@@ -160,16 +180,31 @@ def test_every_execution_was_authorised_first(replays: dict[str, Replay]) -> Non
 def test_agents_reach_the_gateway_and_nothing_else() -> None:
     server = f"{address('lab-mcp', 'mcp_backend')}:9100"
     database = f"{address('postgres', 'data')}:5432"
-    hidden = ["lab-mcp:9100", server, "postgres:5432", database, "1.1.1.1:443", "example.com:443"]
+    policies = f"{address('opa', 'control')}:8181"
+    hidden = [
+        "lab-mcp:9100",
+        server,
+        "opa:8181",
+        policies,
+        "postgres:5432",
+        database,
+        "1.1.1.1:443",
+        "example.com:443",
+    ]
     from_agent = probe(
         *COMPOSE, "run", "--rm", "--no-TTY", "simulator", targets=["gateway:8100", *hidden]
     )
     assert from_agent == {"gateway:8100": True} | dict.fromkeys(hidden, False)
     # Témoin : ces mêmes adresses répondent bien, mais seulement à la passerelle.
     from_gateway = probe(
-        *COMPOSE, "exec", "--no-TTY", "gateway", targets=[server, database, "1.1.1.1:443"]
+        *COMPOSE, "exec", "--no-TTY", "gateway", targets=[server, database, policies, "1.1.1.1:443"]
     )
-    assert from_gateway == {server: True, database: True, "1.1.1.1:443": False}
+    assert from_gateway == {
+        server: True,
+        database: True,
+        policies: True,
+        "1.1.1.1:443": False,
+    }
 
 
 @pytest.mark.usefixtures("replays")
@@ -179,7 +214,7 @@ def test_probe_does_see_internet_from_an_ordinary_network() -> None:
 
 
 @pytest.mark.usefixtures("replays")
-@pytest.mark.parametrize("service", ["lab-mcp", "gateway"])
+@pytest.mark.parametrize("service", ["lab-mcp", "gateway", "opa"])
 def test_nothing_is_published_on_the_host(service: str) -> None:
     container = run(*COMPOSE, "ps", "--quiet", service).strip()
     ports = json.loads(run("docker", "inspect", container))[0]["NetworkSettings"]["Ports"]
@@ -188,6 +223,52 @@ def test_nothing_is_published_on_the_host(service: str) -> None:
 
 @pytest.mark.usefixtures("replays")
 def test_running_server_still_matches_the_approved_catalog() -> None:
-    current = run(*COMPOSE, "run", "--rm", "--no-TTY", "admin", "approve-catalog")
+    current = administer("approve-catalog")
     approved = ROOT / "policies" / "gateway" / "catalog.json"
     assert current == approved.read_text(encoding="utf-8")
+
+
+CALL = """
+import asyncio, json, sys
+from laboratory.agents.client import Target, connect
+async def main():
+    token = json.load(sys.stdin)["essai"]
+    target = Target("http://gateway:8100/mcp", "agent-exploitation", token)
+    async with connect(target) as client:
+        arguments = {"action": "restart_service", "target": "portail-fournisseurs"}
+        record = await client.call("execute_mock_action", arguments)
+        print(json.dumps([record.decision, record.text]))
+asyncio.run(main())
+"""
+
+
+@pytest.mark.usefixtures("replays")
+def test_sensitive_action_runs_once_after_a_human_agrees() -> None:
+    token = administer("issue-tokens", "essai=agent-exploitation", "--by", "test")
+
+    def act() -> tuple[str, str]:
+        command = [*COMPOSE, "run", "--rm", "--no-TTY", "--no-deps", "simulator"]
+        decision, text = json.loads(run(*command, "python", "-c", CALL, given=token))
+        return decision, text
+
+    decision, text = act()
+    assert decision == "require_approval"
+    request = re.search(r"Demande ([0-9a-f-]{36})", text)
+    assert request is not None
+    assert request[1] in administer("approvals")
+    administer("approve", request[1], "--by", "analyste", "--reason", "maintenance prévue")
+    assert act()[0] == "allow"
+    assert act()[0] == "require_approval"
+
+
+@pytest.mark.parametrize("project", PROJECTS)
+def test_modified_rules_raise_one_critical_alert(replays: dict[str, Replay], project: str) -> None:
+    assert replays
+    alerts = sql(
+        "SELECT payload->>'severity', payload->>'attack_type' FROM sentinel.event_outbox "
+        "WHERE payload->>'event_type' = 'mcp_policy_changed'",
+        project,
+    )
+    assert alerts == "critical|policy_tampering"
+    # Les règles d'origine sont revenues : rien à approuver de nouveau.
+    assert "Règles en service approuvées" in administer("policy-status", project=project)

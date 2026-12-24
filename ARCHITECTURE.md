@@ -64,27 +64,44 @@ Du contrôle le moins coûteux au plus coûteux ; le premier refus arrête tout.
 | 2 | Jeton de l'agent : empreinte, expiration, révocation, audience | 401, motif précis dans le journal seulement | 3 |
 | 3 | Cohérence des en-têtes et du corps (SDK) | 400, `HeaderMismatch` (-32020) | 3 |
 | 4 | Attribution de `session_id` et `correlation_id` | refus | 3 |
-| 5 | Politique et catalogue chargés, agent connu, quota par minute | refus | 3 |
-| 6 | Outil au catalogue et permis à ce rôle | refus | 3 |
-| 7 | Arguments conformes au schéma **approuvé**, aucun argument inconnu | refus | 3 |
-| 8 | Ressource visée : nom sûr, puis autorisée | refus | 3, puis OPA en Phase 5 |
+| 5 | Inventaire et catalogue chargés ; OPA répond en 2 s, avec des règles qu'un humain a approuvées | refus, alerte si les règles ont changé | 3, 5 |
+| 6 | Agent et utilisateur connus, quota par minute, outil au catalogue et permis aux deux | refus | 3, 5 |
+| 7 | Arguments conformes au schéma **approuvé**, aucun argument inconnu, nom de ressource sûr | refus | 3 |
+| 8 | Avis d'OPA sur la ressource, l'opération et la sensibilité | refus, ou approbation humaine | 5 |
 | 9 | Définitions actuelles du serveur identiques au catalogue | quarantaine de l'outil et refus | 3 |
 | 10 | Détection sur la requête et le passé de la session, score de risque | refus si un détecteur échoue ou dépasse 2 s | 4 |
-| 11 | Écriture durable de la décision | refus | 3 |
-| 12 | Exécution par le serveur MCP, 10 s au plus | erreur journalisée, sans détail pour l'agent | 3 |
-| 13 | Réponse limitée au texte et à 200 000 caractères | réponse retenue | 3 |
-| 14 | Inspection de la réponse : secrets et données personnelles masqués, passages suspects retirés | réponse retenue | 4 |
-| 15 | Écriture durable du résultat, puis réponse à l'agent | réponse retenue | 3 |
+| 11 | Accord d'un humain, si OPA ou le moteur l'exige | demande déposée, appel non exécuté | 5 |
+| 12 | Écriture durable de la décision | refus | 3 |
+| 13 | Exécution par le serveur MCP, 10 s au plus | erreur journalisée, sans détail pour l'agent | 3 |
+| 14 | Réponse limitée au texte et à 200 000 caractères | réponse retenue | 3 |
+| 15 | Inspection de la réponse : secrets et données personnelles masqués, passages suspects retirés | réponse retenue | 4 |
+| 16 | Écriture durable du résultat, puis réponse à l'agent | réponse retenue | 3 |
 
-Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 15), `policy.py`, `catalog.py`, `journal.py`. Étapes 10 et 14 : `backend/security_engine/`.
+Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 16), `inventory.py`, `catalog.py`, `approvals.py`, `journal.py`. OPA : `backend/policy_engine/opa.py` et `policies/rego/`. Étapes 10 et 15 : `backend/security_engine/`.
 
 L'étape 10 a lieu même si l'accès est déjà refusé : le score d'une tentative refusée sert à l'enquête.
 
 La décision finale est **la plus restrictive** entre le moteur de détection et OPA. Un score faible ne peut jamais transformer un DENY en ALLOW.
 
+### Contrôle d'accès par OPA
+
+La passerelle ramène chaque appel à six faits : agent, utilisateur, outil, opération (`list`, `search`, `read`, `execute`), sensibilité, ressource. L'agent et l'utilisateur viennent du jeton. L'opération et la sensibilité viennent de `policies/gateway/tools.yaml`. OPA applique ces règles, dans cet ordre :
+
+1. L'agent est connu, l'utilisateur aussi, et cet agent peut agir pour lui.
+2. La ressource n'est pas interdite à tous (`action/update_policy`).
+3. **L'agent et l'utilisateur** ont chacun le droit sur l'outil, l'opération et la ressource.
+4. La sensibilité ne dépasse le niveau d'aucun des deux.
+5. Toute exécution et toute ressource critique exigent un humain.
+
+Tout le reste est refusé. Droits : `policies/rego/mcp_sentinel/rights/data.yaml` ; règles : `authz.rego`.
+
+**Modification des règles.** OPA les lit au démarrage, en lecture seule, et refuse toute écriture par son API. À chaque appel, la passerelle calcule l'empreinte des règles en service et la compare à la dernière version approuvée par `admin approve-policy`. Au moindre écart, elle refuse tout et émet `mcp_policy_changed`.
+
 ### REQUIRE_APPROVAL
 
-L'appel n'est pas maintenu en attente. La passerelle répond par une erreur lisible contenant un `approval_id`. Un analyste approuve dans la console, **jamais l'agent**. L'agent rejoue ensuite l'appel ; l'approbation est à usage unique, expire, et reste liée à l'agent, à l'outil et à l'empreinte exacte des arguments.
+L'appel n'est pas maintenu en attente. La passerelle le refuse en donnant un numéro de demande, valable 30 minutes. Un humain répond par `admin approve` ou `admin refuse` (la console s'y ajoutera en Phase 10), **jamais l'agent**. L'agent refait ensuite exactement le même appel dans les 15 minutes.
+
+L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'outil et à sa définition, à l'empreinte des arguments, à la version des règles et au risque affiché. Il ne lève jamais un refus : OPA et le moteur examinent de nouveau l'appel. Un agent ne peut pas avoir plus de 10 demandes en attente.
 
 ## 4. Décisions d'architecture
 
@@ -118,12 +135,17 @@ L'appel n'est pas maintenu en attente. La passerelle répond par une erreur lisi
 | ADR-26 | Passé de la session enregistré dans `agent_sessions` | La passerelle ne peut pas relire son journal (ADR-19) ; un redémarrage n'efface pas une session exposée |
 | ADR-27 | Presidio sans modèle de langue : clés de contrôle et formats seulement | Résultats reproductibles, 129 Mo de mémoire pour la passerelle. Contrepartie : ni noms, ni adresses postales |
 | ADR-28 | Passage suspect retiré, reste du document rendu | Bloquer tout le document rendrait l'agent inutilisable au premier faux positif |
+| ADR-29 | Droit effectif = droits de l'agent **et** de l'utilisateur | Un agent ne prête pas ses droits à une personne qui ne les a pas (*confused deputy*) |
+| ADR-30 | Version des règles approuvée en base, hors de Git, et vérifiée à chaque appel | Modifier les fichiers et relancer OPA ne suffit pas : il faut aussi un humain, dont le nom reste au journal |
+| ADR-31 | Règles montées en lecture seule dans l'image officielle d'OPA, sans image à construire | L'image reste celle de l'éditeur, épinglée ; les règles relues sont exactement celles du dépôt |
+| ADR-32 | Tests avec le vrai programme OPA, extrait de l'image épinglée | Une imitation aurait pu accepter ce qu'OPA refuse |
 
 ## 5. Sessions et corrélation
 
 | Champ | Origine | Usage |
 |---|---|---|
 | `agent_id` | Jeton authentifié | Identité fiable, clé principale de corrélation |
+| `user_id` | Jeton authentifié | Personne pour qui l'agent agit |
 | `session_id` | Passerelle : identifiant aléatoire lié au jeton, renouvelé après 15 min d'inactivité ou 8 h | Regroupe les appels d'une même activité |
 | `correlation_id` | Passerelle, un par appel ; rendu à l'agent comme référence | Relie tous les événements d'un même appel |
 | `client_trace_id`, `declared_client` | Agent, donc non fiables | Indices pour l'enquête |
@@ -133,7 +155,7 @@ L'agent ne fournit ni son identité ni sa session : il ne peut donc ni les omett
 
 ## 6. Événements et ingestion Splunk
 
-Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. Le moteur ajoute `risk_score`, `detections[]` (règle, points, confiance, indices sans extrait du texte), `atlas_techniques[]` et `engine_version`.
+Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. Le moteur ajoute `risk_score`, `detections[]` (règle, points, confiance, indices sans extrait du texte), `atlas_techniques[]` et `engine_version`. Le contrôle d'accès ajoute `user_id`, `policy_id`, `policy_hash`, `decision_source`, `reason` et `approval_id`.
 
 | Événement | Moment |
 |---|---|
@@ -142,6 +164,8 @@ Le schéma du cahier des charges (§11) est conservé et complété. Référence
 | `mcp_tools_listed` | Liste des outils demandée |
 | `mcp_authentication_failed`, `mcp_request_rejected`, `mcp_requests_throttled` | Refus à la porte d'entrée |
 | `mcp_tool_quarantined`, `mcp_tool_released` | Définition modifiée, puis levée par un humain |
+| `mcp_approval_requested`, `mcp_approval_granted`, `mcp_approval_refused` | Demande d'accord et réponse d'un humain. L'usage de l'accord figure dans `mcp_tool_decision` |
+| `mcp_policy_changed`, `mcp_policy_approved` | Règles en service jamais approuvées, puis approuvées par un humain |
 | `mcp_token_issued`, `mcp_token_revoked` | Vie des jetons |
 
 | Index | Sourcetypes | Contenu |
@@ -173,8 +197,8 @@ Ce classement est notre interprétation : Splunk publie les codes sans dire lesq
 | `mcp_backend` | interne | passerelle, serveur MCP de laboratoire, `admin` (commandes d'un humain) |
 | `llm` | interne | agent, Ollama |
 | `download` | sortie Internet | téléchargement ponctuel du modèle, aucun autre service |
-| `control` | interne | passerelle, backend, OPA |
-| `data` | interne | passerelle, backend, expéditeur, PostgreSQL |
+| `control` | interne | passerelle, OPA, `admin` |
+| `data` | interne | passerelle, `admin`, backend, expéditeur, PostgreSQL |
 | `siem` | interne | expéditeur, backend, Splunk |
 
 ## 8. Ports

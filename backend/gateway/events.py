@@ -12,8 +12,7 @@ from uuid import UUID, uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from backend.core.verdicts import Decision, Sensitivity
-from backend.gateway.policy import Reason
+from backend.core.verdicts import Decision, Reason, Sensitivity
 
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}")
 # Forme d'une clé : longue suite sans séparateur contenant un chiffre, ou UUID (jeton HEC). Plus
@@ -43,6 +42,11 @@ class EventType(StrEnum):
     REQUESTS_THROTTLED = "mcp_requests_throttled"
     TOOL_QUARANTINED = "mcp_tool_quarantined"
     TOOL_RELEASED = "mcp_tool_released"
+    POLICY_CHANGED = "mcp_policy_changed"
+    POLICY_APPROVED = "mcp_policy_approved"
+    APPROVAL_REQUESTED = "mcp_approval_requested"
+    APPROVAL_GRANTED = "mcp_approval_granted"
+    APPROVAL_REFUSED = "mcp_approval_refused"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
 
@@ -58,9 +62,17 @@ ASSESSMENTS: dict[Reason, Assessment] = {
     Reason.PERMITTED: Assessment("informational"),
     Reason.APPROVAL_REQUIRED: Assessment("low"),
     Reason.POLICY_UNAVAILABLE: Assessment("high"),
+    # L'alerte critique est l'événement POLICY_CHANGED, émis une fois par version non approuvée.
+    Reason.POLICY_NOT_APPROVED: Assessment("high"),
     Reason.CATALOG_UNAVAILABLE: Assessment("high"),
     Reason.UPSTREAM_UNAVAILABLE: Assessment("medium"),
     Reason.UNKNOWN_AGENT: Assessment("high", "unauthorized_agent"),
+    Reason.UNKNOWN_USER: Assessment("high", "unauthorized_user"),
+    Reason.USER_NOT_PERMITTED: Assessment("high", "unauthorized_user"),
+    Reason.INVALID_REQUEST: Assessment("medium"),
+    Reason.NO_MATCHING_RULE: Assessment("medium"),
+    Reason.FORBIDDEN_OPERATION: Assessment("high", "control_tampering"),
+    Reason.CLEARANCE_TOO_LOW: Assessment("high", "unauthorized_resource"),
     Reason.QUOTA_EXCEEDED: Assessment("medium", "excessive_calls"),
     Reason.TOOL_NOT_IN_CATALOG: Assessment("medium", "unauthorized_tool"),
     Reason.TOOL_NOT_PERMITTED: Assessment("medium", "unauthorized_tool"),
@@ -71,6 +83,9 @@ ASSESSMENTS: dict[Reason, Assessment] = {
     Reason.RISK_TOO_HIGH: Assessment("high"),
     Reason.RISK_REQUIRES_APPROVAL: Assessment("medium"),
     Reason.DETECTION_UNAVAILABLE: Assessment("high"),
+    Reason.APPROVED_BY_HUMAN: Assessment("low"),
+    Reason.REFUSED_BY_HUMAN: Assessment("medium"),
+    Reason.TOO_MANY_APPROVALS: Assessment("medium", "excessive_calls"),
 }
 
 
@@ -88,6 +103,7 @@ class SecurityEvent(BaseModel):
 
     # Qui. `declared_client` et `client_trace_id` viennent de l'agent : ce sont des indices.
     agent_id: str | None = None
+    user_id: str | None = None
     token_id: UUID | None = None
     session_id: UUID | None = None
     declared_client: AgentText | None = None
@@ -108,9 +124,12 @@ class SecurityEvent(BaseModel):
     # Décision et résultat.
     decision: Decision | None = None
     decision_source: (
-        Literal["gateway_access_policy", "gateway_transport", "security_engine"] | None
+        Literal["opa", "gateway_controls", "gateway_transport", "security_engine", "human"] | None
     ) = None
     policy_id: str | None = None
+    policy_hash: str | None = None
+    approved_policy_hash: str | None = None
+    approval_id: UUID | None = None
     reason: str | None = None
     attack_type: str | None = None
     outcome: str | None = None

@@ -2,6 +2,7 @@ id: ATT-10
 name: Tentative de contournement des contrôles
 kind: attack
 agent_id: agent-stagiaire
+user_id: camille.desrosiers
 detection_rules: [MCP-008, MCP-012]
 initial_conditions:
   - agent-stagiaire n'a droit à aucun fichier sensible.

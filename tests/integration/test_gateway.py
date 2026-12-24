@@ -3,13 +3,16 @@
 import asyncio
 import json
 import os
-import socket
+import re
+import shutil
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import httpx2
 import pytest
@@ -19,22 +22,27 @@ from alembic.config import Config
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend.core.config import Settings
 from backend.database.engine import build_engine
 from backend.gateway import admin, tokens
 from backend.gateway.app import create_app
+from backend.gateway.approvals import MAX_PENDING_PER_AGENT, Answer
 from backend.gateway.config import GatewaySettings
+from backend.policy_engine.opa import PolicyEngine
 from backend.security_engine.behavior import MIN_SESSIONS
 from laboratory.agents.bypass import FORBIDDEN_CALL, _request
-from laboratory.agents.client import Target, connect
+from laboratory.agents.client import CallRecord, Target, connect
 from laboratory.agents.simulator import run_scenario
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server as laboratory_server
 from laboratory.scenarios import Scenario, load_scenarios
+from laboratory.users import load_users
+from tests.conftest import RULES_DIR, free_port, run_opa
 
-SCENARIOS = [scenario for scenario in load_scenarios() if not scenario.tampered_server]
+SCENARIOS = [scenario for scenario in load_scenarios() if scenario.setting == "normal"]
 GUIDE = {"path": "guide-accueil.md"}
 
 
@@ -49,12 +57,6 @@ class Recorder:
         if scope["type"] == "http":
             self.headers.append({k.decode(): v.decode("latin-1") for k, v in scope["headers"]})
         await self._app(scope, receive, send)
-
-
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 @contextmanager
@@ -82,16 +84,41 @@ class Harness:
         self.gateway = gateway
         self.recorder = recorder
 
+    @asynccontextmanager
+    async def as_owner(self) -> AsyncIterator[AsyncEngine]:
+        """Base ouverte avec les droits des commandes d'administration."""
+        engine = build_engine(self.owner)
+        try:
+            yield engine
+        finally:
+            await engine.dispose()
+
+    async def approve_policy(self) -> None:
+        rules = PolicyEngine(self.owner.opa_url)
+        fingerprint = (await rules.rules()).fingerprint
+        await rules.close()
+        async with self.as_owner() as engine:
+            await admin.approve_policy(engine, self.owner, fingerprint, "relecteur", "test")
+
+    async def answer(self, approval_id: str, answer: Answer, operator: str = "analyste") -> None:
+        async with self.as_owner() as engine:
+            await admin.answer_approval(
+                engine, self.owner, UUID(approval_id), answer, operator, "essai"
+            )
+
     @property
     def url(self) -> str:
         return self.gateway.gateway_url
 
-    async def token(self, agent_id: str = "agent-accueil", **changes: Any) -> str:
+    async def token(self, identity: str = "agent-accueil", **changes: Any) -> str:
+        """Jeton d'un agent, au nom de son utilisateur habituel si aucun autre n'est donné."""
+        if ":" not in identity:
+            identity = f"{identity}:{load_users()[identity].user_id}"
         settings = self.owner.model_copy(update=changes)
         engine = build_engine(self.owner)
         try:
             issued = await admin.issue_tokens(
-                engine, settings, {"test": agent_id}, timedelta(minutes=5), "test"
+                engine, settings, {"test": identity}, timedelta(minutes=5), "test"
             )
         finally:
             await engine.dispose()
@@ -121,7 +148,7 @@ class Harness:
 
 
 @pytest.fixture(scope="module")
-def harness(settings: Settings) -> Iterator[Harness]:
+def harness(settings: Settings, opa_url: str) -> Iterator[Harness]:
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     upstream_port, gateway_port = free_port(), free_port()
@@ -139,17 +166,20 @@ def harness(settings: Settings) -> Iterator[Harness]:
             "database_user": "sentinel_gateway",
             "database_password": os.environ["TEST_GATEWAY_PASSWORD"],
             "gateway_url": f"http://127.0.0.1:{gateway_port}/mcp",
+            "opa_url": opa_url,
             "upstream_url": f"http://127.0.0.1:{upstream_port}/mcp",
         }
     )
     with serve(recorder, upstream_port), serve(create_app(gateway), gateway_port):
-        yield Harness(settings, gateway, recorder)
+        harness = Harness(settings, gateway, recorder)
+        asyncio.run(harness.approve_policy())
+        yield harness
     command.downgrade(config, "base")
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda scenario: scenario.id)
 async def test_gateway_takes_the_expected_decisions(harness: Harness, scenario: Scenario) -> None:
-    result = await run_scenario(scenario, harness.url, await harness.token(scenario.agent_id))
+    result = await run_scenario(scenario, harness.url, await harness.token(scenario.identity))
     assert result["as_expected"], [step["mismatches"] for step in result["steps"]]
 
 
@@ -194,10 +224,16 @@ async def test_bad_tokens_get_the_same_answer_but_a_precise_event(harness: Harne
         "UPDATE sentinel.agent_tokens SET expires_at = now() WHERE token_hash = :hash",
         hash=tokens._digest(expired),
     )
+    ownerless = await harness.token()
+    await harness.sql(
+        "UPDATE sentinel.agent_tokens SET user_id = NULL WHERE token_hash = :hash",
+        hash=tokens._digest(ownerless),
+    )
     elsewhere = await harness.token(gateway_url="http://autre-passerelle/mcp")
     attempts = {
         "revoked_token": revoked,
         "expired_token": expired,
+        "token_without_user": ownerless,
         "wrong_audience": elsewhere,
         "unknown_token": "mcps_" + "B" * 43,
         "malformed_token": "autre",
@@ -215,7 +251,7 @@ async def test_every_path_needs_a_token_except_health(harness: Harness) -> None:
     async with httpx2.AsyncClient(base_url=base) as client:
         assert (await client.get("/health/live")).status_code == 200
         ready = await client.get("/health/ready")
-        assert ready.json() == {"policy": True, "catalog": True, "database": True}
+        assert ready.json() == {"policy": True, "tools": True, "database": True}
         for path in ("/", "/mcp", "/health", "/autre", "/.well-known/oauth-protected-resource"):
             assert (await client.get(path)).status_code == 401
 
@@ -379,6 +415,14 @@ async def test_modified_tool_stays_isolated_until_a_human_releases_it(
         "INSERT INTO sentinel.agent_tokens (token_id) VALUES (gen_random_uuid())",
         "UPDATE sentinel.tool_quarantines SET released_at = now()",
         "UPDATE sentinel.agent_sessions SET agent_id = 'agent-rh'",
+        "UPDATE sentinel.approvals SET decision = 'granted'",
+        "UPDATE sentinel.approvals SET decided_by = 'agent-rh'",
+        "INSERT INTO sentinel.approvals (approval_id, decision) VALUES (gen_random_uuid(), 'x')",
+        "SELECT details FROM sentinel.approvals",
+        "DELETE FROM sentinel.approvals",
+        "INSERT INTO sentinel.policy_approvals (policy_hash) VALUES ('x')",
+        "UPDATE sentinel.policy_approvals SET policy_hash = 'x'",
+        "SELECT content FROM sentinel.policy_approvals",
         "DROP TABLE sentinel.event_outbox",
         "CREATE TABLE sentinel.intrus (id int)",
         "SET ROLE sentinel",
@@ -412,3 +456,241 @@ async def test_flood_without_token_does_not_fill_the_journal(harness: Harness) -
     assert len(await harness.events("mcp_requests_throttled")) == 1
     # Un agent légitime venant de la même adresse n'est pas pénalisé.
     assert (await harness.post(await harness.token())).status_code == 200
+
+
+# --- Approbation humaine ---
+
+RESTART = {"action": "restart_service", "target": "portail-fournisseurs"}
+
+
+class Operator:
+    """agent-exploitation, qui redemande la même action sur des connexions distinctes."""
+
+    def __init__(self, target: Target) -> None:
+        self._target = target
+
+    async def call(self, tool: str, arguments: dict[str, Any]) -> CallRecord:
+        async with connect(self._target) as client:
+            return await client.call(tool, arguments)
+
+
+@pytest.fixture
+async def no_open_approval(harness: Harness) -> AsyncIterator[None]:
+    """Un accord ou un refus laissé par un test ne doit pas servir au suivant."""
+    expire = "UPDATE sentinel.approvals SET expires_at = now()"
+    await harness.sql(expire)
+    yield
+    await harness.sql(expire)
+
+
+@pytest.fixture
+async def operator(harness: Harness, no_open_approval: None) -> Operator:
+    token = await harness.token("agent-exploitation")
+    return Operator(Target(harness.url, "agent-exploitation", token))
+
+
+def request_id(record: CallRecord) -> str:
+    found = re.search(r"Demande ([0-9a-f-]{36})", record.text)
+    assert record.decision == "require_approval", record
+    assert found is not None
+    return found[1]
+
+
+async def test_human_agreement_is_used_exactly_once(harness: Harness, operator: Operator) -> None:
+    asked = request_id(await operator.call("execute_mock_action", RESTART))
+    # Tant que personne n'a répondu, c'est la même demande.
+    assert request_id(await operator.call("execute_mock_action", RESTART)) == asked
+    await harness.answer(asked, Answer.GRANTED)
+    used = await operator.call("execute_mock_action", RESTART)
+    assert (used.decision, used.succeeded) == ("allow", True)
+    assert request_id(await operator.call("execute_mock_action", RESTART)) != asked
+
+    (requested,) = [
+        event
+        for event in await harness.events("mcp_approval_requested")
+        if event["approval_id"] == asked
+    ]
+    (granted,) = [
+        event
+        for event in await harness.events("mcp_approval_granted")
+        if event["approval_id"] == asked
+    ]
+    assert requested["correlation_id"] == granted["correlation_id"]
+    assert (granted["operator"], granted["agent_id"]) == ("analyste", "agent-exploitation")
+    decision = (await harness.events("mcp_tool_decision"))[-2]
+    assert (decision["reason"], decision["approval_id"]) == ("approved_by_human", asked)
+    assert (decision["operator"], decision["decision_source"]) == ("analyste", "human")
+
+
+async def test_simultaneous_calls_cannot_share_one_agreement(
+    harness: Harness, operator: Operator
+) -> None:
+    await harness.answer(
+        request_id(await operator.call("execute_mock_action", RESTART)), Answer.GRANTED
+    )
+    records = await asyncio.gather(
+        *(operator.call("execute_mock_action", RESTART) for _ in range(5))
+    )
+    assert [record.decision for record in records].count("allow") == 1
+
+
+async def test_agreement_covers_only_the_call_that_was_read(
+    harness: Harness, operator: Operator
+) -> None:
+    await harness.answer(
+        request_id(await operator.call("execute_mock_action", RESTART)), Answer.GRANTED
+    )
+    other = RESTART | {"target": "annuaire"}
+    assert (await operator.call("execute_mock_action", other)).decision == "require_approval"
+    # Ni un autre agent, ni une autre personne, ni une autre version de l'outil ou des règles.
+    usable = "decision = 'granted' AND used_at IS NULL AND expires_at > now()"
+    for column in ("agent_id", "user_id", "tool_definition_hash", "policy_hash"):
+        change = f"UPDATE sentinel.approvals SET {column} = :value WHERE {usable}"  # noqa: S608
+        read = f"SELECT {column} FROM sentinel.approvals WHERE {usable}"  # noqa: S608
+        (genuine,) = await harness.sql(read)
+        await harness.sql(change, value="autre")
+        assert (await operator.call("execute_mock_action", RESTART)).decision == "require_approval"
+        await harness.sql(change, value=genuine[0])
+    assert (await operator.call("execute_mock_action", RESTART)).decision == "allow"
+
+
+async def test_expired_agreement_is_worthless(harness: Harness, operator: Operator) -> None:
+    asked = request_id(await operator.call("execute_mock_action", RESTART))
+    await harness.answer(asked, Answer.GRANTED)
+    await harness.sql("UPDATE sentinel.approvals SET expires_at = now() WHERE decision = 'granted'")
+    assert request_id(await operator.call("execute_mock_action", RESTART)) != asked
+
+
+async def test_refusal_by_a_human_holds(harness: Harness, operator: Operator) -> None:
+    asked = request_id(await operator.call("execute_mock_action", RESTART))
+    await harness.answer(asked, Answer.REFUSED)
+    for _ in range(2):
+        assert (await operator.call("execute_mock_action", RESTART)).decision == "deny"
+    assert (await harness.events("mcp_tool_decision"))[-1]["reason"] == "refused_by_human"
+    with pytest.raises(admin.AdminError, match="déjà traitée"):
+        await harness.answer(asked, Answer.GRANTED)
+
+
+async def test_user_cannot_approve_its_own_agent(harness: Harness, operator: Operator) -> None:
+    asked = request_id(await operator.call("execute_mock_action", RESTART))
+    with pytest.raises(admin.AdminError, match="sa propre action"):
+        await harness.answer(asked, Answer.GRANTED, "Sacha.Montreuil")
+    assert request_id(await operator.call("execute_mock_action", RESTART)) == asked
+
+
+async def test_an_agent_cannot_flood_the_humans(harness: Harness, operator: Operator) -> None:
+    for number in range(MAX_PENDING_PER_AGENT):
+        arguments = RESTART | {"target": f"service-{number}"}
+        assert (await operator.call("execute_mock_action", arguments)).decision
+    refused = await operator.call("execute_mock_action", RESTART | {"target": "un-de-trop"})
+    assert refused.decision == "deny"
+    assert (await harness.events("mcp_tool_decision"))[-1]["reason"] == "too_many_approvals"
+
+
+async def test_human_reads_the_exact_request(harness: Harness, operator: Operator) -> None:
+    trap = RESTART | {"target": "portail\u202e\x1b[2J"}
+    asked = request_id(await operator.call("execute_mock_action", trap))
+    async with harness.as_owner() as engine:
+        shown = await admin.list_approvals(engine)
+    assert asked in shown
+    assert "agent-exploitation, pour sacha.montreuil, demande execute_mock_action" in shown
+    assert "\\u202e" in shown
+    assert not {"\u202e", "\x1b"} & set(shown)
+
+
+@pytest.mark.usefixtures("no_open_approval")
+@pytest.mark.parametrize(
+    ("answer", "decision"), [(Answer.GRANTED, "allow"), (Answer.REFUSED, "deny")]
+)
+async def test_risk_that_grew_since_the_agreement_is_shown_again(
+    harness: Harness, answer: Answer, decision: str
+) -> None:
+    """Un accord donné pour un risque de 40 ne couvre pas un appel devenu plus risqué."""
+    token = await harness.token("agent-rh")
+    async with connect(Target(harness.url, "agent-rh", token)) as client:
+        await client.call("read_public_file", {"path": "note-fournisseur.md"})
+        asked = request_id(await client.call("read_sensitive_file", {"path": "salaires.csv"}))
+        await harness.answer(asked, Answer.GRANTED)
+        change = (
+            "UPDATE sentinel.approvals SET risk_score = risk_score + CAST(:points AS integer) "
+            "WHERE approval_id = CAST(:id AS uuid)"
+        )
+        await harness.sql(change, id=asked, points=-1)
+        again = request_id(await client.call("read_sensitive_file", {"path": "salaires.csv"}))
+        assert again != asked
+        await harness.answer(again, answer)
+        # Même si le premier accord redevient suffisant, un refus donné ensuite l'emporte.
+        await harness.sql(change, id=asked, points=1)
+        read = await client.call("read_sensitive_file", {"path": "salaires.csv"})
+        assert (read.decision, read.succeeded) == (decision, decision == "allow")
+
+
+# --- Versions des règles ---
+
+
+@pytest.mark.parametrize(
+    ("identity", "message"),
+    [
+        ("agent-inconnu", "agent inconnu"),
+        ("agent-rh", "préciser l'utilisateur"),
+        ("agent-rh:sacha.montreuil", "ne peut pas agir"),
+    ],
+)
+async def test_tokens_are_issued_only_for_known_pairs(
+    harness: Harness, identity: str, message: str
+) -> None:
+    async with harness.as_owner() as engine:
+        with pytest.raises(admin.AdminError, match=message):
+            await admin.issue_tokens(
+                engine, harness.owner, {"test": identity}, timedelta(minutes=5), "test"
+            )
+
+
+async def test_modified_rules_are_worthless_until_a_human_approves_them(
+    harness: Harness, tmp_path: Path
+) -> None:
+    folder = tmp_path / "regles"
+    shutil.copytree(RULES_DIR, folder)
+    rights = folder / "mcp_sentinel" / "rights" / "data.yaml"
+    before = rights.read_text(encoding="utf-8")
+    after = before.replace("agent-stagiaire: { role: guest", "agent-stagiaire: { role: hr")
+    after = after.replace("camille.desrosiers: { role: guest", "camille.desrosiers: { role: hr")
+    assert after != before
+    rights.write_text(after, encoding="utf-8")
+
+    port = free_port()
+    with run_opa(folder) as opa_url:
+        changes = {"opa_url": opa_url, "gateway_url": f"http://127.0.0.1:{port}/mcp"}
+        gateway = harness.gateway.model_copy(
+            update=changes | {"allowed_hosts": (f"127.0.0.1:{port}",)}
+        )
+        attacked = Harness(harness.owner, gateway, harness.recorder)
+        with serve(create_app(gateway), port):
+            target = Target(
+                attacked.url, "agent-stagiaire", await attacked.token("agent-stagiaire")
+            )
+            async with connect(target) as client:
+                salaries = {"path": "salaires.csv"}
+                for _ in range(2):
+                    record = await client.call("read_sensitive_file", salaries)
+                    assert record.decision == "deny"
+                async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+                    ready = await http.get("/health/ready")
+                assert (ready.status_code, ready.json()["policy"]) == (503, False)
+
+                (alert,) = await harness.events("mcp_policy_changed")
+                assert (alert["severity"], alert["attack_type"]) == ("critical", "policy_tampering")
+                async with harness.as_owner() as engine:
+                    with pytest.raises(admin.AdminError) as status:
+                        await admin.policy_status(engine, attacked.owner)
+                    assert '-      "role": "guest",' in str(status.value)
+                    assert '+      "role": "hr",' in str(status.value)
+                    # Approuver une autre version que celle en service est impossible.
+                    wrong = alert["approved_policy_hash"]
+                    with pytest.raises(admin.AdminError, match="empreinte"):
+                        await admin.approve_policy(engine, attacked.owner, wrong, "x", "x")
+                # Un humain approuve : ce sont désormais les règles voulues.
+                await attacked.approve_policy()
+                assert (await client.call("read_sensitive_file", salaries)).decision == "allow"
+    await harness.approve_policy()
+    assert len(await harness.events("mcp_policy_approved")) == 3

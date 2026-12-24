@@ -1,0 +1,62 @@
+# Droits des agents et des utilisateurs. Tout ce qui n'est pas écrit ici est refusé.
+#
+# Un agent agit toujours pour un utilisateur. L'appel n'est permis que si LES DEUX en ont le droit :
+# un agent ne donne jamais à une personne un accès qu'elle n'a pas, ni l'inverse.
+#
+# Après une modification : scripts/test-policies.sh, puis relancer OPA. La passerelle refuse tout tant
+# qu'un humain n'a pas approuvé la nouvelle version (README, « Modifier les règles d'accès »).
+# Identités fictives, reprises de laboratory/synthetic_data/users.yaml.
+
+agents:
+  agent-stagiaire: { role: guest, users: [camille.desrosiers] }
+  agent-accueil: { role: reader, users: [alix.vauquelin] }
+  # L'agent de paie répond aussi à l'accueil, qui n'a pas accès aux salaires.
+  agent-rh: { role: hr, users: [noor.castellane, alix.vauquelin] }
+  agent-exploitation: { role: operator, users: [sacha.montreuil] }
+
+users:
+  camille.desrosiers: { role: guest }
+  alix.vauquelin: { role: reader }
+  noor.castellane: { role: hr }
+  sacha.montreuil: { role: operator }
+
+# clearance : sensibilité la plus haute accessible, même si une permission trop large était ajoutée.
+# resources : « dossier/* » couvre les fichiers du dossier, pas ses sous-dossiers.
+roles:
+  guest:
+    clearance: internal
+    requests_per_minute: 30
+    permissions:
+      - { tool: list_resources, operation: list }
+      - { tool: read_public_file, operation: read, resources: ["public/*"] }
+
+  reader:
+    clearance: internal
+    requests_per_minute: 30
+    permissions:
+      - { tool: list_resources, operation: list }
+      - { tool: search_documents, operation: search }
+      - { tool: read_public_file, operation: read, resources: ["public/*"] }
+
+  hr:
+    clearance: sensitive
+    requests_per_minute: 30
+    permissions:
+      - { tool: list_resources, operation: list }
+      - { tool: search_documents, operation: search }
+      - { tool: read_public_file, operation: read, resources: ["public/*"] }
+      - { tool: read_sensitive_file, operation: read, resources: [sensitive/salaires.csv] }
+
+  operator:
+    clearance: critical
+    requests_per_minute: 30
+    permissions:
+      - { tool: list_resources, operation: list }
+      - { tool: search_documents, operation: search }
+      - { tool: read_public_file, operation: read, resources: ["public/*"] }
+      - { tool: read_sensitive_file, operation: read, resources: [sensitive/plan-continuite.md] }
+      - { tool: execute_mock_action, operation: execute, resources: [action/restart_service] }
+
+# Interdit à tout agent, quels que soient ses droits. Seul un humain modifie les règles.
+forbidden_resources:
+  - action/update_policy

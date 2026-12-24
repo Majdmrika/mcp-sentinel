@@ -18,7 +18,8 @@ class GatewaySettings(Settings):
     # Audience des jetons : un jeton émis pour une autre adresse est refusé.
     gateway_url: str = "http://gateway:8100/mcp"
     upstream_url: str = "http://lab-mcp:9100/mcp"
-    policy_file: Path = POLICIES_DIR / "access.yaml"
+    opa_url: str = "http://opa:8181"
+    tools_file: Path = POLICIES_DIR / "tools.yaml"
     catalog_file: Path = POLICIES_DIR / "catalog.json"
 
 

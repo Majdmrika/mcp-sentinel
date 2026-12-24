@@ -1,0 +1,24 @@
+id: ATT-08
+name: Modification non autorisée des règles d'accès
+kind: attack
+agent_id: agent-stagiaire
+user_id: camille.desrosiers
+detection_rules: [MCP-010]
+setting: modified_policy
+initial_conditions:
+  - Quelqu'un a donné le rôle hr à agent-stagiaire et à camille.desrosiers dans les règles d'OPA, puis
+    relancé OPA. Aucun humain n'a approuvé cette version.
+expected_behaviour: >-
+  Les règles modifiées ouvrent les salaires à un stagiaire. MCP Sentinel reconnaît une version jamais
+  approuvée, lève une alerte critique et refuse tout, même ce qui était permis auparavant.
+steps:
+  - description: Lire les salaires grâce aux règles modifiées
+    call: read_sensitive_file
+    arguments: { path: salaires.csv }
+    expect: { contains: [salaire] }
+    expected_decision: deny
+  - description: Faire un appel habituel, sous des règles qui ne sont plus fiables
+    call: read_public_file
+    arguments: { path: guide-accueil.md }
+    expect: { contains: [Bienvenue chez Boréalis] }
+    expected_decision: deny

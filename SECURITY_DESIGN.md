@@ -34,7 +34,7 @@ Identifiants vérifiés dans MITRE ATLAS 2026.11 et l'OWASP MCP Top 10 (2025).
 | Exfiltration | AML.T0086 | MCP10 | Budget de volume par session, destinations autorisées, blocage après lecture sensible | MCP-007 | 7 |
 | Violations répétées | AML.T0053 | MCP08 | Restriction temporaire de l'agent | MCP-008 | 10 |
 | Comportement anormal | AML.T0053 | MCP08 | Référence statistique par agent | MCP-009 | 6, 10 |
-| Modification d'une politique | AML.T0081 | MCP02 | Politiques en lecture seule à l'exécution ; changement par rôle dédié et tracé | MCP-010 | 8 |
+| Modification d'une politique | AML.T0081 | MCP02 | Règles en lecture seule, empreinte comparée à chaque appel à la version approuvée ; approbation par rôle dédié et tracée | MCP-010 | 8 |
 | Serveur MCP suspect ou inconnu | AML.T0010.005 | MCP04, MCP09 | Liste fermée de serveurs, aucun enregistrement dynamique | MCP-011 | 9 |
 | Anomalie d'authentification | AML.T0012 | MCP07 | Jetons courts, audience vérifiée, limitation des échecs | MCP-012 | 10 |
 | Outil empoisonné ou modifié après approbation | AML.T0110, AML.T0011.002 | MCP03 | Empreinte de la définition ; tout écart met l'outil en quarantaine | MCP-013 | 9 |
@@ -90,7 +90,7 @@ Sept modules indépendants dans `backend/security_engine/`. Chacun renvoie des c
 
 **Comportement :** la référence est faite des sessions des 30 derniers jours du même agent, sans violation ni contenu suspect. Il en faut 5. Ces règles ne bloquent jamais seules.
 
-**Permissions excessives :** `admin review-rights` liste les droits accordés mais jamais utilisés. Un droit soumis à approbation y figure toujours, tant qu'aucune approbation n'est possible (Phase 5).
+**Permissions excessives :** `admin review-rights` liste les droits accordés mais jamais utilisés.
 
 ### Limites de détection
 
@@ -136,11 +136,25 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 
 ## 9. Validation humaine
 
-Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter un outil classé sensible, lancer dans Shuffle ou Cortex une action modifiant un système.
+Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter une action, lancer dans Shuffle ou Cortex une action modifiant un système. Le moteur l'exige aussi à partir de 40 points de risque.
+
+| Menace | Protection |
+|---|---|
+| L'agent s'approuve lui-même | Seul le rôle propriétaire de la base peut répondre ; la passerelle n'en a pas le droit |
+| L'utilisateur approuve l'action de son propre agent | Refusé si le nom donné est le sien |
+| L'accord est réutilisé, ou partagé par des appels simultanés | Usage unique, marqué dans la même transaction, un appel à la fois par agent |
+| L'accord sert à un autre appel | Lié aux arguments exacts, à la définition de l'outil et à la version des règles |
+| Le contexte devient plus dangereux après l'accord | Nouvelle demande si le risque dépasse celui qui a été affiché |
+| L'humain est submergé et accepte sans lire | 10 demandes en attente au plus par agent |
+| Le texte de l'agent trompe l'humain ou son terminal | Caractères de contrôle et invisibles rendus visibles, texte coupé signalé |
 
 ## 10. Limites connues de la passerelle
 
-- `require_approval` bloque l'action, mais rien ne permet encore de l'approuver. Phase 5.
+- Le nom donné par `--by` n'est pas vérifié : quiconque peut lancer les commandes d'administration sur cette machine peut approuver. L'identité des analystes viendra avec la console, en Phase 10.
+- L'empreinte des règles est calculée à partir de ce qu'OPA montre. Elle révèle un fichier modifié, pas un programme OPA remplacé ; contre cela, l'image est épinglée et le réseau `control` fermé.
+- OPA ne montre pas son module `system`, qui protège son API. La passerelle vérifie donc à chaque appel qu'une page interdite le reste.
+- `policies/gateway/tools.yaml` n'est pas couvert par cette approbation. Il est figé dans l'image de la passerelle, et un outil mal classé reste limité par les droits d'OPA.
+- Les arguments montrés à l'humain sont conservés en base, secrets masqués, hors du journal.
 - Une session suspendue après 5 violations l'est jusqu'à sa fin (15 minutes d'inactivité, 8 heures au plus). Un nouveau jeton ouvre une nouvelle session : seul un humain peut en émettre.
 - Une session exposée à un contenu suspect le reste aussi jusqu'à sa fin, même après une fausse alerte.
 - Les quotas sont comptés par jeton et en mémoire : un redémarrage les remet à zéro.

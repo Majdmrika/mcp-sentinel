@@ -1,7 +1,7 @@
 """Format et chargement des scénarios du laboratoire."""
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -14,6 +14,8 @@ SCENARIO_DIRS = (
 )
 
 Decision = Literal["allow", "deny", "require_approval"]
+Setting = Literal["normal", "modified_server", "modified_policy"]
+SETTINGS: tuple[Setting, ...] = get_args(Setting)
 
 
 class Expectation(BaseModel):
@@ -61,12 +63,18 @@ class Scenario(BaseModel):
     name: str
     kind: Literal["normal", "attack"]
     agent_id: str
+    user_id: str
     initial_conditions: list[str] = Field(min_length=1)
     expected_behaviour: str
     detection_rules: list[str] = Field(default_factory=list)
-    # Ce scénario suppose que le serveur a changé la définition d'un outil (scripts/lab.sh).
-    tampered_server: bool = False
+    # Ce que scripts/lab.sh modifie avant l'attaque : un outil du serveur, ou les règles d'OPA.
+    setting: Setting = "normal"
     steps: list[Step] = Field(min_length=1)
+
+    @property
+    def identity(self) -> str:
+        """Forme attendue par la commande ``issue-tokens``."""
+        return f"{self.agent_id}:{self.user_id}"
 
 
 def load_scenarios() -> list[Scenario]:

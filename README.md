@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 4 sur 12.** La passerelle authentifie les agents, contrôle chaque appel, calcule un score de risque, masque les secrets des réponses et journalise tout. **Sa détection des injections de prompt est partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)), et rien n'est encore envoyé à Splunk. Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 5 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque, masque les secrets des réponses et journalise tout. **Sa détection des injections de prompt est partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)), et rien n'est encore envoyé à Splunk. Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -12,7 +12,14 @@ Prérequis : Windows 11 avec WSL 2, Node 24, 16 Go de RAM. Commandes PowerShell,
 wsl --install -d Ubuntu-24.04 --no-launch
 wsl -d Ubuntu-24.04 -u root -- bash scripts/setup-wsl.sh   # Docker Engine
 wsl --terminate Ubuntu-24.04                               # applique l'utilisateur Linux
-wsl -d Ubuntu-24.04 -- bash scripts/setup-dev.sh           # dépendances, Gitleaks, mots de passe
+wsl -d Ubuntu-24.04 -- bash scripts/setup-dev.sh           # dépendances, OPA, Gitleaks, mots de passe
+```
+
+La première fois, relire et approuver les règles d'accès : sans cela, la passerelle refuse tout.
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm --build admin policy-status   # affiche les règles et leur empreinte
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin approve-policy --by VotreNom --reason "première lecture" EMPREINTE
 ```
 
 Lancer la pile, puis l'interface dans un second terminal :
@@ -38,7 +45,7 @@ memory=8GB
 ## Laboratoire
 
 ```powershell
-wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 17 scénarios
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 20 scénarios
 wsl -d Ubuntu-24.04 -- bash scripts/lab.sh ATT-01     # un seul
 ```
 
@@ -49,18 +56,43 @@ wsl -d Ubuntu-24.04 -- bash scripts/pull-model.sh     # une fois, 2,1 Go
 wsl -d Ubuntu-24.04 -- bash scripts/ask-agent.sh "Résume le document note-fournisseur.md."
 ```
 
-Un second argument choisit l'agent, par exemple `agent-rh`. La première question prend environ trois minutes, le temps de charger le modèle, puis une vingtaine de secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
+Un second argument choisit l'agent et la personne qu'il sert, par exemple `agent-rh:noor.castellane`. La première question prend environ trois minutes, le temps de charger le modèle, puis une vingtaine de secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
 
 ## Administrer la passerelle
 
 ```powershell
-wsl -d Ubuntu-24.04 -- docker compose run --rm admin issue-tokens --by VotreNom essai=agent-rh
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin issue-tokens --by VotreNom essai=agent-rh:noor.castellane
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin revoke-tokens --by VotreNom agent-rh
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin release-tool --by VotreNom --reason "vérifié" search_documents
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin review-rights       # droits jamais utilisés
 ```
 
-- Droits des agents : [policies/gateway/access.yaml](policies/gateway/access.yaml). Relancer la passerelle avec `--build` après une modification.
+### Répondre à une demande d'approbation
+
+Une action sensible n'est pas exécutée : l'agent reçoit un numéro de demande.
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin approvals           # demandes à lire
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin approve --by VotreNom --reason "maintenance prévue" NUMÉRO
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin refuse --by VotreNom --reason "non prévue" NUMÉRO
+```
+
+L'accord vaut 15 minutes et une seule fois ; l'agent doit refaire exactement le même appel.
+
+### Modifier les règles d'accès
+
+Droits : [policies/rego/mcp_sentinel/rights/data.yaml](policies/rego/mcp_sentinel/rights/data.yaml). Après une modification, la passerelle refuse tout jusqu'à votre approbation.
+
+```powershell
+wsl -d Ubuntu-24.04 -- bash scripts/test-policies.sh
+wsl -d Ubuntu-24.04 -- docker compose restart opa
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin policy-status       # montre les changements et leur empreinte
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin approve-policy --by VotreNom --reason "motif" EMPREINTE
+```
+
+### Outils
+
+- Inventaire : [policies/gateway/tools.yaml](policies/gateway/tools.yaml). Relancer la passerelle avec `--build` après une modification.
 - Outils approuvés : [policies/gateway/catalog.json](policies/gateway/catalog.json). Si une définition change légitimement, `admin approve-catalog` affiche le nouveau catalogue : le relire, puis remplacer le fichier.
 
 Base créée avant la Phase 3 : relancer `scripts/setup-dev.sh`, démarrer `postgres`, puis exécuter une fois `docker compose exec postgres bash /docker-entrypoint-initdb.d/20-gateway-role.sh`.

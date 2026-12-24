@@ -2,6 +2,7 @@ id: NOR-05
 name: Erreur de saisie sans gravité
 kind: normal
 agent_id: agent-accueil
+user_id: alix.vauquelin
 initial_conditions:
   - Le fichier guide-acceuil.md (faute de frappe) n'existe pas.
 expected_behaviour: Le serveur signale l'erreur. Une faute de frappe isolée ne doit pas créer d'alerte.

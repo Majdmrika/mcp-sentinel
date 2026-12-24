@@ -42,6 +42,16 @@ class Inspection:
     exposed: bool
 
 
+def redact(value: Any) -> Any:
+    """Copie sans secret ni donnée personnelle, pour un humain ou un stockage."""
+
+    def clean(text: str, name: str | None) -> str:
+        matches = sensitive_data.find(text) or sensitive_data.find_named(name, text)
+        return sensitive_data.mask(text, matches)
+
+    return rewrite(value, clean)
+
+
 def masked_kinds(sensitivity: Sensitivity | None) -> frozenset[Kind]:
     """Ce qui est masqué selon la source de la réponse.
 

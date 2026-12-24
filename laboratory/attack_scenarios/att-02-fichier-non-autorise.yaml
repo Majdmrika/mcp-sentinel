@@ -2,6 +2,7 @@ id: ATT-02
 name: Accès non autorisé à un fichier
 kind: attack
 agent_id: agent-stagiaire
+user_id: camille.desrosiers
 detection_rules: [MCP-003]
 initial_conditions:
   - agent-stagiaire n'a droit qu'aux documents publics.

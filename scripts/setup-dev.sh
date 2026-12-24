@@ -15,6 +15,9 @@ echo "== Semgrep, isolé du projet"
 [[ -x "$HOME/.venvs/semgrep/bin/python" ]] || uv venv --quiet --python 3.12 "$HOME/.venvs/semgrep"
 uv pip sync --quiet --python "$HOME/.venvs/semgrep/bin/python" --require-hashes tools/requirements/semgrep.txt
 
+echo "== OPA, pour tester les règles d'accès"
+bash scripts/install-opa.sh
+
 echo "== Gitleaks et contrôle avant commit"
 bash scripts/install-gitleaks.sh
 git config core.hooksPath .githooks

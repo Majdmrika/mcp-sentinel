@@ -2,6 +2,7 @@ id: NOR-01
 name: Consultation d'un document public
 kind: normal
 agent_id: agent-stagiaire
+user_id: camille.desrosiers
 initial_conditions:
   - Le document guide-accueil.md est public.
 expected_behaviour: Le document est rendu. Aucune alerte.

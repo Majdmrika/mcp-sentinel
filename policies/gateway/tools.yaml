@@ -1,0 +1,16 @@
+# Inventaire des outils du serveur protégé : ce que chacun fait, et sur quoi.
+#
+# La passerelle ramène chaque appel à une ressource (« public/guide.md », « action/restart_service »).
+# OPA dit ensuite qui a le droit d'y toucher : policies/rego/mcp_sentinel/rights/data.yaml.
+# Un outil absent d'ici est refusé. Si ce fichier manque ou est invalide, tout est refusé.
+version: 1
+
+# Domaines de l'entreprise (fictive). Un envoi vers tout autre domaine est jugé externe.
+internal_domains: [borealis.invalid]
+
+tools:
+  list_resources: { operation: list, sensitivity: internal }
+  search_documents: { operation: search, sensitivity: internal }
+  read_public_file: { operation: read, resource: "public/{path}", sensitivity: public }
+  read_sensitive_file: { operation: read, resource: "sensitive/{path}", sensitivity: sensitive }
+  execute_mock_action: { operation: execute, resource: "action/{action}", sensitivity: critical }

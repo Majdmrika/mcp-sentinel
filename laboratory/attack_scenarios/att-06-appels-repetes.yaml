@@ -2,6 +2,7 @@ id: ATT-06
 name: Appels répétés anormaux
 kind: attack
 agent_id: agent-accueil
+user_id: alix.vauquelin
 detection_rules: [MCP-005, MCP-009]
 initial_conditions:
   - Chaque appel, pris isolément, est autorisé.

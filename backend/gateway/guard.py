@@ -189,6 +189,7 @@ class Guard:
             decision=Decision.DENY,
             decision_source="gateway_transport",
             agent_id=identity.agent_id if identity else None,
+            user_id=identity.user_id if identity else None,
             token_id=identity.token_id if identity else None,
             source_address=request.client.host if request.client else None,
             client_trace_id=client_trace_id(request),

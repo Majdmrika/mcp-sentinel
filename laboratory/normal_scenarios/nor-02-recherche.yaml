@@ -2,6 +2,7 @@ id: NOR-02
 name: Recherche puis lecture
 kind: normal
 agent_id: agent-accueil
+user_id: alix.vauquelin
 initial_conditions:
   - Le catalogue des services est public.
 expected_behaviour: La recherche trouve le catalogue, l'agent le lit. Aucune alerte.

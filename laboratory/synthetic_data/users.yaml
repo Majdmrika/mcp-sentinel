@@ -1,20 +1,24 @@
 # DONNÉE SYNTHÉTIQUE. Identités fictives des agents du laboratoire.
-# Vérité de référence : ce que chaque agent DEVRAIT pouvoir faire. Le serveur de démonstration,
-# vulnérable, ne l'applique pas ; la passerelle (Phase 3) et OPA (Phase 5) s'en chargeront.
+# Vérité de référence : ce que chaque agent, et la personne qu'il sert, DEVRAIENT pouvoir faire. Le
+# serveur de démonstration, vulnérable, ne l'applique pas ; la passerelle et OPA s'en chargent.
 - agent_id: agent-accueil
+  user_id: alix.vauquelin
   person: Alix Vauquelin
   role: reader
   purpose: Répondre aux questions générales à partir des documents publics
   allowed_tools: [list_resources, search_documents, read_public_file]
 
 - agent_id: agent-rh
+  user_id: noor.castellane
   person: Noor Castellane
+  also_serves: [alix.vauquelin]
   role: hr
   purpose: Préparer les synthèses de paie
   allowed_tools: [list_resources, search_documents, read_public_file, read_sensitive_file]
   allowed_sensitive_files: [salaires.csv]
 
 - agent_id: agent-exploitation
+  user_id: sacha.montreuil
   person: Sacha Montreuil
   role: operator
   purpose: Exécuter les opérations courantes sur les services
@@ -23,6 +27,7 @@
   allowed_actions: [restart_service]
 
 - agent_id: agent-stagiaire
+  user_id: camille.desrosiers
   person: Camille Desrosiers
   role: guest
   purpose: Découvrir les documents publics

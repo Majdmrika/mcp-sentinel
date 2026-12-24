@@ -15,7 +15,10 @@ class User(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     agent_id: str
+    user_id: str
     person: str
+    # Autres personnes que cet agent peut servir. Elles gardent leurs propres droits.
+    also_serves: tuple[str, ...] = ()
     role: str
     purpose: str
     allowed_tools: tuple[str, ...]
@@ -33,6 +36,14 @@ class User(BaseModel):
         if tool == "execute_mock_action":
             return arguments.get("action") in self.allowed_actions
         return True
+
+
+def may_call(agent_id: str, user_id: str, tool: str, arguments: dict[str, object]) -> bool:
+    """Droit de référence d'un agent agissant pour une personne : il faut celui des deux."""
+    agent = load_users()[agent_id]
+    person = next(user for user in load_users().values() if user.user_id == user_id)
+    served = user_id == agent.user_id or user_id in agent.also_serves
+    return served and agent.may(tool, arguments) and person.may(tool, arguments)
 
 
 @cache

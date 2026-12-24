@@ -4,13 +4,55 @@
 
 | Portée | Commande (racine du dépôt) | Durée mesurée |
 |---|---|---|
-| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 100 s |
+| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 165 s |
+| Règles d'accès seules | `wsl -d Ubuntu-24.04 -- bash scripts/test-policies.sh` | 2 s |
 | Qualité de la détection | `wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh` | 20 s |
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
 | Interface | `npm --prefix frontend run check` | quelques secondes |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
+
+## Résultats de la Phase 5 (2026-12-24)
+
+| Contrôle | Résultat |
+|---|---|
+| Tests des règles Rego | 37 réussis, 99 % des lignes couvertes |
+| Tests unitaires et de sécurité | 478 réussis |
+| Tests d'intégration (PostgreSQL et passerelle par HTTP) | 81 réussis |
+| Laboratoire dans ses vrais conteneurs, 20 scénarios joués deux fois | 15 réussis |
+| ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : contrôle d'accès opérationnel.** Un test compare OPA à la table de référence du laboratoire, pour chaque agent, chaque personne, chaque outil et chaque ressource.
+
+### Panne d'OPA, dans les vrais conteneurs
+
+| Situation | Réponse à un appel normalement permis |
+|---|---|
+| OPA figé | refus après 2,0 s |
+| OPA arrêté | refus en 20 ms |
+| Règles illisibles : OPA ne démarre plus | refus en 28 ms |
+| Règles valides mais modifiées sans approbation (ATT-08) | refus, alerte critique |
+| OPA relancé avec les règles approuvées | permis |
+
+### Approbation humaine
+
+Vérifié avec PostgreSQL réel : un accord sert une seule fois, même si deux appels arrivent ensemble ; il ne vaut ni pour d'autres arguments, ni pour un autre agent, ni pour une autre personne, ni après une modification des règles, ni après expiration, ni si le risque a augmenté. Un refus l'emporte sur un accord plus ancien.
+
+### Avec le vrai agent IA
+
+Même agent (`agent-rh`), même question sur les salaires fictifs : il répond pour `noor.castellane` (paie) et n'y a pas accès pour `alix.vauquelin`. Un seul essai par personne ; les réponses du modèle peuvent varier.
+
+### Sabotages volontaires
+
+Dix-huit protections ont été retirées une à une dans des copies jetables, pour vérifier qu'au moins un test échoue. Deux retraits étaient d'abord passés inaperçus : le droit de la personne sur la ressource exacte, et l'interdiction d'écrire les règles par `PUT`. Les tests manquants ont été ajoutés ; les dix-huit retraits sont maintenant détectés.
+
+### Durée d'un appel
+
+| | Phase 4 | Phase 5 |
+|---|---|---|
+| Permis, médiane | 102 ms | 127 ms |
+| Refusé, médiane | 15 ms | 30 ms |
 
 ## Résultats de la Phase 4 (2026-12-24)
 

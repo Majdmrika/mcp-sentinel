@@ -4,7 +4,19 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, String, Text, func, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +38,8 @@ class AgentToken(Base):
     issued_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(Timestamp)
     revoked_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    # Vide seulement pour un jeton antérieur à la migration 0004, donc refusé.
+    user_id: Mapped[str | None] = mapped_column(String(64))
 
 
 class AgentSession(Base):
@@ -86,3 +100,54 @@ class ToolQuarantine(Base):
             postgresql_where=text("released_at IS NULL"),
         ),
     )
+
+
+class Approval(Base):
+    """Demande d'accord humain pour un appel précis. L'accord sert une seule fois."""
+
+    __tablename__ = "approvals"
+
+    approval_id: Mapped[UUID] = mapped_column(primary_key=True)
+    correlation_id: Mapped[UUID]
+    agent_id: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[str] = mapped_column(String(64))
+    tool: Mapped[str] = mapped_column(String(64))
+    args_hash: Mapped[str] = mapped_column(String(64))
+    tool_definition_hash: Mapped[str] = mapped_column(String(64))
+    policy_hash: Mapped[str] = mapped_column(String(64))
+    resource: Mapped[str | None] = mapped_column(String(300))
+    reason: Mapped[str] = mapped_column(String(64))
+    risk_score: Mapped[int] = mapped_column(Integer)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    requested_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+    decision: Mapped[str | None] = mapped_column(String(16))
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    decision_reason: Mapped[str | None] = mapped_column(String(200))
+    used_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+    __table_args__ = (
+        CheckConstraint("decision IN ('granted', 'refused')", name="known_decision"),
+        CheckConstraint(
+            "num_nonnulls(decision, decided_at, decided_by, decision_reason) IN (0, 4)",
+            name="complete_decision",
+        ),
+        CheckConstraint(
+            "used_at IS NULL OR decision IS NOT DISTINCT FROM 'granted'", name="used_once_granted"
+        ),
+        Index("ix_sentinel_approvals_agent_id", "agent_id", "expires_at"),
+    )
+
+
+class PolicyApproval(Base):
+    """Version des règles d'OPA relue et approuvée par un humain. La dernière fait foi."""
+
+    __tablename__ = "policy_approvals"
+
+    sequence: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    policy_hash: Mapped[str] = mapped_column(String(64))
+    content: Mapped[dict[str, str]] = mapped_column(JSONB)
+    approved_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    approved_by: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(200))

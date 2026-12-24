@@ -1,5 +1,23 @@
 # MCP Sentinel – Progression
 
+## Phase 5 – Policy Engine : `COMPLETED`
+
+Validée le 2026-12-24.
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1. Installer OPA | fait, image officielle épinglée | `docker-compose.yml`, `scripts/install-opa.sh` |
+| 2. Politiques Rego | fait | `policies/rego/mcp_sentinel/authz.rego` |
+| 3. Rôles | fait, 4 rôles, pour les agents et les personnes | `policies/rego/mcp_sentinel/rights/data.yaml` |
+| 4. Permissions | fait, par outil, opération et ressource | même fichier |
+| 5. Restrictions | fait : interdits communs, niveau de sensibilité, quota | même fichier, `authz.rego` |
+| 6. Connexion à la passerelle | fait, refus si OPA ne répond pas | `backend/policy_engine/opa.py` |
+| 7. REQUIRE_APPROVAL | fait, accord à usage unique | `backend/gateway/approvals.py`, `admin approve` |
+| 8. Tests des politiques | fait | `policies/tests/`, `scripts/test-policies.sh` |
+| 9. Journal des décisions | fait, dans PostgreSQL | `backend/gateway/events.py` |
+
+**Reste ouvert :** envoi à Splunk (Phase 6), identité vérifiée de l'approbateur (Phase 10).
+
 ## Phase 4 – Security Engine : `COMPLETED`
 
 Validée le 2026-12-24.
@@ -16,7 +34,7 @@ Validée le 2026-12-24.
 | 8. Tests | fait | `tests/unit/test_security_engine.py`, `tests/evaluation/` |
 | 9. Limites de détection | fait | [SECURITY_DESIGN §5](SECURITY_DESIGN.md#limites-de-détection), [TESTING](TESTING.md) |
 
-**Reste ouvert :** approbation humaine (Phase 5), envoi à Splunk (Phase 6), Promptfoo et NeMo Guardrails (Phase 11).
+**Reste ouvert :** envoi à Splunk (Phase 6), Promptfoo et NeMo Guardrails (Phase 11).
 
 ## Phase 3 – Gateway : `COMPLETED`
 
@@ -29,8 +47,8 @@ Validée le 2026-12-24.
 | 3. Sessions | fait | `backend/gateway/journal.py` |
 | 4. Interception des appels | fait | `backend/gateway/service.py` |
 | 5. Validation des paramètres | fait | `backend/gateway/catalog.py` |
-| 6. Contrôles d'accès | fait, provisoires jusqu'à OPA | `policies/gateway/access.yaml` |
-| 7. Décisions de sécurité | fait | `backend/gateway/policy.py` |
+| 6. Contrôles d'accès | fait, remplacés par OPA en Phase 5 | `policies/rego/` |
+| 7. Décisions de sécurité | fait | `backend/gateway/service.py` |
 | 8. Blocage des opérations interdites | fait | `backend/gateway/service.py` |
 | 9. Journalisation des résultats | fait, dans PostgreSQL | `backend/gateway/events.py` |
 
@@ -48,7 +66,7 @@ Validée le 2026-12-23.
 | 7. Scénarios normaux | fait, 5 | `laboratory/normal_scenarios/` |
 | 8. Premiers scénarios malveillants | fait, 6 sur 10 | `laboratory/attack_scenarios/` |
 
-Les scénarios 5, 9 et 10 ont été ajoutés en Phase 3 ; le 8 attend la Phase 5 ([ROADMAP](ROADMAP.md)).
+Les scénarios 5, 9 et 10 ont été ajoutés en Phase 3, le 8 en Phase 5 ([ROADMAP](ROADMAP.md)).
 
 ## Phase 1 – Initialisation : `COMPLETED`
 

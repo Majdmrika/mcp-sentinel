@@ -1,5 +1,6 @@
 """Application de la passerelle : serveur MCP frontal, porte d'entrée et contrôle de santé."""
 
+import logging
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
@@ -28,10 +29,13 @@ from backend.gateway.catalog import load_catalog
 from backend.gateway.config import GatewaySettings, load_gateway_settings
 from backend.gateway.events import safe_label
 from backend.gateway.guard import STATE_IDENTITY, Guard, client_trace_id
+from backend.gateway.inventory import load_inventory
 from backend.gateway.journal import Journal
-from backend.gateway.policy import load_policy
 from backend.gateway.service import Caller, Gateway, ListingRefusedError
 from backend.gateway.upstream import Upstream
+from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
+
+logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 256 * 1024
 
@@ -82,8 +86,10 @@ def create_app(
     config = settings or load_gateway_settings()
     engine = build_engine(config)
     journal = Journal(engine)
+    policy_engine = PolicyEngine(config.opa_url)
     gateway = Gateway(
-        policy=load_policy(config.policy_file),
+        policy_engine=policy_engine,
+        inventory=load_inventory(config.tools_file),
         catalog=load_catalog(config.catalog_file),
         journal=journal,
         upstream=Upstream(upstream_target or config.upstream_url),
@@ -105,7 +111,18 @@ def create_app(
         return JSONResponse({"status": "alive"})
 
     async def ready(_request: Request) -> Response:
-        checks = {"policy": gateway.policy is not None, "catalog": gateway.catalog is not None}
+        checks = {
+            "tools": gateway.inventory is not None and gateway.catalog is not None,
+            "policy": False,
+        }
+        try:
+            # Prête seulement si OPA répond avec les règles qu'un humain a approuvées.
+            rules = await policy_engine.rules()
+            checks["policy"] = rules.fingerprint == await journal.approved_policy_hash()
+        except PolicyUnavailableError as exc:
+            logger.warning("OPA inutilisable : %s", exc)
+        except (SQLAlchemyError, OSError, TimeoutError):
+            logger.warning("Version approuvée des règles illisible")
         try:
             async with engine.connect() as connection:
                 await connection.execute(text("SELECT 1 FROM sentinel.agent_tokens LIMIT 0"))
@@ -118,6 +135,7 @@ def create_app(
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
         async with server.session_manager.run():
             yield
+        await policy_engine.close()
         await engine.dispose()
 
     guard = Guard(mcp_app, engine, journal, security, config.gateway_url, config.environment)

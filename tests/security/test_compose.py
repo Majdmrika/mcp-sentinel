@@ -59,6 +59,20 @@ def test_gateway_is_the_only_passage_to_the_mcp_server() -> None:
         assert set(SERVICES[name]["networks"]) <= {"lab_agents", "llm"}
 
 
+def test_only_the_gateway_and_a_human_reach_the_policy_engine() -> None:
+    members = {name for name, service in SERVICES.items() if "control" in service["networks"]}
+    assert members == {"opa", "gateway", "admin"}
+    assert SERVICES["opa"]["networks"] == ["control"]
+
+
+def test_policy_engine_cannot_be_changed_while_it_runs() -> None:
+    service = SERVICES["opa"]
+    assert "--authorization=basic" in service["command"]
+    assert service["volumes"] == ["${OPA_RULES_DIR:-./policies/rego}:/policies:ro"]
+    # Aucun secret : OPA n'a rien à voler.
+    assert "secrets" not in service
+
+
 def test_gateway_does_not_hold_the_owner_password() -> None:
     assert [secret["source"] for secret in SERVICES["gateway"]["secrets"]] == [
         "sentinel_gateway_password"

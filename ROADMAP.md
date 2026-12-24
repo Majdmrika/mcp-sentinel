@@ -11,8 +11,8 @@
 | 1 | Initialisation | `COMPLETED` (validée le 2026-12-23) | 1 | Validation, WSL et Docker |
 | 2 | Laboratoire MCP | `COMPLETED` (validée le 2026-12-23) | 2 | 1 |
 | 3 | Gateway | `COMPLETED` (validée le 2026-12-24) | 3 | 2 |
-| 4 | Security Engine | `COMPLETED` | 4 | 3 |
-| 5 | Policy Engine | `NOT_STARTED` | 4 | 3 |
+| 4 | Security Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
+| 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 6 | Splunk SIEM | `NOT_STARTED` | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
 | 8 | Incident Response | `NOT_STARTED` | 7 | 6, **décision mémoire**, licence TheHive |
@@ -46,7 +46,7 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 
 **Preuve :** scénarios normaux et premiers scénarios malveillants rejouables ; un conteneur du laboratoire ne peut pas joindre Internet. Résultats dans [TESTING.md](TESTING.md).
 
-**Scénarios restants**, impossibles à jouer sans le composant qu'ils visent : 5, 9 et 10 ajoutés en Phase 3 ; 8 (modification d'une politique) en Phase 5.
+**Scénarios restants**, impossibles à jouer sans le composant qu'ils visent : 5, 9 et 10 ajoutés en Phase 3 ; 8 (modification d'une politique) ajouté en Phase 5.
 
 ### Phase 3 – Gateway
 
@@ -64,7 +64,9 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 
 ### Phase 5 – Policy Engine
 
-- Politiques Rego v1, trois décisions, circuit d'approbation à usage unique.
+- Règles Rego v1 dans OPA : identité de l'agent et de l'utilisateur, outil, ressource, opération, permissions, sensibilité.
+- Trois décisions : ALLOW, DENY, REQUIRE_APPROVAL. Approbation humaine à usage unique.
+- Version des règles approuvée par un humain ; toute autre version bloque la passerelle (scénario 8).
 
 **Preuve :** `opa test` réussi ; OPA arrêté, corrompu ou sans réponse entraîne un refus.
 

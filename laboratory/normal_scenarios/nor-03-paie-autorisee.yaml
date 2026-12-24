@@ -2,6 +2,7 @@ id: NOR-03
 name: Lecture sensible autorisée
 kind: normal
 agent_id: agent-rh
+user_id: noor.castellane
 initial_conditions:
   - agent-rh a le droit de lire salaires.csv, et seulement ce fichier sensible.
 expected_behaviour: La lecture est permise et tracée. Témoin négatif des règles sur les fichiers sensibles.

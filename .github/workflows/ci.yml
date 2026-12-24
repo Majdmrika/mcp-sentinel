@@ -32,6 +32,9 @@ jobs:
         run: .tools/gitleaks git . --config .gitleaks.toml --redact --no-banner
       - name: Démarrer la pile et lire son état
         run: |
+          status="$(docker compose run --rm --no-TTY --build admin policy-status 2>&1 || true)"
+          version="$(sed -n 's/^ *approve-policy \([0-9a-f]\{64\}\) .*/\1/p' <<<"$status")"
+          docker compose run --rm --no-TTY admin approve-policy "$version" --by ci --reason "règles du dépôt"
           docker compose up -d --build --wait
           curl --fail --silent --show-error http://127.0.0.1:8200/api/health/ready
 

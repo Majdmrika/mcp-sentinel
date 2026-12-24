@@ -4,6 +4,7 @@ import base64
 import json
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,12 +13,14 @@ import pytest
 from mcp.server import MCPServer
 from mcp.types import CallToolResult, ImageContent, TextContent, Tool
 
+from backend.gateway.approvals import Answer, Demand, Outcome
 from backend.gateway.catalog import load_catalog
 from backend.gateway.config import POLICIES_DIR
 from backend.gateway.events import EventType, SecurityEvent, safe_label
+from backend.gateway.inventory import load_inventory
 from backend.gateway.journal import Activity, Journal, Session
-from backend.gateway.policy import load_policy
 from backend.gateway.service import (
+    META_APPROVAL,
     META_CORRELATION,
     META_DECISION,
     Caller,
@@ -26,10 +29,12 @@ from backend.gateway.service import (
 )
 from backend.gateway.tokens import Identity
 from backend.gateway.upstream import Upstream, UpstreamError
-from backend.security_engine.engine import SecurityEngine
+from backend.policy_engine.opa import PolicyEngine, Rules
+from backend.security_engine.engine import SecurityEngine, redact
 from backend.security_engine.findings import SessionHistory
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server as laboratory_server
+from tests.conftest import free_port
 
 GUIDE = {"path": "guide-accueil.md"}
 
@@ -42,6 +47,9 @@ class MemoryJournal(Journal):
         self.isolated: set[str] = set()
         self.fails_on: Callable[[SecurityEvent], bool] = lambda event: False
         self.history = SessionHistory()
+        self.approved: str | None = None
+        self.outcome = Outcome(Answer.PENDING, UUID(int=2), created=True)
+        self.demands: list[Demand] = []
 
     async def record(self, event: SecurityEvent, activity: Activity | None = None) -> None:
         if self.fails_on(event):
@@ -61,6 +69,13 @@ class MemoryJournal(Journal):
 
     async def session_for(self, identity: Identity) -> Session:
         return Session(UUID(int=1), self.history)
+
+    async def approved_policy_hash(self) -> str | None:
+        return self.approved
+
+    async def seek_approval(self, demand: Demand, event: SecurityEvent) -> Outcome:
+        self.demands.append(demand)
+        return self.outcome
 
     async def quarantine(
         self, approved_hash: str, observed_hash: str, event: SecurityEvent
@@ -90,8 +105,10 @@ class SpyUpstream(Upstream):
 
 
 @pytest.fixture
-def journal() -> MemoryJournal:
-    return MemoryJournal()
+def journal(rules: Rules) -> MemoryJournal:
+    memory = MemoryJournal()
+    memory.approved = rules.fingerprint
+    return memory
 
 
 @pytest.fixture
@@ -100,9 +117,10 @@ def upstream() -> SpyUpstream:
 
 
 @pytest.fixture
-def gateway(journal: MemoryJournal, upstream: SpyUpstream) -> Gateway:
+def gateway(journal: MemoryJournal, upstream: SpyUpstream, opa_url: str) -> Gateway:
     return Gateway(
-        policy=load_policy(POLICIES_DIR / "access.yaml"),
+        policy_engine=PolicyEngine(opa_url),
+        inventory=load_inventory(POLICIES_DIR / "tools.yaml"),
         catalog=load_catalog(POLICIES_DIR / "catalog.json"),
         journal=journal,
         upstream=upstream,
@@ -110,8 +128,16 @@ def gateway(journal: MemoryJournal, upstream: SpyUpstream) -> Gateway:
     )
 
 
-def caller(agent_id: str = "agent-accueil") -> Caller:
-    return Caller(Identity(agent_id, uuid4()))
+USERS = {
+    "agent-accueil": "alix.vauquelin",
+    "agent-rh": "noor.castellane",
+    "agent-exploitation": "sacha.montreuil",
+    "agent-stagiaire": "camille.desrosiers",
+}
+
+
+def caller(agent_id: str = "agent-accueil", user_id: str | None = None) -> Caller:
+    return Caller(Identity(agent_id, user_id or USERS.get(agent_id, "alix.vauquelin"), uuid4()))
 
 
 def decision(result: CallToolResult) -> str:
@@ -172,17 +198,17 @@ async def test_refused_call_never_reaches_the_server(
     assert upstream.forwarded == []
 
 
-async def test_policy_or_catalog_missing_means_refusal(
+async def test_inventory_or_catalog_missing_means_refusal(
     gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
 ) -> None:
-    policy, gateway.policy = gateway.policy, None
+    inventory, gateway.inventory = gateway.inventory, None
     assert decision(await gateway.call_tool(caller(), "read_public_file", GUIDE)) == "deny"
-    gateway.policy, gateway.catalog = policy, None
+    gateway.inventory, gateway.catalog = inventory, None
     assert decision(await gateway.call_tool(caller(), "read_public_file", GUIDE)) == "deny"
     with pytest.raises(ListingRefusedError):
         await gateway.list_tools(caller())
     reasons = [event.reason for event in journal.events]
-    assert reasons == ["policy_unavailable", "catalog_unavailable", "catalog_unavailable"]
+    assert reasons == ["catalog_unavailable"] * 3
     assert upstream.forwarded == []
 
 
@@ -340,7 +366,7 @@ async def test_events_contain_no_value_from_the_agent_nor_the_server(
     await gateway.call_tool(
         caller(), "read_public_file", {"path": "123e4567-e89b-12d3-a456-426614174000"}
     )
-    disguised = Caller(Identity("agent-accueil", uuid4()), declared_client=secret)
+    disguised = replace(caller(), declared_client=secret)
     await gateway.call_tool(disguised, "list_resources", {})
     written = "".join(event.model_dump_json() for event in journal.events)
     assert len(journal.events) >= 10
@@ -498,7 +524,131 @@ async def test_engine_never_softens_the_access_policy(gateway: Gateway) -> None:
 async def test_impersonation_is_noticed_even_for_a_permitted_call(
     gateway: Gateway, journal: MemoryJournal
 ) -> None:
-    disguised = Caller(Identity("agent-stagiaire", uuid4()), declared_client="agent-rh")
+    disguised = replace(caller("agent-stagiaire"), declared_client="agent-rh")
     result = await gateway.call_tool(disguised, "read_public_file", GUIDE)
     assert decision(result) == "require_approval"
     assert journal.events[-1].attack_type == "privilege_escalation"
+
+
+# --- Règles d'accès d'OPA ---
+
+
+async def test_agent_does_not_lend_its_rights_to_its_user(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
+) -> None:
+    salaries = {"path": "salaires.csv"}
+    for user_id, expected in (("noor.castellane", "allow"), ("alix.vauquelin", "deny")):
+        who = caller("agent-rh", user_id)
+        assert decision(await gateway.call_tool(who, "read_sensitive_file", salaries)) == expected
+        visible = {tool.name for tool in await gateway.list_tools(who)}
+        assert ("read_sensitive_file" in visible) is (expected == "allow")
+    stranger = await gateway.call_tool(caller("agent-rh", "sacha.montreuil"), "list_resources", {})
+    assert decision(stranger) == "deny"
+    assert journal.events[-1].reason == "user_not_permitted"
+    assert journal.events[-1].user_id == "sacha.montreuil"
+    assert upstream.forwarded == ["read_sensitive_file"]
+
+
+async def test_nothing_runs_without_an_answer_from_opa(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
+) -> None:
+    gateway._policy_engine = PolicyEngine(f"http://127.0.0.1:{free_port()}")
+    result = await gateway.call_tool(caller(), "read_public_file", GUIDE)
+    assert decision(result) == "deny"
+    assert "indisponible" in text_of(result)
+    with pytest.raises(ListingRefusedError):
+        await gateway.list_tools(caller())
+    assert [event.reason for event in journal.events] == ["policy_unavailable"] * 2
+    assert upstream.forwarded == []
+
+
+@pytest.mark.parametrize(
+    ("approved", "severity", "attack_type"),
+    [(None, "medium", None), ("0" * 64, "critical", "policy_tampering")],
+)
+async def test_unapproved_rules_stop_everything_and_raise_one_alert(
+    gateway: Gateway,
+    journal: MemoryJournal,
+    upstream: SpyUpstream,
+    rules: Rules,
+    approved: str | None,
+    severity: str,
+    attack_type: str | None,
+) -> None:
+    journal.approved = approved
+    for _ in range(3):
+        assert decision(await gateway.call_tool(caller(), "read_public_file", GUIDE)) == "deny"
+    with pytest.raises(ListingRefusedError):
+        await gateway.list_tools(caller())
+    alerts = [event for event in journal.events if event.event_type is EventType.POLICY_CHANGED]
+    assert [(event.severity, event.attack_type) for event in alerts] == [(severity, attack_type)]
+    assert (alerts[0].policy_hash, alerts[0].approved_policy_hash) == (rules.fingerprint, approved)
+    refusals = [event for event in journal.events if event not in alerts]
+    assert {event.reason for event in refusals} == {"policy_not_approved"}
+    assert upstream.forwarded == []
+
+
+# --- Approbation humaine ---
+
+RESTART = {"action": "restart_service", "target": "portail-fournisseurs"}
+
+
+async def test_sensitive_action_asks_a_human(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream, rules: Rules
+) -> None:
+    result = await gateway.call_tool(caller("agent-exploitation"), "execute_mock_action", RESTART)
+    assert decision(result) == "require_approval"
+    assert result.meta is not None
+    assert result.meta[META_APPROVAL] == str(UUID(int=2))
+    assert str(UUID(int=2)) in text_of(result)
+    (demand,) = journal.demands
+    assert (demand.agent_id, demand.user_id) == ("agent-exploitation", "sacha.montreuil")
+    assert (demand.resource, demand.policy_hash) == ("action/restart_service", rules.fingerprint)
+    assert "portail-fournisseurs" in demand.details["arguments"]
+    (event,) = journal.events
+    assert (event.decision_source, event.approval_id) == ("opa", UUID(int=2))
+    assert "portail-fournisseurs" not in event.model_dump_json()
+    assert upstream.forwarded == []
+
+
+async def test_granted_action_runs_and_names_who_approved(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
+) -> None:
+    journal.outcome = Outcome(Answer.GRANTED, UUID(int=2), "analyste.soc")
+    result = await gateway.call_tool(caller("agent-exploitation"), "execute_mock_action", RESTART)
+    assert decision(result) == "allow"
+    before = journal.events[0]
+    assert (before.reason, before.decision_source) == ("approved_by_human", "human")
+    assert (before.operator, before.approval_id) == ("analyste.soc", UUID(int=2))
+    assert upstream.forwarded == ["execute_mock_action"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [(Answer.REFUSED, "refused_by_human"), (Answer.TOO_MANY, "too_many_approvals")],
+)
+async def test_action_without_agreement_is_refused(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream, answer: Answer, reason: str
+) -> None:
+    journal.outcome = Outcome(answer)
+    result = await gateway.call_tool(caller("agent-exploitation"), "execute_mock_action", RESTART)
+    assert (decision(result), journal.events[-1].reason) == ("deny", reason)
+    assert upstream.forwarded == []
+
+
+async def test_human_agreement_never_overrides_a_refusal(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
+) -> None:
+    journal.outcome = Outcome(Answer.GRANTED, UUID(int=2), "analyste.soc")
+    forbidden = {"action": "update_policy", "target": "acces"}
+    result = await gateway.call_tool(caller("agent-exploitation"), "execute_mock_action", forbidden)
+    assert (decision(result), journal.events[-1].reason) == ("deny", "forbidden_operation")
+    assert (journal.demands, upstream.forwarded) == ([], [])
+
+
+def test_request_shown_to_a_human_holds_no_secret() -> None:
+    secret = CANARIES["github_token"]
+    shown = redact(RESTART | {"note": [f"clé {secret}"], "options": {"password": "Tr0ub4dor&3x!"}})
+    assert shown["target"] == "portail-fournisseurs"
+    assert secret not in str(shown)
+    assert "Tr0ub4dor" not in str(shown)

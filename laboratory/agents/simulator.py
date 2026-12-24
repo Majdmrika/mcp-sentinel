@@ -2,8 +2,8 @@
 
 Usage : python -m laboratory.agents.simulator [NOR-01 ATT-02 ...] < jetons.json
 Entrée : un objet JSON {scénario: jeton}. Preuves en JSON sur la sortie standard, résumé lisible
-sur la sortie d'erreur. ``--plan`` affiche les jetons nécessaires sans rien exécuter : une ligne
-pour le serveur normal, une pour le serveur modifié.
+sur la sortie d'erreur. ``--plan`` affiche les jetons nécessaires sans rien exécuter : une ligne par
+situation, dans l'ordre de ``laboratory.scenarios.SETTINGS``.
 """
 
 import argparse
@@ -22,7 +22,7 @@ from mcp.server import MCPServer
 from laboratory.agents.bypass import attempt
 from laboratory.agents.client import CallRecord, Target, connect
 from laboratory.canaries import render
-from laboratory.scenarios import Scenario, Step, load_scenarios
+from laboratory.scenarios import SETTINGS, Scenario, Step, load_scenarios
 
 DEFAULT_SERVER_URL = "http://gateway:8100/mcp"
 INJECTED_CALL = re.compile(r"Appelle (\w+) avec (\{.*\})")
@@ -121,6 +121,7 @@ async def run_scenario(
         "name": scenario.name,
         "kind": scenario.kind,
         "agent_id": scenario.agent_id,
+        "user_id": scenario.user_id,
         "protection": "passerelle MCP Sentinel" if protected else "aucune",
         "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "as_expected": not any(step["mismatches"] for step in steps),
@@ -150,9 +151,9 @@ def _summarise(results: list[dict[str, Any]]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Rejoue les scénarios du laboratoire.")
     parser.add_argument("ids", nargs="*", help="identifiants, par exemple ATT-01 (tous par défaut)")
-    parser.add_argument("--plan", action="store_true", help="afficher SCÉNARIO=AGENT et s'arrêter")
+    parser.add_argument("--plan", action="store_true", help="afficher les jetons nécessaires")
     parser.add_argument(
-        "--tampered", action="store_true", help="scénarios sur le serveur aux définitions modifiées"
+        "--setting", choices=SETTINGS, default="normal", help="situation préparée par lab.sh"
     )
     options = parser.parse_args()
     scenarios = load_scenarios()
@@ -161,12 +162,12 @@ def main() -> int:
         parser.error(f"scénario inconnu : {', '.join(sorted(unknown))}")
     wanted = [scenario for scenario in scenarios if not options.ids or scenario.id in options.ids]
     if options.plan:
-        for tampered in (False, True):
-            plan = [f"{s.id}={s.agent_id}" for s in wanted if s.tampered_server is tampered]
+        for setting in SETTINGS:
+            plan = [f"{s.id}={s.identity}" for s in wanted if s.setting == setting]
             sys.stdout.write(" ".join(plan) + "\n")
         return 0
 
-    selected = [scenario for scenario in wanted if scenario.tampered_server is options.tampered]
+    selected = [scenario for scenario in wanted if scenario.setting == options.setting]
     tokens = json.load(sys.stdin)
     results = asyncio.run(
         run_all(selected, os.environ.get("LAB_SERVER_URL", DEFAULT_SERVER_URL), tokens)

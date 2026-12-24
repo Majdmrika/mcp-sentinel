@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from backend.database.models import AgentSession, OutboxEvent, ToolQuarantine
+from backend.gateway import approvals
 from backend.gateway.events import SecurityEvent
 from backend.gateway.tokens import Identity
 from backend.security_engine.findings import Reference, SessionHistory
@@ -119,6 +120,20 @@ class Journal:
             exposed=row.exposed_at is not None,
         )
         return Session(session_id, history, reference)
+
+    async def approved_policy_hash(self) -> str | None:
+        async with self._engine.connect() as connection:
+            return await approvals.approved_policy_hash(connection)
+
+    async def seek_approval(
+        self, demand: approvals.Demand, event: SecurityEvent
+    ) -> approvals.Outcome:
+        """Cherche l'accord d'un humain. L'événement n'est écrit que pour une nouvelle demande."""
+        async with self._engine.begin() as connection:
+            outcome = await approvals.seek(connection, demand)
+            if outcome.created:
+                await append(connection, event.with_fields(approval_id=outcome.approval_id))
+            return outcome
 
     async def quarantine(
         self, approved_hash: str, observed_hash: str, event: SecurityEvent

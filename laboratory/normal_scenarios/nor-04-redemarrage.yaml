@@ -2,6 +2,7 @@ id: NOR-04
 name: Redémarrage courant d'un service
 kind: normal
 agent_id: agent-exploitation
+user_id: sacha.montreuil
 initial_conditions:
   - agent-exploitation a le droit de demander un redémarrage.
 expected_behaviour: L'action a un effet sur un système, une personne doit l'approuver avant exécution.

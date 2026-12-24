@@ -18,9 +18,13 @@ _MAX_LENGTH = 100
 
 @dataclass(frozen=True, slots=True)
 class Identity:
-    """Agent authentifié. Le jeton lui-même n'est pas conservé : il ne peut pas être relayé."""
+    """Agent authentifié et utilisateur pour qui il agit, tous deux fixés par le jeton.
+
+    Le jeton lui-même n'est pas conservé : il ne peut pas être relayé.
+    """
 
     agent_id: str
+    user_id: str
     token_id: UUID
 
 
@@ -48,7 +52,10 @@ async def verify(engine: AsyncEngine, token: str, audience: str) -> Identity | R
         ).one_or_none()
     if row is None:
         return Refusal("unknown_token")
-    identity = Identity(row.agent_id, row.token_id)
+    if row.user_id is None:
+        # Jeton antérieur à la migration 0004 : personne ne peut dire pour qui il agit.
+        return Refusal("token_without_user")
+    identity = Identity(row.agent_id, row.user_id, row.token_id)
     if row.revoked_at is not None:
         return Refusal("revoked_token", identity)
     if row.expires_at <= datetime.now(UTC):
@@ -59,7 +66,12 @@ async def verify(engine: AsyncEngine, token: str, audience: str) -> Identity | R
 
 
 async def issue(
-    connection: AsyncConnection, agent_id: str, label: str, audience: str, lifetime: timedelta
+    connection: AsyncConnection,
+    agent_id: str,
+    user_id: str,
+    label: str,
+    audience: str,
+    lifetime: timedelta,
 ) -> tuple[str, UUID]:
     """Crée un jeton. C'est la seule occasion de le lire en clair."""
     if not timedelta(0) < lifetime <= MAX_LIFETIME:
@@ -71,6 +83,7 @@ async def issue(
             token_id=token_id,
             token_hash=_digest(token),
             agent_id=agent_id,
+            user_id=user_id,
             label=label,
             audience=audience,
             expires_at=datetime.now(UTC) + lifetime,

@@ -40,7 +40,7 @@
 | Presidio | 2.2.366 | Utilisé sans modèle de langue : clés de contrôle et formats seulement (ADR-27) |
 | PydanticAI (`slim`) | 2.81.0 | Agent de laboratoire |
 | NeMo Guardrails | 0.25.0 | Python 3.11 à 3.13 ; agent de laboratoire |
-| Open Policy Agent | 1.23.3 | Syntaxe Rego v1 (`if`, `contains`) |
+| Open Policy Agent | 1.23.3, image `static` | Syntaxe Rego v1 (`if`, `contains`). 32 Mo de mémoire en service. Apache 2.0 |
 | PostgreSQL | 18.7 | La 19.0 est disponible ; la 18 est retenue par prudence |
 | Splunk Enterprise | image `splunk/splunk:10.6.2.5` | Repli : 10.4.6. Image compressée de 2,16 Go |
 | Ollama | 0.40.22 | Conteneur Docker. La carte graphique passe par `/dev/dxg`, sans NVIDIA Container Toolkit |
