@@ -13,7 +13,7 @@
 | 3 | Gateway | `COMPLETED` (validée le 2026-12-24) | 3 | 2 |
 | 4 | Security Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
-| 6 | Splunk SIEM | `TESTING` | 5 et 6 | 4, 5, compte Splunk |
+| 6 | Splunk SIEM | `COMPLETED` (validée le 2026-12-24) | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
 | 8 | Incident Response | `NOT_STARTED` | 7 | 6, **décision mémoire**, licence TheHive |
 | 9 | Automatisation | `NOT_STARTED` | 8 | 8 |

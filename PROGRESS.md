@@ -1,8 +1,8 @@
 # MCP Sentinel – Progression
 
-## Phase 6 – Splunk : `TESTING`
+## Phase 6 – Splunk : `COMPLETED`
 
-En attente de votre validation.
+Validée le 2026-12-24.
 
 | Étape | État | Où |
 |---|---|---|
@@ -39,7 +39,7 @@ Validée le 2026-12-24.
 | 8. Tests des politiques | fait | `policies/tests/`, `scripts/test-policies.sh` |
 | 9. Journal des décisions | fait, dans PostgreSQL | `backend/gateway/events.py` |
 
-**Reste ouvert :** envoi à Splunk (Phase 6), identité vérifiée de l'approbateur (Phase 10).
+**Reste ouvert :** identité vérifiée de l'approbateur (Phase 10).
 
 ## Phase 4 – Security Engine : `COMPLETED`
 
@@ -57,7 +57,7 @@ Validée le 2026-12-24.
 | 8. Tests | fait | `tests/unit/test_security_engine.py`, `tests/evaluation/` |
 | 9. Limites de détection | fait | [SECURITY_DESIGN §5](SECURITY_DESIGN.md#limites-de-détection), [TESTING](TESTING.md) |
 
-**Reste ouvert :** envoi à Splunk (Phase 6), Promptfoo et NeMo Guardrails (Phase 11).
+**Reste ouvert :** Promptfoo et NeMo Guardrails (Phase 11).
 
 ## Phase 3 – Gateway : `COMPLETED`
 
