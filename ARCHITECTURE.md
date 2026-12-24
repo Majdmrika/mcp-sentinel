@@ -23,7 +23,7 @@ flowchart TB
     AG["Agent IA de laboratoire<br/>PydanticAI + client MCP"]
     SIM["Simulateurs déterministes<br/>(10 scénarios)"]
     AG --> LLM
-    GW["MCP Sentinel Gateway<br/>+ Security Engine (en processus, Phase 4)"]
+    GW["MCP Sentinel Gateway<br/>+ Security Engine (en processus)"]
     OPA["Open Policy Agent"]
     LAB["Serveur(s) MCP de laboratoire<br/>réseau interne, aucun port publié"]
     PG[("PostgreSQL<br/>état + outbox")]
@@ -69,14 +69,16 @@ Du contrôle le moins coûteux au plus coûteux ; le premier refus arrête tout.
 | 7 | Arguments conformes au schéma **approuvé**, aucun argument inconnu | refus | 3 |
 | 8 | Ressource visée : nom sûr, puis autorisée | refus | 3, puis OPA en Phase 5 |
 | 9 | Définitions actuelles du serveur identiques au catalogue | quarantaine de l'outil et refus | 3 |
-| 10 | Détection sur la requête, calcul du score de risque | refus si un détecteur échoue | 4 |
+| 10 | Détection sur la requête et le passé de la session, score de risque | refus si un détecteur échoue ou dépasse 2 s | 4 |
 | 11 | Écriture durable de la décision | refus | 3 |
 | 12 | Exécution par le serveur MCP, 10 s au plus | erreur journalisée, sans détail pour l'agent | 3 |
-| 13 | Réponse limitée au texte et à 1 Mo | réponse retenue | 3 |
-| 14 | Inspection de la réponse : secrets, données personnelles, injection indirecte | réponse masquée ou bloquée | 4 |
+| 13 | Réponse limitée au texte et à 200 000 caractères | réponse retenue | 3 |
+| 14 | Inspection de la réponse : secrets et données personnelles masqués, passages suspects retirés | réponse retenue | 4 |
 | 15 | Écriture durable du résultat, puis réponse à l'agent | réponse retenue | 3 |
 
-Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 15), `policy.py`, `catalog.py`, `journal.py`.
+Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 15), `policy.py`, `catalog.py`, `journal.py`. Étapes 10 et 14 : `backend/security_engine/`.
+
+L'étape 10 a lieu même si l'accès est déjà refusé : le score d'une tentative refusée sert à l'enquête.
 
 La décision finale est **la plus restrictive** entre le moteur de détection et OPA. Un score faible ne peut jamais transformer un DENY en ALLOW.
 
@@ -111,6 +113,11 @@ L'appel n'est pas maintenu en attente. La passerelle répond par une erreur lisi
 | ADR-21 | `correlation_id` toujours créé par la passerelle | Repris de l'agent, il lui permettrait de brouiller l'enquête ; son `traceparent` est gardé à part, comme indice |
 | ADR-22 | Passerelle non publiée sur Windows | Aucun client n'en a besoin ; elle n'a ainsi aucune sortie vers Internet |
 | ADR-23 | Jetons opaques d'une heure, émis par une commande, sans serveur OAuth | Un serveur d'autorisation serait disproportionné ici ; un jeton opaque se révoque immédiatement |
+| ADR-24 | Score = somme de points publiés, plafonnée à 100. 40 : approbation humaine. 70 : refus | Chaque décision s'explique par la liste de ses règles ; aucun modèle à interpréter |
+| ADR-25 | Le moteur peut seulement durcir la décision du contrôle d'accès | Une détection contournée ne donne aucun droit |
+| ADR-26 | Passé de la session enregistré dans `agent_sessions` | La passerelle ne peut pas relire son journal (ADR-19) ; un redémarrage n'efface pas une session exposée |
+| ADR-27 | Presidio sans modèle de langue : clés de contrôle et formats seulement | Résultats reproductibles, 129 Mo de mémoire pour la passerelle. Contrepartie : ni noms, ni adresses postales |
+| ADR-28 | Passage suspect retiré, reste du document rendu | Bloquer tout le document rendrait l'agent inutilisable au premier faux positif |
 
 ## 5. Sessions et corrélation
 
@@ -126,7 +133,7 @@ L'agent ne fournit ni son identité ni sa session : il ne peut donc ni les omett
 
 ## 6. Événements et ingestion Splunk
 
-Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. `risk_score`, `detections[]` et `atlas_techniques[]` s'ajouteront en Phase 4, avec les détecteurs qui les calculent.
+Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. Le moteur ajoute `risk_score`, `detections[]` (règle, points, confiance, indices sans extrait du texte), `atlas_techniques[]` et `engine_version`.
 
 | Événement | Moment |
 |---|---|

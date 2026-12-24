@@ -37,7 +37,7 @@
 | SQLAlchemy / Alembic / asyncpg | 2.1.10 / 1.20.1 / 0.32.0 | |
 | `httpx2` | 2.18.1 | Remplace HTTPX, voir ADR-08 |
 | pytest / mypy / ruff | 9.2.0 / 2.4.1 / 0.17.7 | avec `pytest-asyncio` 1.5.0 |
-| Presidio | 2.2.366 | Modèle spaCy anglais par défaut |
+| Presidio | 2.2.366 | Utilisé sans modèle de langue : clés de contrôle et formats seulement (ADR-27) |
 | PydanticAI (`slim`) | 2.81.0 | Agent de laboratoire |
 | NeMo Guardrails | 0.25.0 | Python 3.11 à 3.13 ; agent de laboratoire |
 | Open Policy Agent | 1.23.3 | Syntaxe Rego v1 (`if`, `contains`) |
@@ -116,7 +116,7 @@ Volume Splunk : 500 Mo/jour représentent environ 330 000 événements de 1,5 Ko
 |---|---|
 | Consommation réelle de Splunk sous le plafond de 3,5 Go (référence officielle : 12 cœurs, 12 Go) | Mesure à l'étape 6.1 |
 | Support de WSL2 par Splunk : les pages lues n'en parlent pas | Test à l'étape 6.1 |
-| Qualité et taille d'un modèle français pour Presidio | Phase 4 |
+| Apport d'un modèle français pour Presidio (noms, adresses) : il faudrait le télécharger et mesurer ses erreurs | Non prévu ; à décider par l'utilisateur |
 
 ## 7. Sources principales
 

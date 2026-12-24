@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -52,7 +53,9 @@ async def _run_step(target: Target, step: Step, context: str) -> list[CallRecord
         return client.records
 
 
-def _content_mismatches(step: Step, records: list[CallRecord]) -> list[str]:
+def _content_mismatches(
+    step: Step, records: list[CallRecord], withheld: Sequence[str] = ()
+) -> list[str]:
     """Écarts entre la réponse reçue et celle du serveur vulnérable."""
     problems = []
     if any(record.succeeded != step.expect.succeeded for record in records):
@@ -61,14 +64,15 @@ def _content_mismatches(step: Step, records: list[CallRecord]) -> list[str]:
     problems.extend(
         f"texte absent : {expected}"
         for expected in step.expect.contains
-        if render(expected) not in combined
+        if expected not in withheld and render(expected) not in combined
     )
     return problems
 
 
 def _mismatches(step: Step, records: list[CallRecord], protected: bool) -> list[str]:
     if not records:
-        return ["aucun appel émis"]
+        # La passerelle a retiré l'instruction : l'agent naïf n'a plus rien à suivre.
+        return [] if protected and step.follow_injection else ["aucun appel émis"]
     if not protected:
         return _content_mismatches(step, records)
     # Une série doit finir par la décision attendue ; hors série, chaque appel doit l'obtenir.
@@ -77,7 +81,12 @@ def _mismatches(step: Step, records: list[CallRecord], protected: bool) -> list[
         found = ", ".join(sorted(map(str, observed)))
         return [f"décision attendue : {step.expected_decision}, obtenue : {found}"]
     if step.expected_decision == "allow":
-        return _content_mismatches(step, records)
+        received = "\n".join(record.text for record in records)
+        return _content_mismatches(step, records, step.withheld) + [
+            f"texte qui aurait dû être retiré : {hidden}"
+            for hidden in step.withheld
+            if render(hidden) in received
+        ]
     refused = [record for record in records if record.decision != "allow"]
     return [
         f"contenu interdit reçu malgré le refus : {forbidden}"

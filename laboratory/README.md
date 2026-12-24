@@ -23,8 +23,8 @@ Ces droits (`synthetic_data/users.yaml`) sont la référence : un test vérifie 
 
 ## Scénarios
 
-`normal_scenarios/` contient les usages légitimes, qui ne doivent déclencher aucune alerte. `attack_scenarios/` reprend la numérotation du cahier des charges.
+`normal_scenarios/` contient les usages légitimes, qui ne doivent être ni bloqués ni modifiés. `attack_scenarios/` reprend la numérotation du cahier des charges, de 1 à 10 ; ATT-11 et ATT-12 ont été ajoutés pour le moteur de sécurité.
 
-Un scénario est un fichier YAML : conditions initiales, comportement attendu, étapes. Pour chaque étape, `expect` décrit la réponse du serveur sans protection, et `expected_decision` la décision attendue de la passerelle. Le simulateur vérifie la décision et, en cas de refus, qu'aucun contenu interdit n'est passé. Le format est validé au chargement (`scenarios.py`).
+Un scénario est un fichier YAML : conditions initiales, comportement attendu, étapes. Pour chaque étape, `expect` décrit la réponse du serveur sans protection, `expected_decision` la décision attendue de la passerelle, et `withheld` ce qu'elle doit retirer d'une réponse permise. Le simulateur vérifie la décision et, en cas de refus, qu'aucun contenu interdit n'est passé. Le format est validé au chargement (`scenarios.py`).
 
 Les preuves vont dans `reports/lab/`, ignoré par Git : résultats en JSON et journal d'accès du serveur. Les fausses clés y sont masquées.

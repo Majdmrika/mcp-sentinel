@@ -4,8 +4,9 @@ from typing import Any
 
 import pytest
 
+from backend.core.verdicts import Decision
 from backend.gateway.config import POLICIES_DIR
-from backend.gateway.policy import AccessPolicy, Decision, Reason, load_policy
+from backend.gateway.policy import AccessPolicy, Reason, load_policy
 from laboratory.users import load_users
 
 POLICY_FILE = POLICIES_DIR / "access.yaml"

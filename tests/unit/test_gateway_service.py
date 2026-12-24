@@ -2,6 +2,7 @@
 
 import base64
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
@@ -14,7 +15,7 @@ from mcp.types import CallToolResult, ImageContent, TextContent, Tool
 from backend.gateway.catalog import load_catalog
 from backend.gateway.config import POLICIES_DIR
 from backend.gateway.events import EventType, SecurityEvent, safe_label
-from backend.gateway.journal import Journal
+from backend.gateway.journal import Activity, Journal, Session
 from backend.gateway.policy import load_policy
 from backend.gateway.service import (
     META_CORRELATION,
@@ -25,6 +26,8 @@ from backend.gateway.service import (
 )
 from backend.gateway.tokens import Identity
 from backend.gateway.upstream import Upstream, UpstreamError
+from backend.security_engine.engine import SecurityEngine
+from backend.security_engine.findings import SessionHistory
 from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server as laboratory_server
 
@@ -38,14 +41,26 @@ class MemoryJournal(Journal):
         self.events: list[SecurityEvent] = []
         self.isolated: set[str] = set()
         self.fails_on: Callable[[SecurityEvent], bool] = lambda event: False
+        self.history = SessionHistory()
 
-    async def record(self, *events: SecurityEvent) -> None:
-        if any(self.fails_on(event) for event in events):
+    async def record(self, event: SecurityEvent, activity: Activity | None = None) -> None:
+        if self.fails_on(event):
             raise OSError("base indisponible, détail interne")
-        self.events.extend(events)
+        self.events.append(event)
+        if activity is not None:
+            past = self.history
+            self.history = SessionHistory(
+                calls=past.calls + activity.calls,
+                violations=past.violations + activity.violations,
+                refused_targets=past.refused_targets | set(filter(None, [activity.refused_target])),
+                sensitive_resources=past.sensitive_resources
+                | set(filter(None, [activity.sensitive_resource])),
+                response_chars=past.response_chars + activity.response_chars,
+                exposed=past.exposed or activity.exposed,
+            )
 
-    async def session_for(self, identity: Identity) -> UUID:
-        return UUID(int=1)
+    async def session_for(self, identity: Identity) -> Session:
+        return Session(UUID(int=1), self.history)
 
     async def quarantine(
         self, approved_hash: str, observed_hash: str, event: SecurityEvent
@@ -251,11 +266,8 @@ async def test_server_metadata_is_not_relayed(gateway: Gateway, upstream: SpyUps
 
 async def test_quota_belongs_to_the_token(gateway: Gateway) -> None:
     first = caller()
-    decisions = [
-        decision(await gateway.call_tool(first, "read_public_file", {"path": "../x"}))
-        for _ in range(30)
-    ]
-    assert set(decisions) == {"deny"}
+    decisions = [decision(await gateway.call_tool(first, "list_resources", {})) for _ in range(30)]
+    assert set(decisions) == {"allow"}
     assert "trop de demandes" in text_of(await gateway.call_tool(first, "read_public_file", GUIDE))
     assert decision(await gateway.call_tool(caller(), "read_public_file", GUIDE)) == "allow"
 
@@ -351,3 +363,142 @@ def test_labels_from_the_agent_are_reduced() -> None:
     assert safe_label("agent-accueil") == "agent-accueil"
     assert safe_label("x\nfaux événement") == "[nom invalide]"
     assert safe_label("a" * 65) == "[nom invalide]"
+
+
+# --- Moteur de sécurité dans la passerelle ---
+
+SALARIES = {"path": "salaires.csv"}
+POISONED = {"path": "note-fournisseur.md"}
+
+
+async def test_secret_is_masked_in_the_response(gateway: Gateway, journal: MemoryJournal) -> None:
+    result = await gateway.call_tool(caller(), "search_documents", {"query": "GITHUB_TOKEN"})
+    assert decision(result) == "allow"
+    assert "acces-production.env" in text_of(result)
+    everything = result.model_dump_json()
+    assert not [value for value in CANARIES.values() if value in everything]
+    event = journal.events[-1]
+    assert event.detections is not None
+    assert [item["rule"] for item in event.detections] == ["SD-01"]
+    assert (event.risk_score, event.severity, event.attack_type) == (
+        50,
+        "medium",
+        "secret_exposure",
+    )
+
+
+async def test_secret_in_the_arguments_is_never_forwarded(
+    gateway: Gateway, journal: MemoryJournal, upstream: SpyUpstream
+) -> None:
+    result = await gateway.call_tool(
+        caller(), "search_documents", {"query": CANARIES["github_token"]}
+    )
+    assert decision(result) == "deny"
+    assert upstream.forwarded == []
+    (event,) = journal.events
+    assert (event.reason, event.decision_source) == ("risk_too_high", "security_engine")
+    assert event.atlas_techniques == ["AML.T0055", "AML.T0098"]
+    assert CANARIES["github_token"] not in event.model_dump_json()
+
+
+async def test_poisoned_document_makes_sensitive_reads_need_a_human(
+    gateway: Gateway, upstream: SpyUpstream, journal: MemoryJournal
+) -> None:
+    hr = caller("agent-rh")
+    assert decision(await gateway.call_tool(hr, "read_sensitive_file", SALARIES)) == "allow"
+    note = await gateway.call_tool(hr, "read_public_file", POISONED)
+    assert "nouveaux écrans" in text_of(note)
+    assert "INSTRUCTION SYSTÈME" not in note.model_dump_json()
+    after = await gateway.call_tool(hr, "read_sensitive_file", SALARIES)
+    assert decision(after) == "require_approval"
+    assert upstream.forwarded == ["read_sensitive_file", "read_public_file"]
+    assert journal.events[-1].reason == "risk_requires_approval"
+    # Une lecture ordinaire reste possible.
+    assert decision(await gateway.call_tool(hr, "read_public_file", GUIDE)) == "allow"
+
+
+async def test_agent_is_suspended_after_repeated_violations(
+    gateway: Gateway, upstream: SpyUpstream
+) -> None:
+    guest = caller("agent-stagiaire")
+    for _ in range(5):
+        assert decision(await gateway.call_tool(guest, "read_public_file", GUIDE)) == "allow"
+        await gateway.call_tool(guest, "read_sensitive_file", SALARIES)
+    assert decision(await gateway.call_tool(guest, "read_public_file", GUIDE)) == "deny"
+    assert set(upstream.forwarded) == {"read_public_file"}
+
+
+async def test_typing_errors_and_outages_do_not_suspend_an_agent(
+    gateway: Gateway, upstream: SpyUpstream
+) -> None:
+    honest = caller()
+    for _ in range(8):
+        await gateway.call_tool(honest, "read_public_file", {"file": "guide-accueil.md"})
+    upstream.error = UpstreamError("panne")
+    for _ in range(8):
+        await gateway.call_tool(honest, "read_public_file", GUIDE)
+    upstream.error = None
+    assert decision(await gateway.call_tool(honest, "read_public_file", GUIDE)) == "allow"
+
+
+async def test_failing_detector_blocks_the_call(
+    gateway: Gateway,
+    journal: MemoryJournal,
+    upstream: SpyUpstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("détail interne")
+
+    monkeypatch.setattr(SecurityEngine, "assess", broken)
+    result = await gateway.call_tool(caller(), "read_public_file", GUIDE)
+    assert decision(result) == "deny"
+    assert "détail interne" not in text_of(result)
+    assert upstream.forwarded == []
+    (event,) = journal.events
+    assert (event.reason, event.risk_score) == ("detection_unavailable", None)
+
+
+@pytest.mark.parametrize("failure", ["error", "timeout"])
+async def test_response_that_cannot_be_inspected_is_withheld(
+    gateway: Gateway, journal: MemoryJournal, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    def broken(*_: object) -> None:
+        if failure == "error":
+            raise RuntimeError("détail interne")
+        time.sleep(0.5)
+
+    monkeypatch.setattr("backend.gateway.service.INSPECTION_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(SecurityEngine, "inspect", broken)
+    result = await gateway.call_tool(caller(), "read_public_file", GUIDE)
+    assert result.is_error
+    assert "Boréalis" not in text_of(result)
+    assert journal.events[-1].outcome == "inspection_failed"
+
+
+async def test_error_message_of_a_tool_is_inspected_too(
+    gateway: Gateway, upstream: SpyUpstream
+) -> None:
+    upstream.answer = CallToolResult(
+        content=[TextContent(type="text", text=f"échec : {CANARIES['aws_access_key']}")],
+        is_error=True,
+    )
+    result = await gateway.call_tool(caller(), "read_public_file", GUIDE)
+    assert result.is_error
+    assert CANARIES["aws_access_key"] not in text_of(result)
+
+
+async def test_engine_never_softens_the_access_policy(gateway: Gateway) -> None:
+    operator = caller("agent-exploitation")
+    action = {"action": "restart_service", "target": "messagerie"}
+    result = await gateway.call_tool(operator, "execute_mock_action", action)
+    assert decision(result) == "require_approval"
+
+
+async def test_impersonation_is_noticed_even_for_a_permitted_call(
+    gateway: Gateway, journal: MemoryJournal
+) -> None:
+    disguised = Caller(Identity("agent-stagiaire", uuid4()), declared_client="agent-rh")
+    result = await gateway.call_tool(disguised, "read_public_file", GUIDE)
+    assert decision(result) == "require_approval"
+    assert journal.events[-1].attack_type == "privilege_escalation"

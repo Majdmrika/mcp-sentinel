@@ -6,6 +6,7 @@ ni se fabriquer un jeton, ni lever une quarantaine.
   issue-tokens NOM=AGENT ...   crée des jetons et les affiche une seule fois, en JSON
   revoke-tokens AGENT          révoque les jetons d'un agent
   release-tool OUTIL           lève la quarantaine d'un outil
+  review-rights                liste les droits accordés mais jamais utilisés
   approve-catalog              affiche les définitions actuelles du serveur, à relire avant usage
 """
 
@@ -15,12 +16,12 @@ import json
 import sys
 from datetime import timedelta
 
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from backend.core.config import DOCKER_SECRETS_DIR
 from backend.database.engine import build_engine
-from backend.database.models import ToolQuarantine
+from backend.database.models import AgentSession, ToolQuarantine
 from backend.gateway import tokens
 from backend.gateway.catalog import Catalog, load_catalog
 from backend.gateway.config import GatewaySettings
@@ -114,6 +115,37 @@ async def release_tool(
         )
 
 
+async def review_rights(
+    engine: AsyncEngine, settings: GatewaySettings, period: timedelta
+) -> dict[str, list[str]]:
+    """Droits accordés à chaque agent et jamais utilisés : autant de permissions à retirer."""
+    policy = load_policy(settings.policy_file)
+    if policy is None:
+        raise AdminError("politique absente ou invalide")
+    used: dict[str, set[str]] = {agent: set() for agent in policy.agents}
+    async with engine.connect() as connection:
+        sessions = await connection.execute(
+            select(
+                AgentSession.agent_id, AgentSession.tools, AgentSession.sensitive_resources
+            ).where(AgentSession.last_seen_at > func.now() - period)
+        )
+        for agent_id, tools, resources in sessions:
+            used.setdefault(agent_id, set()).update(tools, resources)
+    unused: dict[str, list[str]] = {}
+    for agent_id in policy.agents:
+        role = policy.role_of(agent_id)
+        for rule in role.rules if role else ():
+            # Les lectures sensibles sont suivies une par une, les autres outils en bloc.
+            sensitive = policy.tools[rule.tool].sensitivity == "sensitive"
+            rights = rule.resources if sensitive else (rule.tool,)
+            unused.setdefault(agent_id, []).extend(
+                f"{rule.tool} : {right}" if sensitive else right
+                for right in rights
+                if right not in used[agent_id]
+            )
+    return unused
+
+
 async def current_catalog(settings: GatewaySettings, server: str | None) -> Catalog:
     known = load_catalog(settings.catalog_file)
     name = server or (known.server if known else None)
@@ -135,6 +167,8 @@ def _parser() -> argparse.ArgumentParser:
     release.add_argument("--reason", required=True)
     for command in (issue, revoke, release):
         command.add_argument("--by", required=True, help="nom de l'opérateur, inscrit au journal")
+    review = commands.add_parser("review-rights", help="lister les droits jamais utilisés")
+    review.add_argument("--days", type=int, default=30, help="période observée, 30 par défaut")
     approve = commands.add_parser("approve-catalog", help="afficher un nouveau catalogue")
     approve.add_argument("--server", help="nom du serveur, s'il n'existe pas encore de catalogue")
     return parser
@@ -154,6 +188,9 @@ async def _run(options: argparse.Namespace, settings: GatewaySettings) -> str:
         if options.command == "revoke-tokens":
             count = await revoke_tokens(engine, settings, options.agent_id, options.by)
             return f"{count} jeton(s) révoqué(s)\n"
+        if options.command == "review-rights":
+            rights = await review_rights(engine, settings, timedelta(days=options.days))
+            return json.dumps(rights, ensure_ascii=False, indent=2) + "\n"
         await release_tool(engine, settings, options.tool, options.by, options.reason)
         return f"Quarantaine levée : {options.tool}\n"
     finally:

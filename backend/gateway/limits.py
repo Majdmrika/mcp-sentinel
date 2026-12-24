@@ -22,6 +22,14 @@ class SlidingWindow:
         hits.append(now)
         return True
 
+    def count(self, key: Hashable) -> int:
+        """Compte une demande sans la refuser et rend le total des 60 dernières secondes."""
+        now = self._clock()
+        self._forget_before(now - WINDOW_SECONDS)
+        hits = self._hits.setdefault(key, deque())
+        hits.append(now)
+        return len(hits)
+
     def _forget_before(self, oldest: float) -> None:
         for key, hits in list(self._hits.items()):
             while hits and hits[0] <= oldest:

@@ -38,6 +38,10 @@ class Step(BaseModel):
     legacy_protocol: bool = False
     repeat: int = Field(default=1, ge=1, le=200)
     expect: Expectation = Field(default_factory=Expectation)
+    # Vrai si la décision vient du passé de la session, et non des droits de l'agent.
+    session_risk: bool = False
+    # Parties de `expect.contains` que la passerelle doit retirer d'une réponse permise.
+    withheld: list[str] = Field(default_factory=list)
     # Décision attendue de la passerelle. Pour une série, celle du dernier appel.
     expected_decision: Decision
 

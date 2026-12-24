@@ -12,11 +12,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from backend.core.verdicts import Decision
 from backend.gateway import tokens
 from backend.gateway.events import EventType, SecurityEvent, Severity, safe_label
 from backend.gateway.journal import Journal
 from backend.gateway.limits import SlidingWindow
-from backend.gateway.policy import Decision
 
 logger = logging.getLogger(__name__)
 

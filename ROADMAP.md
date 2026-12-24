@@ -11,7 +11,7 @@
 | 1 | Initialisation | `COMPLETED` (validée le 2026-12-23) | 1 | Validation, WSL et Docker |
 | 2 | Laboratoire MCP | `COMPLETED` (validée le 2026-12-23) | 2 | 1 |
 | 3 | Gateway | `COMPLETED` (validée le 2026-12-24) | 3 | 2 |
-| 4 | Security Engine | `IN_PROGRESS` | 4 | 3 |
+| 4 | Security Engine | `COMPLETED` | 4 | 3 |
 | 5 | Policy Engine | `NOT_STARTED` | 4 | 3 |
 | 6 | Splunk SIEM | `NOT_STARTED` | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
@@ -58,6 +58,7 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 ### Phase 4 – Security Engine
 
 - Sept modules, corpus étiqueté avec partie réservée, limites documentées.
+- Reporté en Phase 11 : Promptfoo, pour attaquer l'agent de démonstration ; NeMo Guardrails, en complément côté agent, à comparer au moteur.
 
 **Preuve :** tests positifs et négatifs par détecteur ; mesures reproductibles par une commande.
 

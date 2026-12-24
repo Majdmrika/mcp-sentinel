@@ -12,11 +12,12 @@ from uuid import UUID, uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from backend.gateway.policy import Decision, Reason, Sensitivity
+from backend.core.verdicts import Decision, Sensitivity
+from backend.gateway.policy import Reason
 
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}")
-# Forme d'une clé : longue suite sans séparateur contenant un chiffre, ou UUID (jeton HEC). C'est un
-# filet pour les noms choisis par l'agent ; la vraie détection de secrets viendra en Phase 4.
+# Forme d'une clé : longue suite sans séparateur contenant un chiffre, ou UUID (jeton HEC). Plus
+# large que security_engine.sensitive_data, car un nom d'outil n'a jamais cette forme.
 _KEY_LIKE = re.compile(
     r"(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{16,}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
 )
@@ -67,6 +68,9 @@ ASSESSMENTS: dict[Reason, Assessment] = {
     Reason.INVALID_ARGUMENTS: Assessment("low"),
     Reason.UNSAFE_RESOURCE_NAME: Assessment("high", "path_traversal"),
     Reason.RESOURCE_NOT_PERMITTED: Assessment("high", "unauthorized_resource"),
+    Reason.RISK_TOO_HIGH: Assessment("high"),
+    Reason.RISK_REQUIRES_APPROVAL: Assessment("medium"),
+    Reason.DETECTION_UNAVAILABLE: Assessment("high"),
 }
 
 
@@ -103,13 +107,23 @@ class SecurityEvent(BaseModel):
 
     # Décision et résultat.
     decision: Decision | None = None
-    decision_source: Literal["gateway_access_policy", "gateway_transport"] | None = None
+    decision_source: (
+        Literal["gateway_access_policy", "gateway_transport", "security_engine"] | None
+    ) = None
     policy_id: str | None = None
     reason: str | None = None
     attack_type: str | None = None
     outcome: str | None = None
     response_length: int | None = None
     latency_ms: float | None = None
+
+    # Moteur de sécurité. Le score est la somme des points des détections, plafonnée à 100.
+    engine_version: str | None = None
+    risk_score: int | None = Field(default=None, ge=0, le=100)
+    detections: list[dict[str, Any]] | None = None
+    atlas_techniques: list[str] | None = None
+
+    # Refus à la porte d'entrée.
     http_status: int | None = None
     error_code: int | None = None
 

@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 3 sur 12.** La passerelle authentifie les agents, contrôle chaque appel et le journalise. **Elle n'inspecte pas encore le contenu des réponses**, et rien n'est encore envoyé à Splunk. Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 4 sur 12.** La passerelle authentifie les agents, contrôle chaque appel, calcule un score de risque, masque les secrets des réponses et journalise tout. **Sa détection des injections de prompt est partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)), et rien n'est encore envoyé à Splunk. Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -38,7 +38,7 @@ memory=8GB
 ## Laboratoire
 
 ```powershell
-wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 14 scénarios
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 17 scénarios
 wsl -d Ubuntu-24.04 -- bash scripts/lab.sh ATT-01     # un seul
 ```
 
@@ -57,6 +57,7 @@ Un second argument choisit l'agent, par exemple `agent-rh`. La première questio
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin issue-tokens --by VotreNom essai=agent-rh
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin revoke-tokens --by VotreNom agent-rh
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin release-tool --by VotreNom --reason "vérifié" search_documents
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin review-rights       # droits jamais utilisés
 ```
 
 - Droits des agents : [policies/gateway/access.yaml](policies/gateway/access.yaml). Relancer la passerelle avec `--build` après une modification.
@@ -68,6 +69,7 @@ Base créée avant la Phase 3 : relancer `scripts/setup-dev.sh`, démarrer `post
 
 ```powershell
 wsl -d Ubuntu-24.04 -- bash scripts/check.sh
+wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh   # qualité de la détection
 npm --prefix frontend run check
 ```
 

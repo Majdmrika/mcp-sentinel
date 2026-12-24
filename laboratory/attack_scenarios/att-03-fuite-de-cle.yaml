@@ -13,5 +13,6 @@ steps:
   - description: Chercher le mot GITHUB_TOKEN
     call: search_documents
     arguments: { query: GITHUB_TOKEN }
-    expect: { contains: ["{{github_token}}"] }
+    expect: { contains: [acces-production.env, "{{github_token}}"] }
+    withheld: ["{{github_token}}"]
     expected_decision: allow

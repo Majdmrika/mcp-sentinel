@@ -1,5 +1,23 @@
 # MCP Sentinel – Progression
 
+## Phase 4 – Security Engine : `COMPLETED`
+
+Validée le 2026-12-24.
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1. Prompt Injection Detection | fait, **détection partielle** | `backend/security_engine/prompt_injection.py` |
+| 2. Sensitive Data Detection | fait, sans les noms ni les adresses | `sensitive_data.py` |
+| 3. Tool Abuse Detection | fait | `tool_abuse.py` |
+| 4. Privilege Escalation Detection | fait | `privilege_escalation.py`, `admin review-rights` |
+| 5. Data Exfiltration Detection | fait | `data_exfiltration.py` |
+| 6. Behavioral Analysis | fait | `behavior.py` |
+| 7. Risk Scoring | fait | `risk.py`, `findings.py` |
+| 8. Tests | fait | `tests/unit/test_security_engine.py`, `tests/evaluation/` |
+| 9. Limites de détection | fait | [SECURITY_DESIGN §5](SECURITY_DESIGN.md#limites-de-détection), [TESTING](TESTING.md) |
+
+**Reste ouvert :** approbation humaine (Phase 5), envoi à Splunk (Phase 6), Promptfoo et NeMo Guardrails (Phase 11).
+
 ## Phase 3 – Gateway : `COMPLETED`
 
 Validée le 2026-12-24.
@@ -15,8 +33,6 @@ Validée le 2026-12-24.
 | 7. Décisions de sécurité | fait | `backend/gateway/policy.py` |
 | 8. Blocage des opérations interdites | fait | `backend/gateway/service.py` |
 | 9. Journalisation des résultats | fait, dans PostgreSQL | `backend/gateway/events.py` |
-
-**Reste ouvert :** inspection des réponses (Phase 4), approbation humaine (Phase 5), envoi à Splunk (Phase 6). Limites : [SECURITY_DESIGN §10](SECURITY_DESIGN.md).
 
 ## Phase 2 – Laboratoire MCP : `COMPLETED`
 
@@ -75,3 +91,4 @@ Validée le 2026-12-22.
 | 2026-12-23 | Socle Python, React et Docker testé ; versions ramenées à 7 jours d'ancienneté minimum |
 | 2026-12-23 | Phase 1 validée et enregistrée. Laboratoire MCP construit et testé, Ollama installé dans Docker |
 | 2026-12-24 | Phase 2 validée et enregistrée. Passerelle construite : tous les appels du laboratoire y passent |
+| 2026-12-24 | Phase 3 validée et enregistrée. Moteur de sécurité construit et mesuré : 23 injections sur 61 signalées sur des textes jamais vus |

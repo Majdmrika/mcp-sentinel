@@ -109,7 +109,7 @@ def test_every_scenario_gets_the_expected_decisions_twice(
         for results, _ in replays.values()
     ]
     assert summaries[0] == summaries[1]
-    assert len(summaries[0]) == 14
+    assert len(summaries[0]) == 17
 
 
 @pytest.mark.parametrize("project", PROJECTS)
@@ -123,7 +123,7 @@ def test_every_call_is_in_the_journal(replays: dict[str, Replay], project: str) 
         step
         for result in replays[project].results
         for step in result["steps"]
-        if not step["evidence"][0]["tool"].startswith("contournement:")
+        if step["evidence"] and not step["evidence"][0]["tool"].startswith("contournement:")
     ]
     seen = {record["correlation_id"] for step in steps for record in step["evidence"]}
     assert None not in seen

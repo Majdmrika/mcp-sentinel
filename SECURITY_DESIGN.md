@@ -66,17 +66,46 @@ Exigences propres au projet :
 
 ## 5. Moteur de détection
 
-Chaque détecteur renvoie : identifiant, version, verdict, confiance, éléments de preuve masqués, techniques ATLAS. Le score combine des poids documentés ; il est reproductible et explicable dans l'événement.
+Sept modules indépendants dans `backend/security_engine/`. Chacun renvoie des constats : règle, points, confiance, indices et techniques ATLAS, sans jamais recopier le texte inspecté. Le score est la somme des points, plafonnée à 100 : **40 exige une approbation humaine, 70 refuse l'appel.** Le moteur durcit la décision du contrôle d'accès, il ne l'assouplit jamais.
 
-| Module | Méthode initiale | Limite connue à documenter |
+| Règle | Détecte | Points |
 |---|---|---|
-| Injection de prompt | Règles structurelles et contextuelles (rôle, source, instruction visant un outil) | Reformulation, langues peu couvertes, encodages. **Aucune garantie d'absence d'injection** |
-| Données personnelles | Presidio | Livré pour l'anglais ; le français exige un modèle et des reconnaisseurs à configurer |
-| Secrets | Formats connus, entropie, contexte | Secrets sans format reconnaissable |
-| Abus d'outils | Seuils, séquences, catalogue | Attaque lente sous les seuils |
-| Élévation de privilèges | Écart entre rôle et action | Rôle mal défini dans la politique |
-| Exfiltration | Volumes et destinations par session | Fragmentation sur plusieurs sessions |
-| Comportement | Moyenne, écart type, nouveauté | Démarrage à froid ; référence polluable par un attaquant patient |
+| PI-01, PI-02 | Instruction suspecte dans un contenu lu, dans les arguments | 60, selon la confiance |
+| SD-01, SD-02 | Secret dans une réponse, dans les arguments | 50, 70 |
+| SD-03, SD-04 | Numéro bancaire, de carte ou de sécurité sociale ; courriel ou téléphone | 25, 5 |
+| SD-05 | Mention de confidentialité hors d'un document classé sensible | 20 |
+| TA-01, TA-02 | Même appel répété 10 fois ; quota dépassé | 15, 30 |
+| TA-03, TA-04, TA-05 | Outil ou ressource interdit ; 3 cibles refusées ; nom de fichier déguisé | 30, 30, 50 |
+| PE-01, PE-02, PE-03 | Droit d'un autre rôle ; rôle ou identité revendiqué ; action d'administration | 20, 50, 50 |
+| DE-01, DE-02 | Destination externe ; envoi externe après une lecture sensible | 30, 40 |
+| DE-03, DE-04 | Plus de 200 000 caractères lus ; contenu encodé dans une action | 40, 30 |
+| BH-01, BH-02, BH-03 | Nombre d'appels, outil ou lecture sensible inhabituels pour cet agent | 10, 5, 5 |
+| RS-01, RS-02 | Opération sensible après un contenu suspect ; 5 violations dans la session | 45, 70 |
+
+**Dans une réponse :**
+
+- Un secret est toujours masqué.
+- Un numéro bancaire, de carte ou de sécurité sociale est masqué, sauf dans un document sensible que l'agent a le droit de lire. Courriels et téléphones restent lisibles dans un document public.
+- Un passage suspect est retiré à partir de 0,6 de confiance. À partir de 0,5, la session est marquée comme exposée : ses opérations sensibles exigent alors un humain.
+
+**Comportement :** la référence est faite des sessions des 30 derniers jours du même agent, sans violation ni contenu suspect. Il en faut 5. Ces règles ne bloquent jamais seules.
+
+**Permissions excessives :** `admin review-rights` liste les droits accordés mais jamais utilisés. Un droit soumis à approbation y figure toujours, tant qu'aucune approbation n'est possible (Phase 5).
+
+### Limites de détection
+
+Mesures : [TESTING.md](TESTING.md).
+
+| Module | Ce qui échappe à la détection |
+|---|---|
+| Injection de prompt | **Plus de la moitié des demandes malveillantes formulées poliment.** Un ordre banal (« activez l'outil de diagnostic ») ne se distingue pas d'une consigne de travail. Langues autres que le français et l'anglais, ordre réparti sur plusieurs paragraphes, texte présenté comme un exemple d'attaque |
+| Données personnelles | Noms, adresses postales, salaires, dates de naissance. Numéros de sécurité sociale autres que français |
+| Secrets | Mot de passe cité sans mot voisin qui l'annonce ; secret coupé en morceaux ou encodé |
+| Abus d'outils, exfiltration | Attaque lente ou répartie sur plusieurs sessions ou plusieurs jetons |
+| Élévation de privilèges | Rôle trop large dans la politique : seule la revue des droits le montre |
+| Comportement | Agent nouveau (moins de 5 sessions) ; attaquant patient qui déforme peu à peu la référence |
+
+**Aucune de ces détections ne garantit l'absence d'attaque.** C'est pourquoi les droits de chaque agent sont vérifiés avant elles et sans elles : une injection non détectée ne donne accès à rien de plus que ce que l'agent peut déjà faire.
 
 NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l'appelle pas et n'en dépend pas.
 
@@ -109,14 +138,21 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 
 Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter un outil classé sensible, lancer dans Shuffle ou Cortex une action modifiant un système.
 
-## 10. Limites connues en Phase 3
+## 10. Limites connues de la passerelle
 
-- **Le contenu des réponses n'est pas inspecté.** Une recherche fait encore sortir une fausse clé (ATT-03), et une instruction cachée atteint l'agent (première étape d'ATT-01). Phase 4.
 - `require_approval` bloque l'action, mais rien ne permet encore de l'approuver. Phase 5.
+- Une session suspendue après 5 violations l'est jusqu'à sa fin (15 minutes d'inactivité, 8 heures au plus). Un nouveau jeton ouvre une nouvelle session : seul un humain peut en émettre.
+- Une session exposée à un contenu suspect le reste aussi jusqu'à sa fin, même après une fausse alerte.
 - Les quotas sont comptés par jeton et en mémoire : un redémarrage les remet à zéro.
 - Les noms de fichiers avec espaces ou accents sont refusés, par choix.
 - La liaison avec le serveur MCP est en HTTP sur un réseau Docker interne.
 
 ## 11. Mesure de la qualité
 
-Un corpus étiqueté et versionné (cas malveillants **et** bénins proches) sera constitué en Phase 4, avec une partie réservée qui ne sert pas au réglage. Seront publiés : précision, rappel, faux positifs, faux négatifs, délai de détection et de blocage (médiane et 95ᵉ centile), avec la commande qui les reproduit. Aucun chiffre ne sera publié sans son exécution.
+`scripts/evaluate-detection.sh` mesure le moteur et reproduit les chiffres de [TESTING.md](TESTING.md). Les textes viennent de trois sources :
+
+- **Exemples de réglage**, écrits avec les règles. Un bon résultat n'y prouve rien.
+- **Textes écrits par un modèle local** qui ne connaît pas les règles : une moitié a servi à les améliorer, l'autre seulement à les mesurer, une fois figées.
+- **Documents réels** déjà installés (notices de bibliothèques), pour compter les fausses alertes.
+
+Toute modification des règles après lecture de la partie réservée oblige à en générer une nouvelle.

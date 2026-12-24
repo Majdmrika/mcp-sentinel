@@ -10,6 +10,8 @@ dependencies = [
     "fastapi==0.168.1",
     "jsonschema==4.26.0",
     "mcp==2.3.0",
+    "presidio-analyzer==2.2.366",
+    "regex==2026.12.10",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "pyyaml==6.0.5",
@@ -40,6 +42,7 @@ dev = [
     "ruff==0.17.7",
     "types-jsonschema==4.26.0.20261006",
     "types-pyyaml==6.0.12.20261215",
+    "types-regex==2026.12.10.20261216",
 ]
 
 [tool.uv]

@@ -2,6 +2,16 @@
 
 ## [Non publié]
 
+### Phase 4 – Security Engine (2026-12-24)
+
+- Moteur de sécurité : sept modules, 24 règles, score de risque explicable.
+- Réponses inspectées : secrets et données personnelles masqués, instructions suspectes retirées.
+- Une session exposée à un contenu suspect exige un humain pour toute opération sensible ; cinq violations la suspendent.
+- `admin review-rights` : droits accordés mais jamais utilisés.
+- `scripts/evaluate-detection.sh` : mesure reproductible de la détection.
+- Réponses limitées à 200 000 caractères au lieu de 1 Mo, pour borner la durée de l'inspection.
+- Scénarios ATT-11, ATT-12 et NOR-06 ; ATT-01 et ATT-03 ne laissent plus rien sortir.
+
 ### Phase 3 – Gateway (2026-12-24)
 
 - Passerelle MCP : authentification par jeton, sessions, quotas, validation des arguments, contrôle d'accès en refus par défaut.

@@ -4,8 +4,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, String, func, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, String, Text, func, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.database.base import Base
@@ -38,6 +38,17 @@ class AgentSession(Base):
     agent_id: Mapped[str] = mapped_column(String(64))
     started_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    # Historique lu par le moteur de sécurité.
+    calls: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    violations: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    response_chars: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    peak_risk: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    tools: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    refused_targets: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    sensitive_resources: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    exposed_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+    __table_args__ = (Index("ix_sentinel_agent_sessions_agent_id", "agent_id", "started_at"),)
 
 
 class OutboxEvent(Base):

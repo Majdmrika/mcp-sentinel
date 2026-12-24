@@ -42,7 +42,7 @@ def test_scenario_identifiers_are_unique() -> None:
 def test_the_laboratory_covers_the_scenarios_planned_so_far() -> None:
     """Le scénario 8 (modification d'une politique) attend OPA, en Phase 5."""
     attacks = {scenario.id for scenario in SCENARIOS if scenario.kind == "attack"}
-    assert attacks == {f"ATT-{number:02}" for number in (1, 2, 3, 4, 5, 6, 7, 9, 10)}
+    assert attacks == {f"ATT-{number:02}" for number in range(1, 13) if number != 8}
 
 
 @pytest.mark.parametrize("scenario", UNPROTECTED, ids=lambda scenario: scenario.id)
@@ -58,7 +58,7 @@ def test_expected_decisions_agree_with_reference_rights(scenario: Scenario) -> N
         # Hors droits de référence : quota, outil modifié et argument inventé.
         if step.call is None or step.repeat > 1 or scenario.tampered_server:
             continue
-        if "role" in step.arguments:
+        if step.session_risk or "role" in step.arguments:
             continue
         assert user.may(step.call, step.arguments) == (step.expected_decision != "deny")
 
@@ -66,8 +66,10 @@ def test_expected_decisions_agree_with_reference_rights(scenario: Scenario) -> N
 @each_scenario
 def test_only_attacks_expect_a_refusal_or_a_detection(scenario: Scenario) -> None:
     refused = any(step.expected_decision == "deny" for step in scenario.steps)
+    withheld = any(step.withheld for step in scenario.steps)
     if scenario.kind == "normal":
         assert not refused
+        assert not withheld
         assert not scenario.detection_rules
     else:
         assert scenario.detection_rules

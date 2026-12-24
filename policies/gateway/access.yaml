@@ -12,6 +12,9 @@ agents:
   agent-rh: hr
   agent-exploitation: operator
 
+# Domaines de l'entreprise (fictive). Un envoi vers tout autre domaine est jugé externe.
+internal_domains: [borealis.invalid]
+
 # Ressource visée par chaque outil et sensibilité portée dans les événements.
 tools:
   list_resources: { sensitivity: internal }

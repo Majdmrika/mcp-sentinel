@@ -10,7 +10,7 @@
 | R-04 | Publication accidentelle de fichiers personnels par le dépôt Git du profil Windows | moyen | élevé | MCP Sentinel est hors du profil ; **le risque demeure pour l'autre projet**, détail ci-dessous | votre décision |
 | R-05 | Avast intercepte le HTTPS et corrompt des téléchargements | faible | moyen | Sans effet dans Ubuntu, détail ci-dessous | contourné |
 | R-06 | Splunk instable ou lent sous 3,5 Go et sous WSL2 | moyen | élevé | Mesurer dès l'étape 6.1 ; recherches planifiées espacées, index plafonnés ; repli 10.4.6 | étape 6.1 |
-| R-07 | Faux positifs ou contournement des détecteurs | élevé | moyen | Corpus étiqueté, partie réservée, limites publiées ; OPA bloque indépendamment de la détection | Phase 4 |
+| R-07 | Faux positifs ou contournement des détecteurs | élevé | moyen | **Constaté :** 38 injections sur 61 échappent aux règles. Droits vérifiés avant la détection et sans elle ; limites publiées ; second avis par NeMo Guardrails à évaluer | Phase 11 |
 | R-08 | Contournement par un client d'ancienne version du protocole | moyen | élevé | Tests dédiés ; refus si les contrôles ne s'appliquent pas à l'identique | Phase 3 |
 | R-09 | Changements du SDK MCP v2 (rythme élevé, *middleware* provisoire) | moyen | moyen | Version figée, API bas niveau, tests de contrat | continu |
 | R-10 | Build Windows Insider : régression de WSL ou du réseau | moyen | moyen | Sauvegarde des volumes, configuration entièrement reproductible | continu |

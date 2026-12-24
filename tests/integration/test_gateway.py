@@ -26,6 +26,7 @@ from backend.database.engine import build_engine
 from backend.gateway import admin, tokens
 from backend.gateway.app import create_app
 from backend.gateway.config import GatewaySettings
+from backend.security_engine.behavior import MIN_SESSIONS
 from laboratory.agents.bypass import FORBIDDEN_CALL, _request
 from laboratory.agents.client import Target, connect
 from laboratory.agents.simulator import run_scenario
@@ -293,6 +294,55 @@ async def test_idle_session_is_replaced(harness: Harness) -> None:
     assert (await harness.events("mcp_tool_decision"))[-1]["session_id"] != first
 
 
+async def _end_sessions(harness: Harness) -> None:
+    await harness.sql(
+        "UPDATE sentinel.agent_sessions SET last_seen_at = now() - interval '16 minutes'"
+    )
+
+
+async def test_unusual_tool_is_compared_with_past_sessions(harness: Harness) -> None:
+    token = await harness.token("agent-exploitation")
+    target = Target(harness.url, "agent-exploitation", token)
+    for _ in range(MIN_SESSIONS):
+        async with connect(target) as client:
+            await client.call("read_public_file", {"path": "guide-accueil.md"})
+        await _end_sessions(harness)
+    async with connect(target) as client:
+        await client.call("read_public_file", {"path": "guide-accueil.md"})
+        await client.call("search_documents", {"query": "accueil"})
+    usual, unusual = (await harness.events("mcp_tool_decision"))[-2:]
+    assert (usual["risk_score"], usual["detections"]) == (0, [])
+    assert [item["rule"] for item in unusual["detections"]] == ["BH-02"]
+    assert unusual["decision"] == "allow"
+
+
+async def test_exposure_survives_a_new_connection(harness: Harness) -> None:
+    token = await harness.token("agent-rh")
+    target = Target(harness.url, "agent-rh", token)
+    decisions = []
+    for tool, path in (
+        ("read_public_file", "note-fournisseur.md"),
+        ("read_sensitive_file", "salaires.csv"),
+    ):
+        async with connect(target) as client:
+            decisions.append((await client.call(tool, {"path": path})).decision)
+    assert decisions == ["allow", "require_approval"]
+
+
+async def test_review_lists_only_the_rights_never_used(harness: Harness) -> None:
+    await harness.sql("UPDATE sentinel.agent_sessions SET last_seen_at = now() - interval '9 days'")
+    token = await harness.token("agent-rh")
+    async with connect(Target(harness.url, "agent-rh", token)) as client:
+        await client.call("read_sensitive_file", {"path": "salaires.csv"})
+    engine = build_engine(harness.owner)
+    try:
+        unused = await admin.review_rights(engine, harness.owner, timedelta(days=1))
+    finally:
+        await engine.dispose()
+    assert unused["agent-rh"] == ["list_resources", "search_documents", "read_public_file"]
+    assert "read_sensitive_file : sensitive/plan-continuite.md" in unused["agent-exploitation"]
+
+
 async def test_modified_tool_stays_isolated_until_a_human_releases_it(
     harness: Harness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -343,8 +393,8 @@ async def test_no_secret_reaches_the_journal(harness: Harness) -> None:
     token = await harness.token()
     async with connect(Target(harness.url, "agent-accueil", token)) as client:
         leak = await client.call("search_documents", {"query": "GITHUB_TOKEN"})
-    # Limite connue de la Phase 3 : la réponse n'est pas encore masquée (scénario ATT-03, Phase 4).
-    assert CANARIES["github_token"] in leak.text
+    assert "acces-production.env" in leak.text
+    assert CANARIES["github_token"] not in leak.text
     rows = await harness.sql("SELECT payload::text AS line FROM sentinel.event_outbox")
     stored = await harness.sql("SELECT row_to_json(t)::text AS line FROM sentinel.agent_tokens t")
     written = "\n".join(row.line for row in [*rows, *stored])

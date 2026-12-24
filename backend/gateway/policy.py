@@ -22,6 +22,8 @@ from pydantic import (
     model_validator,
 )
 
+from backend.core.verdicts import Decision, Sensitivity
+
 logger = logging.getLogger(__name__)
 
 # Liste fermée de caractères : ni « .. », ni « \ », ni « % », ni Unicode ambigu, ni fichier caché.
@@ -31,13 +33,6 @@ _TEMPLATE = re.compile(rf"(?P<folder>{_SEGMENT})/\{{(?P<argument>[a-z_]+)\}}")
 MAX_RESOURCE_LENGTH = 200
 
 ResourcePattern = Annotated[str, StringConstraints(pattern=rf"^{_SEGMENT}(/{_SEGMENT})*(/\*)?$")]
-Sensitivity = Literal["public", "internal", "sensitive", "critical"]
-
-
-class Decision(StrEnum):
-    ALLOW = "allow"
-    DENY = "deny"
-    REQUIRE_APPROVAL = "require_approval"
 
 
 class Reason(StrEnum):
@@ -56,6 +51,10 @@ class Reason(StrEnum):
     INVALID_ARGUMENTS = "invalid_arguments"
     UNSAFE_RESOURCE_NAME = "unsafe_resource_name"
     RESOURCE_NOT_PERMITTED = "resource_not_permitted"
+    # Décisions du moteur de sécurité.
+    RISK_TOO_HIGH = "risk_too_high"
+    RISK_REQUIRES_APPROVAL = "risk_requires_approval"
+    DETECTION_UNAVAILABLE = "detection_unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +117,8 @@ class AccessPolicy(_Strict):
     agents: dict[str, str]
     tools: dict[str, ToolBinding]
     roles: dict[str, Role]
+    # Tout autre domaine est une destination externe pour la détection d'exfiltration.
+    internal_domains: tuple[Annotated[str, StringConstraints(pattern=r"^[a-z0-9.-]{3,253}$")], ...]
     # Empreinte du fichier : dit quelle version de la politique a pris une décision.
     policy_id: str
 
@@ -141,6 +142,15 @@ class AccessPolicy(_Strict):
     def may_use(self, agent_id: str, tool: str) -> bool:
         role = self.role_of(agent_id)
         return role is not None and any(rule.tool == tool for rule in role.rules)
+
+    def is_reserved(self, agent_id: str, tool: str, resource: str | None) -> bool:
+        """Vrai si un autre rôle possède ce droit."""
+        return any(
+            rule.tool == tool and (resource is None or rule.covers(resource))
+            for name, role in self.roles.items()
+            if name != self.agents.get(agent_id)
+            for rule in role.rules
+        )
 
     def decide(self, agent_id: str, tool: str, arguments: dict[str, Any]) -> Verdict:
         role = self.role_of(agent_id)
