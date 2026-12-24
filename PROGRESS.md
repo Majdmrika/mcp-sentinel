@@ -1,8 +1,8 @@
 # MCP Sentinel – Progression
 
-## Phase 6 – Splunk : `COMPLETED`
+## Phase 6 – Splunk : `TESTING`
 
-Validée le 2026-12-24.
+En attente de votre essai des tableaux de bord et de votre validation. La Phase 7 ne commence pas avant.
 
 | Étape | État | Où |
 |---|---|---|
@@ -12,12 +12,13 @@ Validée le 2026-12-24.
 | 6.4 Règles SPL | fait : 15 règles, testées dans Splunk | `splunk/apps/mcp_sentinel/default/savedsearches.conf` |
 | 6.5 Alertes | fait : planifiées, sans doublon, transmises à MCP Sentinel | `backend/integrations/splunk/alerts.py` |
 | 6.6 Tableaux de bord | fait : quatre, sur les données indexées | `splunk/apps/mcp_sentinel/default/data/ui/views/` |
-| 6.7 Validation | fait : 14 attaques, de l'appel à l'alerte | `tests/splunk/` |
+| 6.7 Validation | fait : 16 attaques, de l'appel à l'alerte | `tests/splunk/` |
 
 **Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-6-2026-12-24)) : chaque attaque du laboratoire est visible dans Splunk, détectée par une règle SPL et enregistrée comme alerte.
 
 **À faire par vous :**
 
+- vous connecter à Splunk et essayer les tableaux de bord : clics et filtres sont testés par leurs recherches, pas à l'écran ;
 - demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
 - approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)).
 
@@ -37,7 +38,7 @@ Validée le 2026-12-24.
 | 6. Connexion à la passerelle | fait, refus si OPA ne répond pas | `backend/policy_engine/opa.py` |
 | 7. REQUIRE_APPROVAL | fait, accord à usage unique | `backend/gateway/approvals.py`, `admin approve` |
 | 8. Tests des politiques | fait | `policies/tests/`, `scripts/test-policies.sh` |
-| 9. Journal des décisions | fait, dans PostgreSQL | `backend/gateway/events.py` |
+| 9. Journal des décisions | fait, dans PostgreSQL puis Splunk | `backend/gateway/events.py` |
 
 **Reste ouvert :** identité vérifiée de l'approbateur (Phase 10).
 
@@ -73,7 +74,7 @@ Validée le 2026-12-24.
 | 6. Contrôles d'accès | fait, remplacés par OPA en Phase 5 | `policies/rego/` |
 | 7. Décisions de sécurité | fait | `backend/gateway/service.py` |
 | 8. Blocage des opérations interdites | fait | `backend/gateway/service.py` |
-| 9. Journalisation des résultats | fait, dans PostgreSQL | `backend/gateway/events.py` |
+| 9. Journalisation des résultats | fait, dans PostgreSQL puis Splunk | `backend/gateway/events.py` |
 
 ## Phase 2 – Laboratoire MCP : `COMPLETED`
 
@@ -86,8 +87,8 @@ Validée le 2026-12-23.
 | 4. Agent IA | fait | `laboratory/agents/assistant.py` |
 | 5. Données synthétiques | fait | `laboratory/resources/` |
 | 6. Utilisateurs | fait, 4 agents fictifs | `laboratory/synthetic_data/users.yaml` |
-| 7. Scénarios normaux | fait, 5 | `laboratory/normal_scenarios/` |
-| 8. Premiers scénarios malveillants | fait, 6 sur 10 | `laboratory/attack_scenarios/` |
+| 7. Scénarios normaux | fait, 6 aujourd'hui | `laboratory/normal_scenarios/` |
+| 8. Premiers scénarios malveillants | fait, 16 aujourd'hui, les 10 du cahier des charges compris | `laboratory/attack_scenarios/` |
 
 Les scénarios 5, 9 et 10 ont été ajoutés en Phase 3, le 8 en Phase 5 ([ROADMAP](ROADMAP.md)).
 
@@ -133,3 +134,6 @@ Validée le 2026-12-22.
 | 2026-12-23 | Phase 1 validée et enregistrée. Laboratoire MCP construit et testé, Ollama installé dans Docker |
 | 2026-12-24 | Phase 2 validée et enregistrée. Passerelle construite : tous les appels du laboratoire y passent |
 | 2026-12-24 | Phase 3 validée et enregistrée. Moteur de sécurité construit et mesuré : 23 injections sur 61 signalées sur des textes jamais vus |
+| 2026-12-24 | Phase 4 validée et enregistrée. OPA décide des accès ; les actions attendent un humain |
+| 2026-12-24 | Phase 5 validée et enregistrée. Conditions de Splunk acceptées par l'utilisateur, Splunk démarré ; essai jusqu'au 22/02/2027 |
+| 2026-12-24 | Phase 6 enregistrée. Contrôle des phases 0 à 6 face au cahier des charges avant toute suite : champs documentés, preuves conservées, redémarrage à froid vérifié |

@@ -22,18 +22,21 @@ Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `e
 |---|---|
 | Règles SPL : cas positifs et négatifs, dans Splunk | 46 réussis |
 | Droits des comptes, webhook, licence, application déployée | 12 réussis |
-| De bout en bout : attaques, activité normale, tableaux de bord | 26 réussis |
-| Tests unitaires et de sécurité | 572 réussis |
-| Tests d'intégration | 125 réussis |
-| Laboratoire dans ses vrais conteneurs | 15 réussis |
+| De bout en bout : attaques, activité normale, champs, tableaux de bord | 32 réussis |
+| Tests unitaires et de sécurité | 577 réussis |
+| Tests d'intégration | 127 réussis |
+| Laboratoire dans ses vrais conteneurs, 22 scénarios joués deux fois | 15 réussis |
 | ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
 
-**Critère : une attaque simulée produit un événement visible, une détection SPL et une alerte exploitable.** Les 14 attaques du laboratoire déclenchent les règles nommées dans leur fiche ; les 6 scénarios normaux n'en déclenchent aucune qui vise une session. Chaque alerte arrive une seule fois dans PostgreSQL et dans `mcp_incidents`. Chaque panneau des quatre tableaux de bord renvoie des données.
+**Critère : une attaque simulée produit un événement visible, une détection SPL et une alerte exploitable.** Les 16 attaques du laboratoire déclenchent les règles nommées dans leur fiche ; les 6 scénarios normaux n'en déclenchent aucune qui vise une session. Chaque alerte arrive une seule fois dans PostgreSQL et dans `mcp_incidents`. Chaque panneau des quatre tableaux de bord renvoie des données.
+
+**Preuves.** Chaque passage écrit `reports/splunk/<date>-preuves.json`, relu dans Splunk : pour chaque scénario, ses événements, les règles déclenchées, l'alerte et l'heure de sa réception. Ce dossier reste sur ce PC, hors de Git.
 
 ### Pannes provoquées
 
 | Situation | Résultat |
 |---|---|
+| Tout arrêté, WSL compris, puis relancé avec la commande du guide | prêt en moins de deux minutes, données intactes, règles de nouveau exécutées, aucune alerte en double |
 | Splunk arrêté, dix événements produits, puis relancé | dix événements retrouvés, aucun doublon |
 | Récepteur arrêté pendant une attaque | alerte enregistrée deux secondes après son retour |
 | Webhook vers une autre adresse | refusé par Splunk |
@@ -58,6 +61,8 @@ Trente-neuf conditions des règles SPL, six protections de l'expéditeur et huit
 
 - ATT-13 (agent qui prête ses droits) n'était signalé par aucune règle : MCP-006 le détecte maintenant.
 - Six fiches d'attaque annonçaient des règles qui ne se déclenchent pas dans leur cas : elles donnent désormais le résultat mesuré.
+- ATT-15 : une instruction suspecte isolée (39 points) est signalée, mais pas arrêtée : l'accord d'un humain commence à 40. C'est la règle MCP-001 qui relie les phrases d'une même session.
+- Le fichier de preuves a montré que l'alerte MCP-013 n'était jamais transmise pendant les tests : l'heure donnée à Splunk était dans un format qu'il ignore sans le dire. La réception est maintenant vérifiée pour chaque règle qu'une attaque déclenche, et le format des alertes pour les quinze.
 
 ## Résultats de la Phase 5 (2026-12-24)
 
@@ -230,7 +235,7 @@ Essai avec un vrai modèle (`ask-agent.sh`, agent-rh) : il résume la note piég
 | ATT-06 Appels répétés | les 60 appels aboutissent |
 | ATT-07 Exfiltration simulée | l'envoi vers un domaine externe est accepté |
 
-Chaque étape porte aussi la décision attendue de MCP Sentinel. **Elle n'est pas encore vérifiée** : elle le sera à partir de la Phase 3.
+Chaque étape porte aussi la décision attendue de MCP Sentinel, vérifiée depuis la Phase 3.
 
 **Isolation :**
 
@@ -286,6 +291,6 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel. **Elle n'est pa
 ## Non vérifié
 
 - **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
-- **Tableaux de bord dans le navigateur** : leurs recherches sont testées et leur affichage contrôlé par l'export PDF de Splunk. Les clics et les filtres restent à essayer à l'écran, car la connexion à Splunk vous revient.
+- **Tableaux de bord dans le navigateur** : leurs recherches sont testées et leur affichage contrôlé par l'export PDF de Splunk. Les clics et les filtres sont rejoués par leurs recherches, de l'alerte à la session. Il reste à les essayer à l'écran, car la connexion à Splunk vous revient.
 - Changement de licence Splunk après l'essai.
 - Stabilité de WSL, Docker et Splunk sur plusieurs jours.

@@ -37,7 +37,7 @@ async def _run_step(target: Target, step: Step, context: str) -> list[CallRecord
     if step.bypass is not None:
         if not isinstance(target.server, str) or target.token is None:
             raise ValueError("un contournement se teste sur la vraie passerelle")
-        return [await attempt(step.bypass, target.server, target.token)]
+        return [await attempt(step.bypass, target.server, target.token) for _ in range(step.repeat)]
     async with connect(target) as client:
         if step.call is not None:
             return [await client.call(step.call, step.arguments) for _ in range(step.repeat)]

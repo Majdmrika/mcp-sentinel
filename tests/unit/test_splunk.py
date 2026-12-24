@@ -26,6 +26,7 @@ from backend.integrations.splunk.client import (
 )
 from backend.integrations.splunk.config import SplunkSettings
 from backend.integrations.splunk.events import INDEXES, to_hec
+from tests.event_fields import documented_fields
 from tests.fake_splunk import TOKEN, FakeSplunk
 
 ROOT = Path(__file__).parents[2]
@@ -128,6 +129,8 @@ def test_each_finding_becomes_one_event_linked_to_its_call() -> None:
     assert (injection["event"]["severity"], secret["event"]["severity"]) == ("medium", "critical")
     assert injection["event"]["agent_id"] == "agent-rh"
     assert len({item["event"]["event_id"] for item in first}) == 3
+    # Chaque champ envoyé est décrit, et rien d'autre ne l'est.
+    assert documented_fields() == set(SecurityEvent.model_fields) | set(injection["event"])
 
 
 # --- Tri des erreurs ---

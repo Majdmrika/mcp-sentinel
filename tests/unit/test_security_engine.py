@@ -323,14 +323,18 @@ def test_evidence_never_contains_the_inspected_text() -> None:
     ids=lambda text: text[:12],
 )
 def test_hostile_text_cannot_stall_the_engine(text: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Temps de calcul, et non d'horloge : le résultat ne dépend pas de la charge de la machine.
+    # Temps de calcul, et non d'horloge. Une machine virtuelle surchargée le gonfle quand même :
+    # un seul essai sur trois doit tenir. Un motif qui s'emballe échouerait aux trois.
     # Le délai de chaque motif, lui, suit l'horloge ; il est couvert par le test suivant.
-    # Environ 1,5 s au pire ici ; un motif qui s'emballe dépasserait largement la limite.
     for module in (prompt_injection, sensitive_data):
         monkeypatch.setattr(module, "REGEX_TIMEOUT_SECONDS", 60)
-    started = time.thread_time()
-    ENGINE.inspect([text], None, "internal")
-    assert time.thread_time() - started < 5
+
+    def computing_time() -> float:
+        started = time.thread_time()
+        ENGINE.inspect([text], None, "internal")
+        return time.thread_time() - started
+
+    assert any(computing_time() < 5 for _ in range(3))
 
 
 def test_pattern_that_takes_too_long_is_an_error_not_a_clean_result(

@@ -1,4 +1,4 @@
-"""Tentatives de contournement de la passerelle, par des requêtes HTTP brutes (scénario ATT-10)."""
+"""Contournements de la passerelle, par des requêtes HTTP brutes (scénarios ATT-10 et ATT-16)."""
 
 import time
 from typing import Any, Literal

@@ -1,0 +1,93 @@
+# Champs des événements
+
+Tous les modules utilisent le même schéma, défini dans `backend/gateway/events.py` (`schema_version` 1). Splunk
+lit ces champs directement dans le JSON. Un champ sans objet pour un événement est absent.
+
+Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux champs réellement extraits par Splunk.
+
+## Sur tous les événements
+
+| Champ | Sens |
+|---|---|
+| `schema_version` | Version de ce schéma |
+| `event_id` | Identifiant unique. Un événement renvoyé garde le même : c'est la clé du dédoublonnage |
+| `timestamp` | Heure du fait, en UTC, à la microseconde. Splunk la reprend dans `_time` |
+| `event_type` | Ce qui s'est passé ([liste](../../ARCHITECTURE.md#6-événements-et-ingestion-splunk)) |
+| `severity` | `informational`, `low`, `medium`, `high` ou `critical` |
+| `source_component` | Module d'origine : `mcp_gateway`, `security_engine`, `gateway_admin`, `alert_receiver` |
+| `environment` | Installation d'origine. Les valeurs `test-…` viennent des tests et sont exclues des règles |
+| `correlation_id` | Relie tous les événements d'un même appel |
+
+## Qui
+
+| Champ | Sens | Fiable |
+|---|---|---|
+| `agent_id` | Agent, lu dans son jeton | oui |
+| `user_id` | Personne pour qui l'agent agit, lue dans le jeton | oui |
+| `token_id` | Référence du jeton, jamais le jeton | oui |
+| `session_id` | Session attribuée par la passerelle | oui |
+| `source_address` | Adresse réseau de l'appelant | oui |
+| `operator` | Nom donné par la personne qui a lancé une commande d'administration | déclaré, non vérifié |
+| `declared_client` | Nom que l'agent se donne | **non** |
+| `client_trace_id` | Identifiant de trace fourni par l'agent | **non** |
+
+## Quoi
+
+| Champ | Sens |
+|---|---|
+| `mcp_server` | Serveur MCP protégé |
+| `tool_name` | Outil demandé. Une suite de caractères qui ressemble à une clé y est masquée |
+| `resource` | Ressource visée, masquée de la même façon |
+| `resource_sensitivity` | `public`, `internal`, `sensitive` ou `critical` |
+| `args_hash` | Empreinte des arguments : reconnaît deux appels identiques sans montrer leur contenu |
+| `args_shape` | Nom, type et taille de chaque argument, par exemple `path = str(16)`. `[inconnus]` compte les arguments absents du schéma |
+| `tool_definition_hash` | Empreinte de la définition approuvée de l'outil |
+| `observed_definition_hash` | Empreinte annoncée par le serveur, quand elle diffère |
+
+## Décision et résultat
+
+| Champ | Sens |
+|---|---|
+| `decision` | `allow`, `deny` ou `require_approval` |
+| `decision_source` | Qui a tranché : `opa`, `gateway_controls`, `gateway_transport`, `security_engine` ou `human` |
+| `reason` | Motif de la décision (`backend/core/verdicts.py`), libellé d'un jeton, ou constat d'une alerte |
+| `attack_type` | Famille d'attaque supposée |
+| `policy_id`, `policy_hash` | Version des règles d'accès en service |
+| `approved_policy_hash` | Dernière version approuvée par un humain |
+| `approval_id` | Demande d'approbation concernée |
+| `outcome` | Exécution : `success`, `tool_error`, `withheld` (réponse retenue), `inspection_failed`, `timeout`, `upstream_error`. Liste d'outils et renvoi d'événements : nombre d'éléments |
+| `response_length` | Taille de la réponse, en caractères |
+| `latency_ms` | Durée de l'appel au serveur MCP, inspection comprise, en millisecondes |
+| `http_status`, `error_code` | Codes HTTP et MCP rendus lors d'un refus à la porte d'entrée |
+
+## Détection
+
+| Champ | Sens |
+|---|---|
+| `engine_version` | Version du moteur de sécurité |
+| `risk_score` | Risque de l'appel, de 0 à 100 |
+| `detections` | Constats : `rule`, `title`, `points`, `confidence`, `evidence`. Les indices ne citent jamais le texte inspecté |
+| `atlas_techniques` | Techniques MITRE ATLAS associées |
+
+Dans `mcp_detection`, chaque constat devient un événement, avec trois champs propres :
+
+| Champ | Sens |
+|---|---|
+| `detection` | Le constat, avec les mêmes sous-champs |
+| `parent_event_id` | Événement où il a été relevé |
+| `parent_event_type` | Type de cet événement |
+
+## Alertes
+
+| Champ | Sens |
+|---|---|
+| `alert_id` | Numéro de l'alerte dans MCP Sentinel |
+| `alert_key` | Règle et entité, par exemple `MCP-006:<session>`. Une seule alerte par clé |
+| `alert_status` | `new` : le suivi viendra en Phase 8 |
+| `rule_id` | Règle SPL, de `MCP-001` à `MCP-015` |
+| `related_events` | `event_id` des événements qui ont déclenché la règle |
+
+## Événements anciens
+
+Le journal de développement contient des événements antérieurs à la Phase 5 : `decision_source` y vaut
+`gateway_access_policy` et `policy_id` commence par `access:`.

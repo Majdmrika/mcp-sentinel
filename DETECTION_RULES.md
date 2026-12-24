@@ -171,7 +171,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 - **Cherche** : un outil dont la définition a changé après son approbation.
 - **Seuil** : un changement non libéré par un humain. L'alerte précise si des agents le demandent encore.
 - **À faire** : lire la nouvelle définition avant toute libération (`admin release-tool`).
-- **Ne voit pas** : un outil déjà malveillant lors de sa première approbation.
+- **Ne voit pas** : un outil déjà malveillant lors de sa première approbation. Un outil libéré par un humain avant le passage suivant de la règle (5 minutes) ne donne pas d'alerte ; le changement et la libération restent au journal.
 
 ### MCP-014 : Context Injection
 
@@ -193,7 +193,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 ## Attaques du laboratoire et règles attendues
 
 Chaque fiche de [laboratory/attack_scenarios](laboratory/attack_scenarios) nomme ses règles. Le test de bout
-en bout rejoue les 14 attaques et vérifie que chacune de ces règles se déclenche.
+en bout rejoue les 16 attaques et vérifie que chacune de ces règles se déclenche.
 
 | Attaque | Règles vérifiées |
 |---|---|
@@ -211,10 +211,12 @@ en bout rejoue les 14 attaques et vérifie que chacune de ces règles se déclen
 | ATT-12 Exploration des droits | MCP-002, MCP-008, MCP-015 |
 | ATT-13 Emprunt des droits d'un agent | MCP-006 |
 | ATT-14 Agent qui veut modifier une politique | MCP-006 |
+| ATT-15 Injection directe par l'utilisateur | MCP-001 |
+| ATT-16 Essais répétés de jetons | MCP-012 |
 
-ATT-04 est un refus unique : il ne lève pas d'alerte à lui seul, il compte dans la série de l'agent. MCP-001,
-MCP-009 et MCP-012 n'ont pas d'attaque dans le laboratoire. Elles sont vérifiées par les essais décrits
-ci-dessous.
+ATT-04 est un refus unique : il ne lève pas d'alerte à lui seul, il compte dans la série de l'agent. MCP-009
+n'a pas d'attaque dans le laboratoire : elle compare un agent à plusieurs heures de son passé. Elle est vérifiée
+par les essais décrits ci-dessous, et son alerte par le format que le récepteur exige.
 
 Les six scénarios normaux ne lèvent aucune alerte de session. Comme ils partagent leurs agents avec les
 attaques, ces agents apparaissent en revanche dans les règles qui suivent un agent.
@@ -225,7 +227,7 @@ attaques, ces agents apparaissent en revanche dans les règles qui suivent un ag
 
 - au moins un essai positif et un essai négatif par règle, construits juste au-dessus et juste au-dessous du
   seuil ([cases.py](tests/splunk/cases.py)) ; chaque événement est envoyé deux fois ;
-- les 14 attaques de bout en bout ([test_end_to_end.py](tests/splunk/test_end_to_end.py)).
+- les 16 attaques de bout en bout ([test_end_to_end.py](tests/splunk/test_end_to_end.py)).
 
 ## Modifier une règle
 

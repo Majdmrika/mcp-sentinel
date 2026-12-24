@@ -10,14 +10,24 @@ import json
 import os
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from laboratory.scenarios import load_scenarios
 from tests.end_to_end.test_laboratory import COMPOSE, replay, run, sql
-from tests.splunk.dashboards import VIEWS, deployed, searches
+from tests.event_fields import documented_fields
+from tests.splunk.dashboards import VIEWS, choices, clicks, deployed, fill, searches
 from tests.splunk.server import Splunk
+
+REPORTS = Path("reports/splunk")
+# Ajoutés par Splunk à tout événement.
+SPLUNK_FIELDS = {
+    "eventtype", "host", "index", "linecount", "punct", "source", "sourcetype", "tag",
+    "tag::eventtype", "timeendpos", "timestartpos",
+}  # fmt: skip
 
 PROJECT = "mcp-sentinel-siem"
 MAIN = "mcp-sentinel"
@@ -28,6 +38,10 @@ EXPECTED = [
 ]
 # Ces règles jugent une session. Les autres suivent un agent, un serveur ou les règles d'accès.
 BY_SESSION = {"MCP-001", "MCP-002", "MCP-003", "MCP-004", "MCP-006", "MCP-014"}
+
+# Tient lieu de session aux appels sans jeton valable, refusés avant d'en avoir une.
+DOOR = "porte d'entrée"
+WITHOUT_TOKEN = {"contournement:missing_token", "contournement:forged_token"}
 
 
 def many(value: str | list[str] | None) -> set[str]:
@@ -54,13 +68,20 @@ class Laboratory:
             }
             for result in results
         }
+        for result in results:
+            if any(
+                record["tool"] in WITHOUT_TOKEN for s in result["steps"] for record in s["evidence"]
+            ):
+                self.sessions[result["scenario"]].add(DOOR)
+        self.turned_away = {e["event_id"] for e in self.of_type("mcp_authentication_failed")}
         self.alerts = {}
         for rule in splunk.rules:
             window = {}
             if rule == "MCP-013":
                 # Le script du laboratoire libère l'outil à la fin : juger ce qui précède.
                 (released,) = self.of_type("mcp_tool_released")
-                window["latest_time"] = released["timestamp"]
+                # Splunk ignorerait en silence le « Z » de l'heure du journal.
+                window["latest_time"] = datetime.fromisoformat(released["timestamp"]).isoformat()
             splunk.trigger(rule, **window)
             # La commande « savedsearch » garderait la fenêtre de la règle, sans la dernière minute.
             self.alerts[rule] = splunk.search(
@@ -75,6 +96,9 @@ class Laboratory:
             # Cette alerte désigne des règles d'accès : celles que ces sessions ont rencontrées.
             met = {e.get("policy_hash") for e in self.events if e.get("session_id") in sessions}
             return [a for a in self.alerts[rule] if a["alert_key"][8:].split("@")[0] in met]
+        if rule == "MCP-012":
+            mine = self.turned_away if DOOR in sessions else set()
+            return [a for a in self.alerts[rule] if many(a["event_ids"]) & mine]
         return [a for a in self.alerts[rule] if many(a.get("session_id")) & sessions]
 
 
@@ -117,6 +141,14 @@ def test_attack_is_detected(laboratory: Laboratory, scenario: str, rule: str) ->
     assert all(alert["evidence"] for alert in found)
 
 
+def test_extracted_fields_are_the_documented_ones(splunk: Splunk, laboratory: Laboratory) -> None:
+    rows = splunk.search("index=mcp_* | fieldsummary maxvals=1 | fields field", earliest_time="-1h")
+    extracted = {row["field"].split(".")[0].removesuffix("{}") for row in rows}
+    own = {name for name in extracted if not name.startswith(("date_", "splunk_server"))}
+    assert own - SPLUNK_FIELDS <= documented_fields()
+    assert {"event_id", "decision", "detections", "detection", "args_shape", "alert_key"} <= own
+
+
 def test_normal_sessions_raise_nothing(laboratory: Laboratory) -> None:
     normal = {name: s for name, s in laboratory.sessions.items() if name.startswith("NOR-")}
     assert len(normal) == 6
@@ -129,9 +161,11 @@ def test_alerts_reach_sentinel_once(splunk: Splunk, laboratory: Laboratory) -> N
     """Webhook, relecture, base, journal, puis retour dans l'index mcp_incidents."""
     mine = {session for sessions in laboratory.sessions.values() for session in sessions}
     expected = {
-        alert["alert_key"] for rule in BY_SESSION for alert in laboratory.alerts_about(rule, mine)
+        alert["alert_key"]
+        for rule in laboratory.alerts
+        for alert in laboratory.alerts_about(rule, mine)
     }
-    assert len(expected) >= 8
+    assert {key[:7] for key in expected} >= {rule for _, rule in EXPECTED}
     # Un second passage de chaque règle ne doit rien ajouter.
     for rule in BY_SESSION:
         splunk.trigger(rule)
@@ -163,3 +197,79 @@ def test_every_panel_shows_indexed_data(splunk: Splunk, laboratory: Laboratory, 
     assert len(panels) >= 6
     empty = [title for title, query in panels if not splunk.search(query, earliest_time="-7d")]
     assert empty == []
+
+
+def test_investigation_goes_from_alert_to_session(splunk: Splunk, laboratory: Laboratory) -> None:
+    """Suit les clics du tableau d'enquête : alerte, événements associés, session entière."""
+    view = deployed(splunk, "mcp_soc_investigation")
+    alerts, events, riskiest = clicks(view)
+    tokens = {"gravite": "*", "agent": "*"}
+    (attack,) = laboratory.sessions["ATT-12"]
+    rows = splunk.search(fill(alerts[0], tokens), earliest_time="-1h")
+    (clicked,) = [row for row in rows if row["alert_key"] == f"MCP-002:{attack}"]
+    tokens |= {token: clicked[field] for token, field in alerts[1].items()}
+    related = splunk.search(fill(events[0], tokens), earliest_time="-1h")
+    assert related
+    assert {row[events[1]["session"]] for row in related} == {attack}
+    history = dict(searches(view, tokens | {"session": attack}))[
+        f"Historique de la session {attack}"
+    ]
+    assert len(splunk.search(history, earliest_time="-1h")) >= len(related)
+    assert riskiest[1] == {"session": "Session"}
+    ranking = splunk.search(fill(riskiest[0], tokens), earliest_time="-1h")
+    assert ranking
+    assert all(row["Session"] for row in ranking)
+
+
+def test_filters_keep_only_what_is_chosen(splunk: Splunk, laboratory: Laboratory) -> None:
+    view = deployed(splunk, "mcp_soc_investigation")
+    (alerts, _), *_ = clicks(view)
+    everything = splunk.search(fill(alerts, {"gravite": "*", "agent": "*"}), earliest_time="-7d")
+    assert laboratory.events
+    for field, token in (("Gravité", "gravite"), ("Agent", "agent")):
+        values = choices(view, token) or sorted({row["Agent"] for row in everything} - {"-"})
+        assert {row[field] for row in everything} - {"-"} <= set(values)
+        for value in values:
+            tokens = {"gravite": "*", "agent": "*"} | {token: value}
+            kept = splunk.search(fill(alerts, tokens), earliest_time="-7d")
+            assert len(kept) == sum(row[field] == value for row in everything), value
+
+
+def test_evidence_is_kept(splunk: Splunk, laboratory: Laboratory) -> None:
+    """Pour chaque scénario, ce que Splunk contient : événements, règles, alertes, réception."""
+    received = {
+        row["alert_key"]: row
+        for row in splunk.search(
+            "index=mcp_incidents event_type=mcp_alert_received | dedup alert_key"
+            " | table alert_key timestamp alert_id"
+        )
+    }
+    record = []
+    for scenario, sessions in sorted(laboratory.sessions.items()):
+        refusals = laboratory.turned_away if DOOR in sessions else set()
+        chosen = ",".join(f'"{name}"' for name in sorted(sessions | refusals))
+        events = splunk.search(
+            f"(index=mcp_gateway OR index=mcp_security) (session_id IN ({chosen}) OR"
+            f" event_id IN ({chosen})) | dedup event_id"
+            " | sort 0 _time | table timestamp index event_id correlation_id event_type tool_name"
+            " resource decision reason risk_score outcome"
+        )
+        assert events, scenario
+        alerts = [
+            {
+                "rule": splunk.names[rule],
+                "alert_key": alert["alert_key"],
+                "severity": alert["severity"],
+                "evidence": alert["evidence"],
+                "received_by_sentinel": received.get(alert["alert_key"]),
+            }
+            for rule in laboratory.alerts
+            for alert in laboratory.alerts_about(rule, sessions)
+        ]
+        record.append({"scenario": scenario, "events": events, "alerts": alerts})
+    attacks = [item for item in record if str(item["scenario"]).startswith("ATT-")]
+    assert len(attacks) == 16
+    assert all(item["alerts"] for item in attacks)
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    path = REPORTS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-preuves.json"
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")

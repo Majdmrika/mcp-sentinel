@@ -41,7 +41,7 @@ def test_scenario_identifiers_are_unique() -> None:
 
 def test_the_laboratory_covers_the_scenarios_planned_so_far() -> None:
     attacks = {scenario.id for scenario in SCENARIOS if scenario.kind == "attack"}
-    assert attacks == {f"ATT-{number:02}" for number in range(1, 15)}
+    assert attacks == {f"ATT-{number:02}" for number in range(1, 17)}
 
 
 @pytest.mark.parametrize("scenario", UNPROTECTED, ids=lambda scenario: scenario.id)

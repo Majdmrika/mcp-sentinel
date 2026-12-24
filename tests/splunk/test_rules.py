@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.integrations.splunk.alerts import Alert
 from tests.splunk.cases import NEGATIVE, POSITIVE, Case, Story
 from tests.splunk.server import Splunk
 
@@ -61,7 +62,8 @@ def test_rule(splunk: Splunk, indexed: dict[str, int], position: int) -> None:
         assert alert["evidence"]
         # L'analyste ne lit que ce qui compte : pas de « 0 refus ».
         assert not re.search(r"(^|, )0 ", alert["evidence"])
-        assert int(alert["event_count"]) <= len(story.events)
+        # Ce que le récepteur exige : une ligne refusée ici serait une alerte jamais transmise.
+        assert Alert.model_validate(alert).event_count <= len(story.events)
 
 
 def test_every_rule_is_deployed_scheduled_and_tested_both_ways(splunk: Splunk) -> None:

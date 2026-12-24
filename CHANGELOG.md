@@ -9,7 +9,10 @@
 - Six index, six sourcetypes, 15 règles SPL testées dans Splunk, quatre tableaux de bord.
 - Récepteur d'alertes : une alerte Splunk devient une ligne en base et un événement `mcp_alert_received`, une seule fois.
 - Rôles PostgreSQL et comptes Splunk distincts pour l'expéditeur, le récepteur et l'analyste.
-- `scripts/test-splunk.sh` : règles, droits, 14 attaques de bout en bout et tableaux de bord, dans le vrai Splunk.
+- Dictionnaire des champs, comparé au code et à ce que Splunk extrait : `splunk/documentation/champs.md`.
+- Preuves de bout en bout conservées dans `reports/splunk/`.
+- `scripts/test-splunk.sh` : règles, droits, 16 attaques de bout en bout, clics et filtres des tableaux de bord, dans le vrai Splunk.
+- Scénarios ATT-15 (injection directe) et ATT-16 (essais de jetons).
 - Les fiches d'attaque nomment les règles réellement déclenchées, et non plus celles prévues en Phase 2.
 - **Base existante :** relancer `setup-dev.sh`, puis `20-roles.sh` ([README](README.md#outils)).
 

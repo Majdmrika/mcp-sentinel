@@ -164,7 +164,7 @@ L'agent ne fournit ni son identité ni sa session : il ne peut donc ni les omett
 
 ## 6. Événements et ingestion Splunk
 
-Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`. Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. Le moteur ajoute `risk_score`, `detections[]` (règle, points, confiance, indices sans extrait du texte), `atlas_techniques[]` et `engine_version`. Le contrôle d'accès ajoute `user_id`, `policy_id`, `policy_hash`, `decision_source`, `reason` et `approval_id`.
+Le schéma du cahier des charges (§11) est conservé et complété. Référence : `backend/gateway/events.py`, décrite champ par champ dans [champs.md](splunk/documentation/champs.md). Les valeurs des arguments et des réponses n'y figurent jamais : empreinte, types et tailles seulement. Le moteur ajoute `risk_score`, `detections[]` (règle, points, confiance, indices sans extrait du texte), `atlas_techniques[]` et `engine_version`. Le contrôle d'accès ajoute `user_id`, `policy_id`, `policy_hash`, `decision_source`, `reason` et `approval_id`.
 
 | Événement | Moment |
 |---|---|
@@ -280,7 +280,7 @@ Le total laisserait environ 20 Go libres : suffisant mais étroit. Les données 
 | Cible du cahier des charges | Proposition | Raison |
 |---|---|---|
 | `splunk/{indexes,sourcetypes,saved_searches,alerts,dashboards,queries}` et `splunk/app/default` | Une application `splunk/apps/mcp_sentinel/` | Splunk lit `default/*.conf` ; dupliquer créerait des divergences |
-| `splunk/documentation/` | [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) et [DETECTION_RULES.md](DETECTION_RULES.md) | Un seul endroit à tenir à jour |
+| `splunk/documentation/` | Dictionnaire des champs seulement ; le reste dans [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) et [DETECTION_RULES.md](DETECTION_RULES.md) | Un seul endroit à tenir à jour |
 | – | `splunk/apps/mcp_sentinel_server/` | Réglages du serveur (HEC, rôles, chiffrement), séparés de l'application que voit l'analyste |
 | `splunk/app/local/` | Exclu de Git | Contient les secrets et la configuration locale |
 | `frontend/{components,pages,services}` | Sous `frontend/src/` | Convention Vite et TypeScript |

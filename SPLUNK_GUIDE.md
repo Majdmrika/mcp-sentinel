@@ -76,6 +76,8 @@ partir de ses macros, absentes ailleurs :
 `mcp_events("agent_id=agent-stagiaire")` | sort 0 _time
 ```
 
+Sens de chaque champ : [champs.md](splunk/documentation/champs.md).
+
 Les événements ne contiennent ni la valeur des arguments, ni celle des réponses, ni aucun secret : seulement
 des empreintes, des types, des tailles et des constats.
 

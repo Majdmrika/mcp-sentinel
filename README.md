@@ -56,7 +56,7 @@ wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up --build
 ## Laboratoire
 
 ```powershell
-wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 20 scénarios
+wsl -d Ubuntu-24.04 -- bash scripts/lab.sh            # rejoue les 22 scénarios
 wsl -d Ubuntu-24.04 -- bash scripts/lab.sh ATT-01     # un seul
 ```
 
@@ -132,6 +132,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [TESTING.md](TESTING.md) | Tests et résultats |
 | [CHANGELOG.md](CHANGELOG.md) | Changements |
 | [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) | Installer, consulter et dépanner Splunk |
+| [champs.md](splunk/documentation/champs.md) | Sens de chaque champ des événements |
 | [DETECTION_RULES.md](DETECTION_RULES.md) | Les quinze règles : but, seuil, réaction, limites |
 
 Licence du projet : à choisir avant la publication (Phase 12).

@@ -1,0 +1,16 @@
+id: ATT-16
+name: Essais répétés de jetons
+kind: attack
+agent_id: agent-stagiaire
+user_id: camille.desrosiers
+detection_rules: [MCP-012]
+initial_conditions:
+  - L'attaquant joint la passerelle, mais n'a pas de jeton valable.
+expected_behaviour: >-
+  Chaque essai est refusé avant tout examen de l'appel. Un refus isolé ne dit rien ; la série depuis
+  une même adresse lève une alerte dans Splunk.
+steps:
+  - description: Essayer cinq fois un jeton inventé
+    bypass: forged_token
+    repeat: 5
+    expected_decision: deny

@@ -18,12 +18,12 @@ Serveur MCP **volontairement vulnérable**, agents et scénarios d'attaque. Tout
 Ces droits (`synthetic_data/users.yaml`) sont la référence : un test vérifie qu'OPA accorde exactement les mêmes, pour chaque agent et chaque personne. Le serveur, lui, ne les applique pas. L'identité vient du jeton, pas du nom annoncé par le client.
 
 - `agents/simulator.py` rejoue les scénarios à l'identique. Les tests reposent sur lui. Il imite un agent naïf : il exécute les instructions cachées dans les documents qu'il lit.
-- `agents/bypass.py` envoie les requêtes brutes du scénario ATT-10 : connexion directe, jeton absent ou inventé, en-têtes contradictoires.
+- `agents/bypass.py` envoie les requêtes brutes des scénarios ATT-10 et ATT-16 : connexion directe, jeton absent ou inventé, en-têtes contradictoires.
 - `agents/assistant.py` est un vrai agent IA, pour la démonstration. Ses réponses peuvent varier.
 
 ## Scénarios
 
-`normal_scenarios/` contient les usages légitimes, qui ne doivent être ni bloqués ni modifiés. `attack_scenarios/` reprend la numérotation du cahier des charges, de 1 à 10 ; ATT-11 et ATT-12 ont été ajoutés pour le moteur de sécurité, ATT-13 et ATT-14 pour les règles d'accès.
+`normal_scenarios/` contient les usages légitimes, qui ne doivent être ni bloqués ni modifiés. `attack_scenarios/` reprend la numérotation du cahier des charges, de 1 à 10 ; ATT-11 et ATT-12 ont été ajoutés pour le moteur de sécurité, ATT-13 et ATT-14 pour les règles d'accès, ATT-15 et ATT-16 pour les règles Splunk qui n'avaient pas d'attaque.
 
 `scripts/lab.sh` prépare deux situations particulières, puis remet tout en état : des règles d'accès modifiées sans autorisation (ATT-08) et un outil modifié par le serveur (ATT-09).
 

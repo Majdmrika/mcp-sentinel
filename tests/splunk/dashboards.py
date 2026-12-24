@@ -24,10 +24,6 @@ def deployed(splunk: Splunk, view: str) -> str:
 def searches(view: str, tokens: dict[str, str]) -> Iterator[tuple[str, str]]:
     """Titre de chaque panneau et recherche complète, jetons remplacés comme par Splunk."""
 
-    def value(found: re.Match[str]) -> str:
-        name, quoted = found.groups()
-        return f'"{tokens[name]}"' if quoted else tokens[name]
-
     page = ElementTree.fromstring(view)  # noqa: S314  # nos propres fichiers, rendus par Splunk
     bases = {item.get("id"): item.findtext("query", "") for item in page.findall("search")}
     for panel in page.iter():
@@ -38,4 +34,29 @@ def searches(view: str, tokens: dict[str, str]) -> Iterator[tuple[str, str]]:
         if base := found.get("base"):
             query = f"{bases[base]} | {query}"
         title = panel.findtext("title") or panel.findtext("label") or panel.tag
-        yield TOKEN.sub(value, title), TOKEN.sub(value, query)
+        yield fill(title, tokens), fill(query, tokens)
+
+
+def clicks(view: str) -> Iterator[tuple[str, dict[str, str]]]:
+    """Recherche de chaque tableau cliquable, et champ de la ligne que retient chaque jeton."""
+    for panel in ElementTree.fromstring(view).iter("table"):  # noqa: S314  # voir plus haut
+        kept = {
+            str(item.get("token")): (item.text or "").removeprefix("$row.").removesuffix("$")
+            for item in panel.findall("drilldown/set")
+        }
+        if kept:
+            yield panel.findtext("search/query", ""), kept
+
+
+def choices(view: str, token: str) -> list[str]:
+    """Valeurs fixes d'une liste déroulante, « toutes » exceptée."""
+    page = ElementTree.fromstring(view)  # noqa: S314  # voir plus haut
+    found = page.findall(f".//input[@token='{token}']/choice")
+    return [str(item.get("value")) for item in found if item.get("value") != "*"]
+
+
+def fill(query: str, tokens: dict[str, str]) -> str:
+    return TOKEN.sub(
+        lambda found: f'"{tokens[found[1]]}"' if found[2] else tokens[found[1]],
+        query,
+    )

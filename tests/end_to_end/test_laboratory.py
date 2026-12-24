@@ -129,7 +129,7 @@ def test_every_scenario_gets_the_expected_decisions_twice(
         for results, _ in replays.values()
     ]
     assert summaries[0] == summaries[1]
-    assert len(summaries[0]) == 20
+    assert len(summaries[0]) == 22
 
 
 @pytest.mark.parametrize("project", PROJECTS)
