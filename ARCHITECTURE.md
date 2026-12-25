@@ -148,6 +148,7 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-36 | Rattrapage sur la liste des alertes déclenchées, et non sur la dernière exécution de chaque règle | Splunk efface les résultats des exécutions sans alerte ; un signal perdu serait resté perdu |
 | ADR-37 | Splunk sans DNS ni sortie Internet ; copie privée de la clé TLS faite par `splunk-prepare` | L'application n'a rien à envoyer à l'extérieur. Sa base interne refuse une clé qui ne lui appartient pas |
 | ADR-38 | Tests des règles dans le vrai Splunk, événements marqués `environment=test-…` | Une imitation de SPL n'aurait rien prouvé. Les tests ne modifient ni les alertes ni les tableaux de bord |
+| ADR-39 | OpenCTI, TheHive, Cortex et Shuffle sur une machine Linux louée, jointe par un tunnel SSH ouvert depuis le PC | Ils demandent environ 30 Go. Le socle reste sur le PC et n'accepte aucune connexion venue de cette machine |
 
 ## 5. Sessions et corrélation
 
@@ -256,7 +257,7 @@ Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Mesures en Phase 6, pendant les 
 Conséquences :
 
 - **Phases 1 à 6 : réalisables sur cette machine**, en fermant Chrome pendant l'usage de Splunk (Chrome occupe 5,7 Go et il reste 2 Go libres au moment de l'audit).
-- **Phases 7 à 9 : non réalisables en chaîne complète avec 16 Go.** Options dans [RISKS.md](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-7-à-9).
+- **Phases 7 à 9 : sur une machine louée de 32 Go** (ADR-39). Comparaison dans [RISKS.md](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-7-à-9).
 
 ## 10. Stockage
 

@@ -106,7 +106,7 @@ Autres incompatibilités : `splunk-sdk` 3.0.2 exige Python ≥ 3.13 ; `cortex4py
 | VirusTotal public | 500 requêtes/jour, 4/minute, usage non commercial | Mise en cache obligatoire ; aucun fichier envoyé |
 | Docker Engine, OPA, NeMo, PostgreSQL, Ollama, Gitleaks | Gratuits | Licence de chaque modèle Ollama à vérifier au moment du choix |
 
-**Coût logiciel prévu : 0 €**, si les licences Splunk Developer et TheHive Community sont accordées. Coût matériel possible : mémoire supplémentaire ou machine distante pour les phases 7 à 9.
+**Coût logiciel prévu : 0 €**, si les licences Splunk Developer et TheHive Community sont accordées. Coût matériel : une machine louée pour les phases 7 à 9 ([prix](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-7-à-9)).
 
 Volume Splunk mesuré : 7,9 Mo pendant une journée d'essais intensifs, soit 1,6 % des 500 Mo quotidiens. Une alerte Splunk se déclenche à 70 %. Le plafond d'envoi prévu au départ n'a pas été ajouté : les quotas de la passerelle limitent déjà les rafales.
 

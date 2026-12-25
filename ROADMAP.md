@@ -14,8 +14,8 @@
 | 4 | Security Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 6 | Splunk SIEM | `COMPLETED` (validée le 2026-12-25) | 5 et 6 | 4, 5, compte Splunk |
-| 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **décision mémoire** |
-| 8 | Incident Response | `NOT_STARTED` | 7 | 6, **décision mémoire**, licence TheHive |
+| 7 | Threat Intelligence | `NOT_STARTED` | 7 | 6, **machine louée** |
+| 8 | Incident Response | `NOT_STARTED` | 7 | 6, **machine louée**, licence TheHive |
 | 9 | Automatisation | `NOT_STARTED` | 8 | 8 |
 | 10 | Interface React | `NOT_STARTED` | 8 | 6 au minimum ; 7 et 8 pour les pages CTI et incidents |
 | 11 | Validation finale | `NOT_STARTED` | 9 | toutes |

@@ -179,3 +179,15 @@ Toujours requise pour : modifier une politique, lever la quarantaine d'un outil,
 - **Documents réels** déjà installés (notices de bibliothèques), pour compter les fausses alertes.
 
 Toute modification des règles après lecture de la partie réservée oblige à en générer une nouvelle.
+
+## 12. Machine louée pour les phases 7 à 9
+
+Exigences fixées avant la location. Elles ne sont pas encore en place.
+
+- **Un seul port ouvert : SSH**, par clé uniquement, sans mot de passe ni compte `root`. Mises à jour de sécurité automatiques.
+- OpenCTI, TheHive, Cortex et Shuffle n'écoutent que sur `127.0.0.1` de cette machine. Votre PC les joint par un tunnel SSH, et la clé de la machine est vérifiée à chaque connexion.
+- **C'est toujours le PC qui ouvre la liaison.** La machine louée ne peut pas joindre le socle : si elle est compromise, elle n'atteint ni la passerelle, ni Splunk, ni PostgreSQL.
+- Aucun secret du socle n'y est copié. Elle a les siens, créés sur place.
+- Données fictives uniquement, comme dans le laboratoire.
+- Tout est reconstruit depuis Git. Les données utiles sont aussi sauvegardées sur le PC.
+- Cortex a besoin du socket Docker : sur cette machine, il ne touche pas au Docker du PC (R-11).

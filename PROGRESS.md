@@ -138,3 +138,4 @@ Validée le 2026-12-22.
 | 2026-12-24 | Phase 6 enregistrée. Contrôle des phases 0 à 6 face au cahier des charges avant toute suite : champs documentés, preuves conservées, redémarrage à froid vérifié |
 | 2026-12-25 | Tableaux de bord essayés à l'écran après la connexion de l'utilisateur : sept défauts d'affichage corrigés. Alertes par e-mail fermées dans Splunk |
 | 2026-12-25 | Phase 6 validée par l'utilisateur. Phase 7 non commencée : elle attend la décision sur la mémoire ([R-01](RISKS.md)) |
+| 2026-12-25 | Décision de l'utilisateur : louer une machine Linux pour les phases 7 à 9. Prix comparés, règles de sécurité fixées ; rien n'est loué |
