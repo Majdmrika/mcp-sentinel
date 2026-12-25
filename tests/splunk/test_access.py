@@ -9,7 +9,7 @@ import httpx2
 import pytest
 
 from backend.integrations.splunk.config import SplunkSettings
-from tests.splunk.dashboards import VIEWS, deployed
+from tests.splunk.dashboards import VIEWS, deployed, searches
 from tests.splunk.server import APP, Splunk, ToContainer
 
 DEPLOYED = Path(__file__).parents[2] / "splunk" / "apps" / "mcp_sentinel" / "default"
@@ -79,6 +79,8 @@ def test_alerts_only_leave_for_sentinel(splunk: Splunk) -> None:
     assert webhook["enable_allowlist"] in {True, "1", "true"}
     allowed = {value for name, value in webhook.items() if name.startswith("allowlist.")}
     assert allowed == {r"^http://alerts:8300/alerts$"}
+    email = content(splunk, f"{APP}/configs/conf-alert_actions/email")
+    assert email["allowedDomainList"] == "aucun.invalid"
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -87,11 +89,19 @@ def test_deployed_dashboard_is_the_one_in_the_repository(splunk: Splunk, view: s
     assert deployed(splunk, view).strip() == source.strip()
 
 
+@pytest.mark.parametrize("view", VIEWS)
+def test_tiles_show_zero_when_nothing_happened(splunk: Splunk, view: str) -> None:
+    tokens = {"gravite": "*", "agent": "*"}
+    for title, query in searches(deployed(splunk, view), tokens, "single"):
+        (row,) = splunk.search(query, earliest_time="946684800", latest_time="946684860")
+        assert list(row.values()) == ["0"], title
+
+
 def test_licence_use_is_watched(splunk: Splunk) -> None:
     watch = content(splunk, f"{APP}/saved/searches/{quote('Licence Splunk à 70 %')}")
     assert watch["is_scheduled"]
     search, limit = watch["search"].rsplit(">", 1)
     assert int(limit) == 350
-    # Cette installation indexe chaque jour où les tests tournent ; elle reste loin du seuil.
-    assert splunk.search(f"{search}>=0", earliest_time="@d")
+    # Sur un mois : le jour même, rien n'a peut-être encore été indexé.
+    assert splunk.search(f"{search}>=0", earliest_time="-30d")
     assert splunk.search(watch["search"], earliest_time="@d") == []

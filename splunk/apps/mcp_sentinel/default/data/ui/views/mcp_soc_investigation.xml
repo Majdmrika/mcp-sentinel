@@ -8,6 +8,10 @@
         <earliest>-7d@h</earliest>
         <latest>now</latest>
       </default>
+      <change>
+        <unset token="cle"/>
+        <unset token="session"/>
+      </change>
     </input>
     <input type="dropdown" token="gravite" searchWhenChanged="true">
       <label>Gravité</label>
@@ -17,6 +21,10 @@
       <choice value="moyenne">moyenne</choice>
       <choice value="faible">faible</choice>
       <default>*</default>
+      <change>
+        <unset token="cle"/>
+        <unset token="session"/>
+      </change>
     </input>
     
 
@@ -31,6 +39,10 @@
         <earliest>$periode.earliest$</earliest>
         <latest>$periode.latest$</latest>
       </search>
+      <change>
+        <unset token="cle"/>
+        <unset token="session"/>
+      </change>
     </input>
   </fieldset>
   <row>
@@ -80,8 +92,9 @@
         <search>
           <query>`mcp_calls`
 | search agent_id=$agent|s$
-| stats max(risk_score) as risque
-| fillnull value=0</query>
+| stats count max(risk_score) as risque
+| eval risque=coalesce(risque,0)
+| table risque</query>
           <earliest>$periode.earliest$</earliest>
           <latest>$periode.latest$</latest>
         </search>
@@ -147,7 +160,8 @@
 | search [search `mcp_alerts` | search alert_key=$cle|s$ | eval event_id=coalesce('related_events{}',&quot;aucun&quot;) | mvexpand event_id | fields event_id]
 | sort 0 _time
 | eval Heure=strftime(_time,&quot;%d/%m %H:%M:%S&quot;), Signaux=mvjoin(signals,&quot;, &quot;), Risque=risk_score
-| eval &quot;Décision&quot;=case(event_type=&quot;mcp_tool_execution&quot;,&quot;exécuté : &quot;.outcome,decision=&quot;allow&quot;,&quot;autorisé&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusé&quot;,true(),event_type)
+| `mcp_decision_label`
+| fillnull value=&quot;-&quot; session_id
 | rename agent_id as Agent, tool_name as Outil, resource as Ressource, reason as Motif, session_id as Session
 | table Heure Agent Outil Ressource &quot;Décision&quot; Motif Signaux Risque Session</query>
           <earliest>$periode.earliest$</earliest>
@@ -157,7 +171,12 @@
         <option name="drilldown">row</option>
         <option name="wrap">true</option>
         <drilldown>
-          <set token="session">$row.Session$</set>
+          <condition match="'row.Session' != &quot;-&quot;">
+            <set token="session">$row.Session$</set>
+          </condition>
+          <condition>
+            <unset token="session"/>
+          </condition>
         </drilldown>
       </table>
     </panel>
@@ -171,7 +190,7 @@
 | search session_id=$session|s$
 | sort 0 _time
 | eval Heure=strftime(_time,&quot;%d/%m %H:%M:%S&quot;), Signaux=mvjoin(signals,&quot;, &quot;), Risque=risk_score
-| eval &quot;Décision&quot;=case(event_type=&quot;mcp_tool_execution&quot;,&quot;exécuté : &quot;.outcome,decision=&quot;allow&quot;,&quot;autorisé&quot;,decision=&quot;require_approval&quot;,&quot;approbation demandée&quot;,decision=&quot;deny&quot;,&quot;refusé&quot;,true(),event_type)
+| `mcp_decision_label`
 | rename agent_id as Agent, tool_name as Outil, resource as Ressource, reason as Motif, session_id as Session
 | table Heure Agent Outil Ressource &quot;Décision&quot; Motif Signaux Risque</query>
           <earliest>$periode.earliest$</earliest>

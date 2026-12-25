@@ -2,7 +2,7 @@
 
 ## Phase 6 – Splunk : `TESTING`
 
-En attente de votre essai des tableaux de bord et de votre validation. La Phase 7 ne commence pas avant.
+En attente de votre validation. La Phase 7 ne commence pas avant.
 
 | Étape | État | Où |
 |---|---|---|
@@ -11,14 +11,13 @@ En attente de votre essai des tableaux de bord et de votre validation. La Phase 
 | 6.3 Connecteur Python | fait : accusés, reprises, événements refusés conservés | `backend/integrations/splunk/` |
 | 6.4 Règles SPL | fait : 15 règles, testées dans Splunk | `splunk/apps/mcp_sentinel/default/savedsearches.conf` |
 | 6.5 Alertes | fait : planifiées, sans doublon, transmises à MCP Sentinel | `backend/integrations/splunk/alerts.py` |
-| 6.6 Tableaux de bord | fait : quatre, sur les données indexées | `splunk/apps/mcp_sentinel/default/data/ui/views/` |
+| 6.6 Tableaux de bord | fait : quatre, sur les données indexées, filtres et clics essayés à l'écran | `splunk/apps/mcp_sentinel/default/data/ui/views/` |
 | 6.7 Validation | fait : 16 attaques, de l'appel à l'alerte | `tests/splunk/` |
 
 **Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-6-2026-12-24)) : chaque attaque du laboratoire est visible dans Splunk, détectée par une règle SPL et enregistrée comme alerte.
 
 **À faire par vous :**
 
-- vous connecter à Splunk et essayer les tableaux de bord : clics et filtres sont testés par leurs recherches, pas à l'écran ;
 - demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
 - approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)).
 
@@ -137,3 +136,4 @@ Validée le 2026-12-22.
 | 2026-12-24 | Phase 4 validée et enregistrée. OPA décide des accès ; les actions attendent un humain |
 | 2026-12-24 | Phase 5 validée et enregistrée. Conditions de Splunk acceptées par l'utilisateur, Splunk démarré ; essai jusqu'au 22/02/2027 |
 | 2026-12-24 | Phase 6 enregistrée. Contrôle des phases 0 à 6 face au cahier des charges avant toute suite : champs documentés, preuves conservées, redémarrage à froid vérifié |
+| 2026-12-25 | Tableaux de bord essayés à l'écran après la connexion de l'utilisateur : sept défauts d'affichage corrigés. Alertes par e-mail fermées dans Splunk |

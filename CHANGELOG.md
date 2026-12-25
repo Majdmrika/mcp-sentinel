@@ -13,6 +13,7 @@
 - Preuves de bout en bout conservées dans `reports/splunk/`.
 - `scripts/test-splunk.sh` : règles, droits, 16 attaques de bout en bout, clics et filtres des tableaux de bord, dans le vrai Splunk.
 - Scénarios ATT-15 (injection directe) et ATT-16 (essais de jetons).
+- Tableaux de bord corrigés après essai à l'écran ([détail](TESTING.md#tableaux-de-bord-à-lécran-2026-12-25)). Splunk n'envoie plus d'alerte par e-mail à aucun domaine.
 - Les fiches d'attaque nomment les règles réellement déclenchées, et non plus celles prévues en Phase 2.
 - **Base existante :** relancer `setup-dev.sh`, puis `20-roles.sh` ([README](README.md#outils)).
 

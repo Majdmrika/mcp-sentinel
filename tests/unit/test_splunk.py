@@ -300,3 +300,10 @@ def test_nothing_is_sent_to_the_vendor() -> None:
     telemetry = conf("mcp_sentinel_server", "telemetry.conf")["general"]
     assert {value for key, value in telemetry.items() if key.startswith("send")} == {"false"}
     assert conf("mcp_sentinel_server", "web.conf")["settings"]["updateCheckerBaseURL"] == "0"
+
+
+def test_dashboards_name_every_event_type_in_plain_words() -> None:
+    labels = conf("mcp_sentinel", "macros.conf")["mcp_decision_label"]["definition"]
+    # Une décision se lit d'après son verdict.
+    named = set(EventType) - {EventType.TOOL_DECISION}
+    assert [str(kind) for kind in named if f'event_type="{kind}"' not in labels] == []

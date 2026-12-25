@@ -64,6 +64,8 @@
         <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
       </single>
     </panel>
+  </row>
+  <row>
     <panel>
       <single>
         <title>Agents surveillés</title>
@@ -79,7 +81,7 @@
       <single>
         <title>Appels autorisés</title>
         <search base="appels">
-          <query>stats sum(eval(if(verdict=&quot;autorisés&quot;,count,0))) as total</query>
+          <query>stats count as tranches sum(eval(if(verdict=&quot;autorisés&quot;,count,0))) as total | eval total=coalesce(total,0) | table total</query>
         </search>
         <option name="drilldown">none</option>
         <option name="numberPrecision">0</option>
@@ -90,7 +92,7 @@
       <single>
         <title>Appels refusés</title>
         <search base="appels">
-          <query>stats sum(eval(if(verdict=&quot;refusés&quot;,count,0))) as total</query>
+          <query>stats count as tranches sum(eval(if(verdict=&quot;refusés&quot;,count,0))) as total | eval total=coalesce(total,0) | table total</query>
         </search>
         <option name="drilldown">none</option>
         <option name="numberPrecision">0</option>

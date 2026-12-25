@@ -50,7 +50,7 @@ choisit en haut de la page.
 | 4. SOC Investigation | Que s'est-il passé exactement ? |
 
 Pour enquêter, ouvrir le quatrième : cliquer sur une alerte affiche ses événements, cliquer sur un événement
-déroule toute sa session. Le statut des alertes reste « nouvelle » : leur suivi viendra avec TheHive (Phase 8).
+déroule toute sa session. Changer un filtre referme l'enquête en cours. Le statut des alertes reste « nouvelle » : leur suivi viendra avec TheHive (Phase 8).
 
 Les alertes se consultent aussi dans le menu **Alertes**, et dans **Activité > Alertes déclenchées**.
 
@@ -110,6 +110,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh                      # règle
 | Splunk s'arrête aussitôt | Conditions non acceptées dans `.env` |
 | `delivery-status` indique `suspended` | Jeton, index ou certificat refusé. Les événements sont conservés |
 | Événements refusés | Lire le motif avec `delivery-status`, corriger, puis `admin retry-rejected --by VotreNom --reason "motif"` |
+| Voyant de Splunk jaune ou rouge, motif `IOWait` | Disque très sollicité, par exemple pendant les tests ou la construction des images. Il doit revenir au vert ensuite |
 | Un tableau de bord est vide | Aucun appel sur la période : élargir la période, ou lancer `scripts/lab.sh` |
 | Toute l'activité est refusée, avec l'alerte MCP-010 | Règles d'accès non approuvées ([README](README.md#modifier-les-règles-daccès)) |
 
@@ -123,7 +124,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh                      # règle
   désactivé.
 - Le jeton HEC n'écrit que dans les six index du projet.
 - Le compte du récepteur (`sentinel_reader`) lit le résultat des règles et aucun événement.
-- Splunk n'envoie d'alertes qu'au récepteur ; toute autre adresse est refusée.
+- Splunk n'envoie d'alertes qu'au récepteur ; toute autre adresse est refusée, et l'envoi par e-mail est fermé.
 - L'application est montée en lecture seule depuis Git : une règle ne se modifie pas dans Splunk.
 
 ## Licence

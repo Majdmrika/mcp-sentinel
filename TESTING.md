@@ -18,12 +18,14 @@ Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `e
 
 ## Résultats de la Phase 6 (2026-12-24)
 
+Tests rejoués en entier le 2026-12-25.
+
 | Contrôle | Résultat |
 |---|---|
 | Règles SPL : cas positifs et négatifs, dans Splunk | 46 réussis |
-| Droits des comptes, webhook, licence, application déployée | 12 réussis |
+| Droits des comptes, webhook, licence, application déployée, tuiles sans données | 16 réussis |
 | De bout en bout : attaques, activité normale, champs, tableaux de bord | 32 réussis |
-| Tests unitaires et de sécurité | 577 réussis |
+| Tests unitaires et de sécurité | 578 réussis |
 | Tests d'intégration | 127 réussis |
 | Laboratoire dans ses vrais conteneurs, 22 scénarios joués deux fois | 15 réussis |
 | ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
@@ -31,6 +33,22 @@ Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `e
 **Critère : une attaque simulée produit un événement visible, une détection SPL et une alerte exploitable.** Les 16 attaques du laboratoire déclenchent les règles nommées dans leur fiche ; les 6 scénarios normaux n'en déclenchent aucune qui vise une session. Chaque alerte arrive une seule fois dans PostgreSQL et dans `mcp_incidents`. Chaque panneau des quatre tableaux de bord renvoie des données.
 
 **Preuves.** Chaque passage écrit `reports/splunk/<date>-preuves.json`, relu dans Splunk : pour chaque scénario, ses événements, les règles déclenchées, l'alerte et l'heure de sa réception. Ce dossier reste sur ce PC, hors de Git.
+
+### Tableaux de bord à l'écran (2026-12-25)
+
+Les quatre tableaux ont été essayés dans Splunk Web : période, gravité, agent, clic sur une alerte, sur un événement, sur une session, et période sans aucune donnée. L'essai a montré sept défauts que les recherches seules ne révélaient pas, tous corrigés puis revus à l'écran :
+
+| Défaut | Correction |
+|---|---|
+| « Alertes par règle » : aucun nom de règle affiché | graphique plus haut |
+| Événements d'une alerte : type technique au lieu d'une décision lisible | macro `mcp_decision_label`, comparée à la liste des types par un test |
+| Filtre changé : les événements de l'ancienne alerte restaient affichés | l'enquête ouverte se referme |
+| Clic sur un événement sans session : « Historique de la session null » | le panneau ne s'ouvre pas |
+| Aucune donnée : trois tuiles vides au lieu de 0 | recherches corrigées, vérifiées par un test |
+| Agents concernés : colonne « Faibles » vide au lieu de 0 | recherche corrigée |
+| Écran étroit : titre d'une tuile coupé au milieu d'un mot | tuiles sur deux lignes |
+
+Limite : Splunk abrège les noms de règle les plus longs sur le graphique ; le tableau d'enquête les donne en entier.
 
 ### Pannes provoquées
 
@@ -291,6 +309,5 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel, vérifiée depu
 ## Non vérifié
 
 - **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
-- **Tableaux de bord dans le navigateur** : leurs recherches sont testées et leur affichage contrôlé par l'export PDF de Splunk. Les clics et les filtres sont rejoués par leurs recherches, de l'alerte à la session. Il reste à les essayer à l'écran, car la connexion à Splunk vous revient.
 - Changement de licence Splunk après l'essai.
 - Stabilité de WSL, Docker et Splunk sur plusieurs jours.

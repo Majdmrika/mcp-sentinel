@@ -21,12 +21,13 @@ def deployed(splunk: Splunk, view: str) -> str:
     return str(answer.json()["entry"][0]["content"]["eai:data"])
 
 
-def searches(view: str, tokens: dict[str, str]) -> Iterator[tuple[str, str]]:
+def searches(
+    view: str, tokens: dict[str, str], kind: str | None = None
+) -> Iterator[tuple[str, str]]:
     """Titre de chaque panneau et recherche complète, jetons remplacés comme par Splunk."""
-
     page = ElementTree.fromstring(view)  # noqa: S314  # nos propres fichiers, rendus par Splunk
     bases = {item.get("id"): item.findtext("query", "") for item in page.findall("search")}
-    for panel in page.iter():
+    for panel in page.iter(kind):
         found = panel.find("search")
         if found is None or panel is page:
             continue
@@ -42,7 +43,7 @@ def clicks(view: str) -> Iterator[tuple[str, dict[str, str]]]:
     for panel in ElementTree.fromstring(view).iter("table"):  # noqa: S314  # voir plus haut
         kept = {
             str(item.get("token")): (item.text or "").removeprefix("$row.").removesuffix("$")
-            for item in panel.findall("drilldown/set")
+            for item in panel.findall("drilldown//set")
         }
         if kept:
             yield panel.findtext("search/query", ""), kept

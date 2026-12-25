@@ -30,6 +30,7 @@
         <search base="signaux">
           <query>stats count as Signaux by attack_type | sort - Signaux | rename attack_type as Type</query>
         </search>
+        <option name="height">420</option>
         <option name="charting.chart">bar</option>
         <option name="charting.axisTitleX.text"/>
         <option name="charting.axisTitleY.text">Signaux</option>
@@ -45,6 +46,7 @@
         <search base="alertes">
           <query>chart limit=0 count over rule_name by gravite | eval total=coalesce(critique,0)+coalesce(haute,0)+coalesce(moyenne,0)+coalesce(faible,0) | sort - total | fields rule_name critique haute moyenne faible</query>
         </search>
+        <option name="height">420</option>
         <option name="charting.chart">bar</option>
         <option name="charting.axisTitleX.text"/>
         <option name="charting.axisTitleY.text">Alertes</option>
@@ -90,7 +92,7 @@
       <table>
         <title>Agents concernés</title>
         <search base="alertes">
-          <query>chart limit=0 count over agent_id by gravite | eval Total=coalesce(critique,0)+coalesce(haute,0)+coalesce(moyenne,0)+coalesce(faible,0) | sort - Total | rename agent_id as Agent, critique as Critiques, haute as Hautes, moyenne as Moyennes, faible as Faibles | fields Agent Critiques Hautes Moyennes Faibles Total | fillnull value=0</query>
+          <query>chart limit=0 count over agent_id by gravite | eval Total=coalesce(critique,0)+coalesce(haute,0)+coalesce(moyenne,0)+coalesce(faible,0) | sort - Total | rename agent_id as Agent, critique as Critiques, haute as Hautes, moyenne as Moyennes, faible as Faibles | fields Agent Critiques Hautes Moyennes Faibles Total | fillnull value=0 Critiques Hautes Moyennes Faibles</query>
         </search>
         <option name="count">10</option>
         <option name="drilldown">none</option>
