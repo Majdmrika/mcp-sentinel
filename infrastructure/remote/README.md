@@ -6,6 +6,21 @@ Elle fera tourner OpenCTI, TheHive, Cortex et Shuffle ([ADR-39](../../ARCHITECTU
 
 **État : rien n'est loué.** Le script de préparation a été testé hors ligne, pas encore sur une vraie machine.
 
+## Clé SSH
+
+Une clé réservée à cette machine, dans Ubuntu sur le PC : `~/.ssh/mcp_sentinel_lab`. Elle n'a pas de phrase de passe,
+pour que les services puissent l'utiliser. Pour la créer sur un autre PC :
+
+```bash
+ssh-keygen -t ed25519 -N '' -C mcp-sentinel-lab -f ~/.ssh/mcp_sentinel_lab
+```
+
+Copier la partie **publique**, la seule à donner à OVHcloud (depuis PowerShell) :
+
+```powershell
+wsl -d Ubuntu-24.04 -- cat /home/sentinel/.ssh/mcp_sentinel_lab.pub | Set-Clipboard
+```
+
 ## 1. Créer la machine (OVHcloud, projet Public Cloud)
 
 Les noms ci-dessous viennent de la documentation anglaise d'OVHcloud ; l'espace client peut les traduire.
@@ -20,7 +35,7 @@ Les noms ci-dessous viennent de la documentation anglaise d'OVHcloud ; l'espace 
 | *Region* | Gravelines | En France |
 | *Instance model* | `B3-32` | 8 cœurs, 32 Go de mémoire, 200 Go de disque |
 | *Image* | Ubuntu 24.04 | La même que sur le PC, exigée par le script |
-| *SSH key* | la clé **publique** du projet | La clé privée ne quitte jamais le PC |
+| *SSH key* | la clé **publique** ci-dessus | La clé privée ne quitte jamais le PC |
 | *Automatic snapshots* | désactivé | Activé par défaut, et payant |
 | *Assign a public IP* | activé, *Basic Public IP* | Désactivé par défaut : sans elle, la machine est injoignable |
 | *Billing* | ***Hourly*** | Au mois, le choix est irréversible et la suspension ne fait rien économiser |
@@ -31,8 +46,8 @@ Les noms ci-dessous viennent de la documentation anglaise d'OVHcloud ; l'espace 
 Depuis Ubuntu sur le PC, `ADRESSE` étant l'adresse IP de la machine :
 
 ```bash
-scp scripts/setup-remote.sh scripts/install-docker.sh ubuntu@ADRESSE:
-ssh ubuntu@ADRESSE sudo bash setup-remote.sh
+scp -i ~/.ssh/mcp_sentinel_lab scripts/setup-remote.sh scripts/install-docker.sh ubuntu@ADRESSE:
+ssh -i ~/.ssh/mcp_sentinel_lab ubuntu@ADRESSE sudo bash setup-remote.sh
 ```
 
 À la première connexion, SSH affiche l'empreinte de la machine. La comparer à celle qu'Ubuntu écrit au démarrage,
