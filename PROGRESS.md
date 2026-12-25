@@ -141,3 +141,4 @@ Validée le 2026-12-22.
 | 2026-12-25 | Décision de l'utilisateur : louer une machine Linux pour les phases 7 à 9. Prix comparés, règles de sécurité fixées ; rien n'est loué |
 | 2026-12-25 | OVHcloud choisi. Prix corrigés : disque et adresse IP sont facturés à part depuis octobre. Script de préparation et guide écrits, testés hors ligne |
 | 2026-12-25 | Première machine OVHcloud créée sans adresse IP publique, donc injoignable : à recréer. Guide réécrit avec les noms français du formulaire |
+| 2026-12-25 | Script de préparation essayé avec de vrais SSH et pare-feu, dans un conteneur : conforme. Prix de la sauvegarde trouvé. Recréation de la machine bloquée : l'espace client et l'API d'OVHcloud exigent la connexion du titulaire |

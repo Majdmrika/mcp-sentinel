@@ -306,8 +306,26 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel, vérifiée depu
 | Backend arrêté | l'interface affiche une erreur, aucun état valide |
 | Mémoire | 127 Mo au repos pour les deux conteneurs |
 
+## Machine louée : script de préparation (2026-12-25)
+
+`scripts/setup-remote.sh` lancé par SSH, avec la clé du projet, dans un conteneur Ubuntu 24.04 jetable : vrais OpenSSH,
+ufw et paquets d'Ubuntu. Au départ, mots de passe et `root` étaient volontairement autorisés.
+
+| Contrôle | Résultat |
+|---|---|
+| Connexion par mot de passe | proposée avant, refusée après |
+| Connexion de `root`, même avec la clé | acceptée avant, refusée après |
+| Nouvelle connexion de `ubuntu` par clé | acceptée |
+| Port 9200 ouvert dans la machine | injoignable du dehors, et le script le signale en erreur |
+| Tunnel du PC vers la machine | fonctionne |
+| Tunnel de la machine vers le PC | refusé |
+| Deuxième passage du script | même résultat |
+
+Non couvert par cet essai : systemd, le réglage du noyau et l'installation de Docker, simulés dans le conteneur.
+
 ## Non vérifié
 
+- **Machine louée réelle** : aucun contrôle fait, elle n'a pas encore d'adresse publique.
 - **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
 - Changement de licence Splunk après l'essai.
 - Stabilité de WSL, Docker et Splunk sur plusieurs jours.

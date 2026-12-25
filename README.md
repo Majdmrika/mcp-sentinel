@@ -128,6 +128,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [SECURITY.md](SECURITY.md) | Consignes de sécurité pour contribuer |
 | [TECH_STACK.md](TECH_STACK.md) | Versions, compatibilité, licences |
 | [ROADMAP.md](ROADMAP.md) | Phases et preuves attendues |
+| [infrastructure/remote](infrastructure/remote/README.md) | Machine louée des phases 7 à 9 : création, sécurité, suspension |
 | [RISKS.md](RISKS.md) | Registre des risques |
 | [TESTING.md](TESTING.md) | Tests et résultats |
 | [CHANGELOG.md](CHANGELOG.md) | Changements |

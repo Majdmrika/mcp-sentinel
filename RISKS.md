@@ -38,13 +38,13 @@ Le socle occupe environ 8 Go. OpenCTI demande environ 18 Go selon les minimums p
 | **C. Machine Linux distante de 32 Go, allumée à la demande** | Phases 7 à 9 sans toucher au portable | Coût d'usage, liaison chiffrée à sécuriser |
 | **D. Rester à 16 Go** | Services lancés un par un | Le critère « une alerte Splunk devient un incident TheHive » n'est pas démontrable en direct |
 
-**Décision du 2026-12-25 : option C, une machine Linux louée chez OVHcloud, modèle b3-32.** Rien n'est loué. Marche à suivre : [guide](infrastructure/remote/README.md).
+**Décision du 2026-12-25 : option C, une machine Linux louée chez OVHcloud, modèle b3-32.** Une première machine, créée sans adresse IP publique, est à recréer. Marche à suivre : [guide](infrastructure/remote/README.md).
 
 Prix relevés le 2026-12-25 pour 32 Go de mémoire et au moins 8 cœurs, hors taxes :
 
 | Hébergeur et modèle | Allumée | À l'arrêt | 60 h par mois, TTC |
 |---|---|---|---|
-| **OVHcloud b3-32**, 8 cœurs, 200 Go | 0,2365 € par heure : calcul 0,2046, disque 0,0292, adresse IP 0,0027 | « Suspendue » : sauvegarde du disque et adresse IP (2 € par mois), données conservées | ≈ 19 €, plus la sauvegarde (prix en euros non trouvé) |
+| **OVHcloud b3-32**, 8 cœurs, 200 Go | 0,2365 € par heure : calcul 0,2046, disque 0,0292, adresse IP 0,0027 | « Suspendue » : sauvegarde du disque et adresse IP (2 € par mois), données conservées | ≈ 19 €, plus la sauvegarde : 0,011 € HT par Go et par mois, soit 2,60 € TTC au plus |
 | Scaleway BASIC2-A8C-32G, 8 cœurs | ≈ 0,138 € par heure | disque et adresse IP facturés | ≈ 27 € avec 100 Go |
 | Hetzner CX53, 16 cœurs, 320 Go | 29,99 € par mois au plus | facturée de la même façon | ≈ 36 €. **En rupture ce jour-là** |
 
@@ -52,7 +52,7 @@ Prix relevés le 2026-12-25 pour 32 Go de mémoire et au moins 8 cœurs, hors ta
 
 Les trois services ensemble demandent environ 30 Go : ils tiendront de justesse. Au besoin, OpenCTI sera arrêté pendant les essais de TheHive et de Shuffle.
 
-Depuis le 1er octobre 2026, OVHcloud facture à part le disque local et l'adresse IP.
+Depuis le 1er octobre 2026, OVHcloud facture à part le disque local et l'adresse IP. Ces prix ont été relus dans son [catalogue public](https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=FR).
 
 Sources : [prix OVHcloud](https://blog.ovhcloud.com/en/posts/pricing-evolution-of-public-cloud-bare-metal-and-vps-at-ovhcloud/), [prix séparés du disque et de l'adresse IP](https://blog.ovhcloud.com/en/posts/public-cloud-pricing-update-october-2026/), [états d'une machine OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/compute/suspend-or-pause-an-instance), [offre Hetzner](https://www.hetzner.com/cloud/cost-optimized/), [facturation Hetzner](https://docs.hetzner.com/cloud/billing/faq/), [prix Scaleway](https://www.scaleway.com/en/pricing/virtual-instances/) (lus par un moteur de recherche, le site refusant la lecture automatique), [facturation Scaleway](https://www.scaleway.com/en/docs/instances/faq/), [besoins d'OpenCTI](https://filigran.io/docs/deploy/plan/sizing/).
 

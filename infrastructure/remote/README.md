@@ -5,7 +5,8 @@ Elle fera tourner OpenCTI, TheHive, Cortex et Shuffle ([ADR-39](../../ARCHITECTU
 [RISKS, R-01](../../RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-7-à-9).
 
 **État : une première machine a été créée sans adresse IP publique ; elle est à recréer.** Le script de préparation a
-été testé hors ligne, pas encore sur une vraie machine.
+été [essayé dans un conteneur](../../TESTING.md#machine-louée--script-de-préparation-2026-12-25), pas encore sur la vraie
+machine.
 
 ## Clé SSH
 
