@@ -182,7 +182,7 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 
 ## 12. Machine louée pour les phases 7 à 9
 
-Exigences fixées avant la location. Elles ne sont pas encore en place.
+Exigences fixées avant la location. `scripts/setup-remote.sh` applique celles de SSH, du pare-feu, des mises à jour et de Docker ; il a été testé hors ligne, pas encore sur la vraie machine.
 
 - **Un seul port ouvert : SSH**, par clé uniquement, sans mot de passe ni compte `root`. Mises à jour de sécurité automatiques.
 - OpenCTI, TheHive, Cortex et Shuffle n'écoutent que sur `127.0.0.1` de cette machine. Votre PC les joint par un tunnel SSH, et la clé de la machine est vérifiée à chaque connexion.

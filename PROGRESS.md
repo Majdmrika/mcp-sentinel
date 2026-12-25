@@ -139,3 +139,4 @@ Validée le 2026-12-22.
 | 2026-12-25 | Tableaux de bord essayés à l'écran après la connexion de l'utilisateur : sept défauts d'affichage corrigés. Alertes par e-mail fermées dans Splunk |
 | 2026-12-25 | Phase 6 validée par l'utilisateur. Phase 7 non commencée : elle attend la décision sur la mémoire ([R-01](RISKS.md)) |
 | 2026-12-25 | Décision de l'utilisateur : louer une machine Linux pour les phases 7 à 9. Prix comparés, règles de sécurité fixées ; rien n'est loué |
+| 2026-12-25 | OVHcloud choisi. Prix corrigés : disque et adresse IP sont facturés à part depuis octobre. Script de préparation et guide écrits, testés hors ligne |

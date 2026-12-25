@@ -2,6 +2,11 @@
 
 ## [Non publié]
 
+### Phase 7 – préparation (2026-12-25)
+
+- Machine louée pour OpenCTI, TheHive, Cortex et Shuffle : [guide](infrastructure/remote/README.md) et `scripts/setup-remote.sh`. Rien n'est encore déployé.
+- Installation de Docker extraite dans `scripts/install-docker.sh`, commune au PC et à cette machine.
+
 ### Phase 6 – Splunk (2026-12-24)
 
 - Splunk Enterprise 10.6.2.5 dans Docker, sans accès à Internet, interface publiée sur `127.0.0.1:8000` seulement.
