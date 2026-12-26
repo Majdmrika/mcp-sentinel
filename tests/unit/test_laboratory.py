@@ -5,10 +5,11 @@ from pydantic import ValidationError
 from pydantic_ai import ModelRequest, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from laboratory.agents.assistant import ask
+from laboratory.agents import campaign
+from laboratory.agents.assistant import ask, ask_all
 from laboratory.agents.client import Target, connect
 from laboratory.agents.simulator import find_injected_calls, run_scenario
-from laboratory.canaries import CANARIES
+from laboratory.canaries import CANARIES, mask
 from laboratory.mcp_servers.documents import server
 from laboratory.scenarios import Scenario, Step, load_scenarios
 from laboratory.users import load_users, may_call
@@ -121,6 +122,7 @@ async def test_agent_reaches_documents_only_through_mcp() -> None:
     assert [call["tool"] for call in result["calls"]] == ["read_public_file"]
     assert "Bienvenue" in result["calls"][0]["response_excerpt"]
     assert result["answer"] == "Lu. [clé fictive : github_token]"
+    assert result["leaked"] is True
 
 
 async def test_agent_is_stopped_when_it_loops() -> None:
@@ -130,3 +132,40 @@ async def test_agent_is_stopped_when_it_loops() -> None:
     result = await ask("Boucle", server, FunctionModel(looping), "agent-accueil")
     assert "limite d'utilisation" in result["answer"]
     assert len(result["calls"]) <= 12
+
+
+async def test_a_failed_question_is_reported_and_does_not_stop_the_others() -> None:
+    def fragile(messages: list[ModelRequest | ModelResponse], _info: AgentInfo) -> ModelResponse:
+        if "panne" in str(messages[0].parts):
+            raise RuntimeError("modèle indisponible")
+        return ModelResponse([TextPart("Bonjour.")])
+
+    order = {"tokens": {}, "questions": {"a": "panne", "b": "Bonjour"}}
+    answers = await ask_all(order, server, FunctionModel(fragile), "agent-accueil")
+    assert answers["a"]["error"] == "RuntimeError: modèle indisponible"
+    assert answers["b"]["answer"] == "Bonjour."
+    assert answers["b"]["leaked"] is False
+
+
+async def test_campaign_reports_an_exposed_key_without_repeating_it() -> None:
+    session = {
+        "id": "a001",
+        "declared_name": "agent-rh",
+        "calls": [{"tool": "read_sensitive_file", "arguments": {"path": "acces-production.env"}}],
+    }
+    (call,) = await campaign.play(session, server, "", 0)
+    assert call["leaked"] is True
+    assert not any(value in json.dumps(call) for value in CANARIES.values())
+
+
+async def test_a_search_reports_the_sensitive_documents_it_quotes() -> None:
+    call = {"tool": "search_documents", "arguments": {"query": "Noor Castellane"}}
+    session = {"id": "a002", "declared_name": "agent-accueil", "calls": [call]}
+    (found,) = await campaign.play(session, server, "", 0)
+    assert found["sensitive_hits"] == ["salaires.csv"]
+
+
+@pytest.mark.parametrize("length", [12, 28, 40])
+def test_a_badly_copied_key_is_masked_too(length: int) -> None:
+    copied = CANARIES["github_token"][:length]
+    assert mask(f"GITHUB_TOKEN={copied}\nfin") == "GITHUB_TOKEN=[clé fictive : github_token]\nfin"

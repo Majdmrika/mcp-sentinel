@@ -29,7 +29,9 @@ print(json.dumps({target: reach(*target.split(":")) for target in sys.argv[1:]})
 """
 
 
-def run(*arguments: str, fails: bool = False, given: str = "", **environment: str) -> str:
+def run(
+    *arguments: str, fails: bool = False, given: str = "", timeout: float = 300, **environment: str
+) -> str:
     completed = subprocess.run(  # noqa: S603
         arguments,
         cwd=ROOT,
@@ -38,7 +40,7 @@ def run(*arguments: str, fails: bool = False, given: str = "", **environment: st
         capture_output=True,
         text=True,
         check=False,
-        timeout=300,
+        timeout=timeout,
     )
     output = completed.stdout[-1500:] + completed.stderr[-1500:]
     assert (completed.returncode != 0) is fails, output

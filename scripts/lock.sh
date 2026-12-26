@@ -11,3 +11,4 @@ compile() {
 uv lock
 compile --universal tools/requirements/uv.in --output-file tools/requirements/uv.txt
 compile --python-platform linux tools/requirements/semgrep.in --output-file tools/requirements/semgrep.txt
+compile --python-platform linux tools/requirements/nemo.in --output-file tools/requirements/nemo.txt

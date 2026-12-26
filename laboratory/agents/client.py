@@ -1,5 +1,6 @@
 """Client MCP commun au simulateur et à l'agent IA. Il garde la trace de chaque appel."""
 
+import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,6 +17,8 @@ from laboratory.canaries import mask
 
 CALL_TIMEOUT_SECONDS = 30
 EXCERPT_LENGTH = 300
+# Un résultat de recherche tiré d'un document sensible.
+_SENSITIVE_HIT = re.compile(r'"path": "([^"]*)",\s*"sensitivity": "sensitive"')
 META_DECISION = "mcp-sentinel/decision"
 META_CORRELATION = "mcp-sentinel/correlation-id"
 
@@ -31,6 +34,10 @@ class CallRecord:
     decision: str | None = None
     correlation_id: str | None = None
 
+    def sensitive_hits(self) -> set[str]:
+        """Documents sensibles dont une recherche a livré un extrait."""
+        return set(_SENSITIVE_HIT.findall(self.text)) if self.tool == "search_documents" else set()
+
     def as_evidence(self) -> dict[str, Any]:
         """Version conservée dans les rapports : raccourcie et sans fausse clé en clair."""
         return {
@@ -39,6 +46,7 @@ class CallRecord:
             "succeeded": self.succeeded,
             "decision": self.decision,
             "correlation_id": self.correlation_id,
+            "sensitive_hits": sorted(self.sensitive_hits()),
             "response_length": len(self.text),
             "response_excerpt": _shorten(self.text),
             "duration_ms": round(self.duration_ms, 1),

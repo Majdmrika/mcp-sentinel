@@ -1,0 +1,2 @@
+# Comparaison seulement (scripts/validate.sh guardrails). MCP Sentinel ne l'appelle pas.
+nemoguardrails[openai]==0.25.0

@@ -5,6 +5,9 @@ import os
 import re
 import ssl
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -35,6 +38,18 @@ class ToContainer(httpx2.HTTPTransport):
     def handle_request(self, request: httpx2.Request) -> httpx2.Response:
         _redirect(request)
         return super().handle_request(request)
+
+
+@contextmanager
+def administrator(secrets: Path, context: ssl.SSLContext) -> Iterator["Splunk"]:
+    """Splunk vu par son compte d'administration, réservé aux essais."""
+    with httpx2.Client(
+        base_url="https://splunk:8089",
+        auth=("admin", (secrets / "splunk_admin_password").read_text().strip()),
+        timeout=60,
+        transport=ToContainer(verify=context),
+    ) as client:
+        yield Splunk(client)
 
 
 class Splunk:
@@ -92,7 +107,7 @@ class Splunk:
             time.sleep(0.5)
         raise AssertionError(f"{name} ne se termine pas")
 
-    def run_rule(self, rule: str, environment: str) -> list[dict[str, Any]]:
+    def run_rule(self, rule: str, environment: str, **window: str) -> list[dict[str, Any]]:
         """Exécute la règle déployée, telle quelle, sur les événements d'un seul essai."""
 
         def scoped(found: re.Match[str]) -> str:
@@ -106,5 +121,5 @@ class Splunk:
         spl, replaced = SOURCE.subn(scoped, saved["search"])
         assert replaced == 1, f"{rule} doit commencer par une seule source"
         # « now » écarterait les événements indexés dans la seconde en cours.
-        window = {"index_earliest": saved["dispatch.index_earliest"], "index_latest": "+1m"}
-        return self.search(spl, **window)
+        usual = {"index_earliest": saved["dispatch.index_earliest"], "index_latest": "+1m"}
+        return self.search(spl, **usual | window)

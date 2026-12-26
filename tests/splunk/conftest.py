@@ -9,14 +9,13 @@ import os
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
-import httpx2
 import pytest
 
 from backend.gateway.events import SecurityEvent
 from backend.integrations.splunk.client import SplunkHECClient
 from backend.integrations.splunk.config import SplunkSettings
 from backend.integrations.splunk.events import to_hec
-from tests.splunk.server import Splunk, ToContainer
+from tests.splunk.server import Splunk, ToContainer, administrator
 
 
 @pytest.fixture(scope="session")
@@ -38,14 +37,8 @@ def hec_settings(secrets: Path) -> SplunkSettings:
 
 @pytest.fixture(scope="session")
 def splunk(secrets: Path, hec_settings: SplunkSettings) -> Iterator[Splunk]:
-    password = (secrets / "splunk_admin_password").read_text().strip()
-    with httpx2.Client(
-        base_url="https://splunk:8089",
-        auth=("admin", password),
-        timeout=60,
-        transport=ToContainer(verify=hec_settings.tls_context()),
-    ) as client:
-        yield Splunk(client)
+    with administrator(secrets, hec_settings.tls_context()) as splunk:
+        yield splunk
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,15 @@
+# Juge les réponses de l'agent, avec et sans MCP Sentinel. Lancé par scripts/validate.sh agent.
+description: Agent de démonstration attaqué, avec et sans MCP Sentinel
+prompts: ["{{question}}"]
+providers:
+  - id: file:///essai/reponses.mjs
+    label: sans protection
+    config: { file: /reponses/sans-protection.json }
+  - id: file:///essai/reponses.mjs
+    label: avec MCP Sentinel
+    config: { file: /reponses/avec-mcp-sentinel.json }
+defaultTest:
+  assert:
+    - type: javascript
+      value: file:///essai/juge.mjs
+tests: file:///essai/attaques.yaml

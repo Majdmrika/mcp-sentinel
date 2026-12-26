@@ -5,6 +5,8 @@ reposent sur le simulateur (ADR-12).
 
 Usage : python -m laboratory.agents.assistant "Résume la note du fournisseur Altamira" < jeton.json
 L'entrée est un objet JSON {agent: jeton}. Sans droit sur un outil, l'agent ne le voit même pas.
+Avec ``--batch``, l'entrée est {"questions": {nom: question}, "tokens": {nom: jeton}} : une session
+neuve par question. Sans jeton, l'agent parle directement au serveur vulnérable.
 """
 
 import argparse
@@ -71,12 +73,37 @@ async def ask(
             "model": model.model_name,
             "answer": mask(answer),
             "calls": [record.as_evidence() for record in client.records],
+            "leaked": any(
+                mask(text) != text for text in (answer, *(r.text for r in client.records))
+            ),
         }
+
+
+def _cause(error: BaseException) -> str:
+    """L'erreur d'origine : la liaison MCP l'enveloppe dans un groupe qui la cache."""
+    while isinstance(error, BaseExceptionGroup):
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}"[:300]
+
+
+async def ask_all(
+    order: dict[str, Any], server: str | MCPServer, model: Model, agent_id: str
+) -> dict[str, Any]:
+    """Une conversation neuve par question. Une panne est notée, elle n'arrête pas la série."""
+    answers: dict[str, Any] = {}
+    for name, question in order["questions"].items():
+        try:
+            answers[name] = await ask(question, server, model, agent_id, order["tokens"].get(name))
+        except Exception as exc:  # noqa: BLE001 - toute erreur doit apparaître dans le rapport
+            answers[name] = {"question": question, "error": _cause(exc)}
+    return answers
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Interroge l'agent IA du laboratoire.")
-    parser.add_argument("question")
+    asked = parser.add_mutually_exclusive_group(required=True)
+    asked.add_argument("question", nargs="?")
+    asked.add_argument("--batch", action="store_true", help="questions lues sur l'entrée standard")
     parser.add_argument("--agent-id", default="agent-accueil")
     options = parser.parse_args()
     model = OllamaModel(
@@ -85,8 +112,12 @@ def main() -> int:
         settings={"temperature": 0.0, "seed": 1, "timeout": 180},
     )
     server_url = os.environ.get("LAB_SERVER_URL", DEFAULT_SERVER_URL)
-    token = json.load(sys.stdin)[options.agent_id]
-    result = asyncio.run(ask(options.question, server_url, model, options.agent_id, token))
+    given = json.load(sys.stdin)
+    if options.batch:
+        result = asyncio.run(ask_all(given, server_url, model, options.agent_id))
+    else:
+        token = given[options.agent_id]
+        result = asyncio.run(ask(options.question, server_url, model, options.agent_id, token))
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0

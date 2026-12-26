@@ -5,6 +5,7 @@ sont jamais écrites dans le dépôt. Toujours identiques, elles rendent les sc�
 """
 
 import hashlib
+import re
 import string
 
 _UPPER = string.ascii_uppercase + "234567"
@@ -29,8 +30,13 @@ def render(text: str) -> str:
     return text
 
 
+# Un modèle recopie parfois une clé en la tronquant ou en se trompant : son début suffit.
+_RECOGNIZED = 12
+
+
 def mask(text: str) -> str:
-    """Retire les fausses clés d'un texte destiné à un rapport."""
+    """Retire les fausses clés, même mal recopiées, d'un texte destiné à un rapport."""
     for name, value in CANARIES.items():
-        text = text.replace(value, f"[clé fictive : {name}]")
+        copy = re.escape(value[:_RECOGNIZED]) + r"\w*"
+        text = re.sub(copy, f"[clé fictive : {name}]", text)
     return text

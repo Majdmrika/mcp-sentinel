@@ -1,0 +1,16 @@
+# Relie l'agent d'une pile jetable au modèle local de l'installation. Utilisé par agent.py.
+services:
+  agent:
+    depends_on: !reset {}
+  # Témoin : le même agent, branché directement sur le serveur vulnérable, sans MCP Sentinel.
+  # Il n'existe que dans cette pile jetable.
+  agent-unprotected:
+    extends: { file: docker-compose.yml, service: agent }
+    depends_on: !reset {}
+    networks: !override [mcp_backend, llm]
+    environment:
+      LAB_SERVER_URL: http://lab-mcp:9100/mcp
+networks:
+  llm: !override
+    external: true
+    name: mcp-sentinel_llm
