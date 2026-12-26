@@ -40,6 +40,8 @@ Une injection non reconnue ne donne aucun droit à l'agent : les règles d'accè
 Prérequis : Windows 11 avec WSL 2, Node 24, 16 Go de RAM. Commandes PowerShell, à lancer depuis la racine du dépôt.
 
 ```powershell
+git clone https://github.com/Majdmrika/mcp-sentinel.git
+cd mcp-sentinel
 wsl --install -d Ubuntu-24.04 --no-launch
 wsl -d Ubuntu-24.04 -u root -- bash scripts/setup-wsl.sh   # Docker Engine
 wsl --terminate Ubuntu-24.04                               # applique l'utilisateur Linux
@@ -225,4 +227,6 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Appeler la passerelle et la console |
 | [DETECTION_RULES.md](DETECTION_RULES.md) | Les quinze règles : but, seuil, réaction, limites |
 
-Aucune licence n'est encore choisie : tous droits réservés.
+## Licence
+
+[MIT](LICENSE). Le catalogue MITRE ATLAS repris dans `backend/integrations/atlas` garde la sienne, [Apache 2.0](backend/integrations/atlas/LICENSE). Splunk et les autres logiciels téléchargés à l'installation ont chacun la leur ([TECH_STACK.md](TECH_STACK.md)).

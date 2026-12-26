@@ -1,8 +1,6 @@
 # MCP Sentinel – Progression
 
-## Phase 12 – Documentation et publication : `IN_PROGRESS`
-
-Tout est fait sauf la publication, qui attend un accord.
+## Phase 12 – Documentation et publication : `COMPLETED`
 
 | Demande du cahier des charges | État | Où |
 |---|---|---|
@@ -13,7 +11,7 @@ Tout est fait sauf la publication, qui attend un accord.
 | Scénarios d'attaque, résultats des tests | fait | [DETECTION_RULES](DETECTION_RULES.md#attaques-du-laboratoire-et-règles-attendues), [TESTING](TESTING.md) |
 | Vidéo de démonstration | fait | [docs/demonstration.mp4](docs/demonstration.mp4) |
 | Dépôt sans secret ni donnée confidentielle | vérifié sur tout l'historique | [TESTING](TESTING.md#résultats-de-la-phase-12-2026-12-26) |
-| Publication sur GitHub | attend un accord et le choix d'une licence | |
+| Publication sur GitHub | fait, sous licence [MIT](LICENSE) | [Majdmrika/mcp-sentinel](https://github.com/Majdmrika/mcp-sentinel) |
 
 ## Phase 11 – Tests et validation finale : `COMPLETED`
 
@@ -245,4 +243,5 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 9 faite dans MCP Sentinel et Splunk, sans Shuffle, pour garder Splunk allumé sans dépense |
 | 2026-12-26 | Phase 10 faite : console web avec comptes et rôles, neuf pages sur les données du laboratoire |
 | 2026-12-26 | Phase 11 faite : mesures refaites par une commande, une fuite trouvée et corrigée, [rapport de validation](VALIDATION.md) |
-| 2026-12-26 | Phase 12 faite : documentation, captures et vidéo. Rien n'est publié |
+| 2026-12-26 | Phase 12 faite : documentation, captures et vidéo |
+| 2026-12-26 | Publication autorisée par l'utilisateur : dépôt public, licence MIT |

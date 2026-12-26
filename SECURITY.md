@@ -24,4 +24,6 @@ Appartenir au groupe `docker` équivaut à être root dans Ubuntu. Le compte `se
 
 ## Signaler une faille
 
-Ne pas ouvrir de ticket public : passer par le signalement privé de GitHub, onglet **Security**, **Report a vulnerability**. Décrire la version, les étapes et l'effet, sans joindre de vrai secret.
+Passer par le signalement privé de GitHub : onglet **Security**, **Report a vulnerability**. Décrire la version, les étapes et l'effet, sans joindre de vrai secret.
+
+Si ce bouton manque, ouvrir un ticket qui demande un contact, sans donner aucun détail de la faille.

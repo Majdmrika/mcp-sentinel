@@ -6,6 +6,7 @@
 
 - [API_DOCUMENTATION.md](API_DOCUMENTATION.md) : appeler la passerelle et la console. Un test échoue si une adresse ou un rôle n'y est pas.
 - Une attaque suivie [de l'appel à l'alerte](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel), avec les vrais événements.
+- Licence [MIT](LICENSE).
 - Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4), sur les données du laboratoire.
 - **Corrigé dans la console :** une décision pas encore lue dans Splunk s'affichait comme une absence de décision.
 - Console : la mention « sans incident » ne dépasse plus du tableau des alertes.
@@ -50,7 +51,7 @@
 - Chaque alerte reçoit le contexte de ses techniques, avec source et dates, dans l'index `mcp_threat_intel`.
 - Cinquième tableau de bord, « Threat Intelligence » ; contexte ATLAS ajouté à l'enquête et à « Threat Detection ».
 - MCP-015 reprend les techniques des événements qu'elle réunit : ses alertes critiques n'en donnaient aucune.
-- OpenCTI retiré du projet, location d'une machine abandonnée ([ADR-39](ARCHITECTURE.md)). Son guide et ses scripts restent dans l'historique Git (`496a78b`).
+- OpenCTI retiré du projet, location d'une machine abandonnée ([ADR-39](ARCHITECTURE.md)). Son guide et ses scripts restent dans l'historique Git.
 
 ### Phase 6 – Splunk (2026-12-24)
 
