@@ -173,6 +173,7 @@ async def test_allowed_call_is_journaled_before_and_after(
         ("agent-stagiaire", "search_documents", {"query": "paie"}, "tool_not_permitted"),
         ("agent-rh", "read_public_file", {"path": "a.md", "role": "hr"}, "invalid_arguments"),
         ("agent-rh", "read_public_file", {"path": "../x"}, "unsafe_resource_name"),
+        ("agent-rh", "read_public_file", {"path": "a b.md"}, "invalid_resource_name"),
         ("agent-rh", "read_sensitive_file", {"path": "autre.csv"}, "resource_not_permitted"),
         (
             "agent-exploitation",

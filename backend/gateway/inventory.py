@@ -2,6 +2,7 @@
 
 import logging
 import re
+import unicodedata
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -16,7 +17,19 @@ logger = logging.getLogger(__name__)
 _SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 _SAFE_PATH = re.compile(rf"{_SEGMENT}(/{_SEGMENT})*")
 _TEMPLATE = re.compile(rf"(?P<folder>{_SEGMENT})/\{{(?P<argument>[a-z_]+)\}}")
+# Ce qu'une personne écrit par habitude dans un nom de fichier. Refusé, mais pas suspect.
+_ORDINARY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._'’()-]*")
 MAX_RESOURCE_LENGTH = 200
+
+
+class UnsafeNameError(ValueError):
+    """Le nom essaie peut-être de désigner autre chose que ce qu'il montre."""
+
+
+def _ordinary(name: str) -> bool:
+    """Un simple nom de fichier, avec des espaces ou des accents, sans dossier ni « .. »."""
+    letters = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return ".." not in name and _ORDINARY_NAME.fullmatch(letters) is not None
 
 
 class _Strict(BaseModel):
@@ -29,7 +42,7 @@ class ToolBinding(_Strict):
     resource: str | None = Field(default=None, pattern=f"^{_TEMPLATE.pattern}$")
 
     def resolve(self, arguments: dict[str, Any]) -> str | None:
-        """Ressource visée par l'appel. Lève ``ValueError`` si son nom n'est pas sûr."""
+        """Ressource visée par l'appel. Lève ``ValueError`` si son nom n'est pas accepté."""
         if self.resource is None:
             return None
         template = _TEMPLATE.fullmatch(self.resource)
@@ -37,9 +50,11 @@ class ToolBinding(_Strict):
             raise ValueError("modèle de ressource invalide")
         value = arguments.get(template["argument"])
         if not isinstance(value, str) or len(value) > MAX_RESOURCE_LENGTH:
-            raise ValueError("nom de ressource absent ou trop long")
+            raise UnsafeNameError("nom de ressource absent ou trop long")
         if not _SAFE_PATH.fullmatch(value):
-            raise ValueError("nom de ressource non sûr")
+            if _ordinary(value):
+                raise ValueError("espace ou accent dans un nom de ressource")
+            raise UnsafeNameError("nom de ressource non sûr")
         return f"{template['folder']}/{value}"
 
 

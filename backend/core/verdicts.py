@@ -46,6 +46,8 @@ class Reason(StrEnum):
     TOOL_QUARANTINED = "tool_quarantined"
     INVALID_ARGUMENTS = "invalid_arguments"
     UNSAFE_RESOURCE_NAME = "unsafe_resource_name"
+    # Refusé aussi, mais sans rien de suspect : une espace ou un accent.
+    INVALID_RESOURCE_NAME = "invalid_resource_name"
     # Décisions du moteur de sécurité.
     RISK_TOO_HIGH = "risk_too_high"
     RISK_REQUIRES_APPROVAL = "risk_requires_approval"

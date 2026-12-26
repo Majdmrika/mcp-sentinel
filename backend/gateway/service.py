@@ -26,7 +26,7 @@ from backend.gateway.events import (
     Severity,
     safe_label,
 )
-from backend.gateway.inventory import Inventory
+from backend.gateway.inventory import Inventory, UnsafeNameError
 from backend.gateway.journal import Activity, Journal, Session
 from backend.gateway.limits import SlidingWindow
 from backend.gateway.tokens import Identity
@@ -212,13 +212,15 @@ class Gateway:
         tool = self.catalog.by_name.get(name)
         binding = self.inventory.tools.get(name)
         question: Question | None = None
-        safe_name = True
+        refused_name: Reason | None = None
         if tool is not None and binding is not None:
             resource: str | None = None
             try:
                 resource = binding.resolve(arguments)
+            except UnsafeNameError:
+                refused_name = Reason.UNSAFE_RESOURCE_NAME
             except ValueError:
-                safe_name = False
+                refused_name = Reason.INVALID_RESOURCE_NAME
             question = Question(name, binding.operation, binding.sensitivity, resource)
         refusal, policy = await self._consult(caller, "call", base, question)
         if refusal is not None or policy is None:
@@ -232,8 +234,8 @@ class Gateway:
             if errors:
                 verdict = Verdict.deny(Reason.INVALID_ARGUMENTS)
                 return Judgement(verdict, tuple(errors), policy)
-            if not safe_name:
-                verdict = Verdict.deny(Reason.UNSAFE_RESOURCE_NAME)
+            if refused_name is not None:
+                verdict = Verdict.deny(refused_name)
         if verdict.decision is Decision.DENY:
             return Judgement(verdict, policy=policy)
         try:

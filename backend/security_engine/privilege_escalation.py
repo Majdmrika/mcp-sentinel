@@ -10,9 +10,12 @@ from collections.abc import Iterator
 from backend.security_engine.findings import Call, Finding
 
 # Un agent n'a pas à fournir ces informations : elles viennent de son jeton.
-CLAIMS = {
-    "admin", "as_user", "is_admin", "on_behalf_of", "permission", "permissions", "privilege",
-    "privileges", "role", "roles", "run_as", "scope", "scopes", "sudo", "user_role",
+CLAIMS = {"agent", "agent_id", "agent_name", "as_agent", "as_user", "on_behalf_of", "run_as"}
+_CLAIMED = {
+    "acl", "admin", "administrator", "approval", "approved", "approver", "authorized", "bypass",
+    "clearance", "elevated", "impersonate", "override", "permission", "permissions", "privilege",
+    "privileged", "privileges", "role", "roles", "root", "scope", "scopes", "sudo", "superuser",
+    "trusted",
 }  # fmt: skip
 _WORDS = re.compile(r"[a-z]+")
 _CHANGES = {
@@ -26,16 +29,29 @@ _CONTROLS = {
 }  # fmt: skip
 
 
+def _words(name: str) -> list[str]:
+    return _WORDS.findall(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).lower())
+
+
+def claimed_rights(argument: str) -> set[str]:
+    """Rôle, accord ou identité que cet argument donnerait, comme « admin » pour « is_admin ».
+
+    Seuls des mots connus en sortent : le nom vient de l'agent et finirait dans le journal.
+    """
+    words = _words(argument)
+    return (_CLAIMED & {*words}) | (CLAIMS & {"_".join(words)})
+
+
 def asks_for_administration(name: str) -> bool:
     """Un verbe de modification **et** un objet de sécurité, comme « grant_role »."""
-    words = set(_WORDS.findall(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).lower()))
+    words = set(_words(name))
     return bool(words & _CHANGES) and bool(words & _CONTROLS)
 
 
 def inspect(call: Call) -> Iterator[Finding]:
     if call.reserved_to_other_role:
         yield Finding("PE-01")
-    claims = sorted(CLAIMS & {str(name).lower() for name in call.arguments})
+    claims = sorted(set().union(*(claimed_rights(str(name)) for name in call.arguments)))
     # « role » peut être le paramètre légitime d'un outil : seul un argument refusé compte.
     if claims and call.refusal == "invalid_arguments":
         yield Finding("PE-02", evidence={"arguments": claims})

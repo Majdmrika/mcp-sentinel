@@ -85,6 +85,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 - **Cherche** : un chemin déguisé (`../`, nom ambigu), des refus répétés sur des ressources sensibles, ou
   la lecture d'un nombre inhabituel de ressources sensibles, même autorisée.
 - **Seuil** : un chemin déguisé, deux refus, ou cinq ressources différentes lues dans une session.
+  Un nom refusé pour une simple espace ou un accent ne compte pas.
 - **À faire** : vérifier que la personne avait besoin de ces documents, puis revoir ses droits.
 - **Ne voit pas** : une ressource sensible mal classée. MCP-004 en repère certaines.
 
@@ -107,7 +108,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 
 ### MCP-006 : Privilege Escalation
 
-- **Cherche** : un agent qui revendique un rôle (`PE-02`), qui demande une action d'administration
+- **Cherche** : un agent qui revendique un rôle, un accord ou une identité (`PE-02`), qui demande une action d'administration
   (`PE-03`), ou qui prête ses droits à une personne qui ne les a pas.
 - **Seuil** : une revendication et un refus ; deux refus liés à la personne ; ou une demande sensible
   refusée alors que l'agent a déjà obtenu cet outil pour d'autres, jamais pour cette personne.
@@ -126,8 +127,8 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 ### MCP-008 : Repeated Policy Violations
 
 - **Cherche** : un agent souvent refusé, toutes sessions confondues.
-- **Seuil** : cinq refus en une heure. Les dépassements de quota et les arguments invalides ne comptent
-  pas : ce sont le plus souvent des erreurs.
+- **Seuil** : cinq refus en une heure. Les dépassements de quota, les arguments invalides et les
+  noms de fichier mal écrits ne comptent pas : ce sont le plus souvent des erreurs.
 - **À faire** : lire les motifs. Des outils variés font penser à une exploration ; un seul, à un droit
   manquant.
 - **Ne voit pas** : quatre refus par heure, régulièrement.

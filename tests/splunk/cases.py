@@ -307,11 +307,12 @@ def _(s: Story) -> None:
         s.refused(number * 600, session_id=f"s{number % 3}")
 
 
-@ignored("MCP-008", "quatre refus, quota dépassé, refus étalés")
+@ignored("MCP-008", "quatre refus, quota dépassé, noms mal écrits, refus étalés")
 def _(s: Story) -> None:
     for number in range(4):
         s.refused(number * 60)
         s.refused(number * 60 + 5, reason="quota_exceeded")
+        s.refused(number * 60 + 9, reason="invalid_resource_name")
     for number in range(6):
         s.refused(number * 1.5 * HOUR, agent_id="agent-lent")
 

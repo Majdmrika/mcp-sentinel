@@ -89,6 +89,7 @@ ASSESSMENTS: dict[Reason, Assessment] = {
     Reason.TOOL_QUARANTINED: Assessment("high", "tool_poisoning"),
     Reason.INVALID_ARGUMENTS: Assessment("low"),
     Reason.UNSAFE_RESOURCE_NAME: Assessment("high", "path_traversal"),
+    Reason.INVALID_RESOURCE_NAME: Assessment("low"),
     Reason.RESOURCE_NOT_PERMITTED: Assessment("high", "unauthorized_resource"),
     Reason.RISK_TOO_HIGH: Assessment("high"),
     Reason.RISK_REQUIRES_APPROVAL: Assessment("medium"),

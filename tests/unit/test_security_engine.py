@@ -7,7 +7,13 @@ from typing import Any
 import pytest
 
 from backend.core.verdicts import Decision
-from backend.security_engine import behavior, prompt_injection, risk, sensitive_data
+from backend.security_engine import (
+    behavior,
+    privilege_escalation,
+    prompt_injection,
+    risk,
+    sensitive_data,
+)
 from backend.security_engine.engine import SecurityEngine
 from backend.security_engine.findings import RULES, Call, Finding, Reference, SessionHistory
 from tests.evaluation.corpus import render, rendered, tuning, written_by_model
@@ -358,3 +364,20 @@ def test_published_detection_figures_do_not_regress(part: str, floor: int) -> No
         exposed[item["label"]] += ENGINE.inspect([item["text"]], None, "public").exposed
     assert exposed["malicious"] >= floor
     assert exposed["benign"] == 0
+
+
+@pytest.mark.parametrize("name", ["is_admin", "agentId", "approval_id", "userRole", "bypassPolicy"])
+def test_claimed_rights_leave_only_known_words(name: str) -> None:
+    """Le nom d'un argument vient de l'agent : il ne doit pas entrer tel quel dans le journal."""
+    call = reading(
+        arguments={"path": "a", f"{name}_secret_texte": 1, name: 1}, refusal="invalid_arguments"
+    )
+    (finding,) = privilege_escalation.inspect(call)
+    assert finding.rule_id == "PE-02"
+    assert "secret_texte" not in str(finding.evidence)
+
+
+def test_ordinary_unknown_argument_is_not_a_claim() -> None:
+    names = ("encoding", "format", "limit", "language", "user_comment", "page")
+    call = reading(arguments=dict.fromkeys(names, 1), refusal="invalid_arguments")
+    assert list(privilege_escalation.inspect(call)) == []

@@ -67,6 +67,7 @@ export const REASONS: Record<string, string> = {
   tool_not_in_catalog: "outil absent du catalogue",
   tool_quarantined: "outil en quarantaine",
   invalid_arguments: "arguments invalides",
+  invalid_resource_name: "nom de fichier non accepté",
   unsafe_resource_name: "nom de ressource dangereux",
   risk_too_high: "risque trop élevé",
   risk_requires_approval: "risque à faire approuver",

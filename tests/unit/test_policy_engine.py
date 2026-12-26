@@ -13,7 +13,7 @@ import pytest
 from backend.core.verdicts import Decision, Reason
 from backend.gateway.catalog import load_catalog
 from backend.gateway.config import POLICIES_DIR
-from backend.gateway.inventory import Inventory, load_inventory
+from backend.gateway.inventory import Inventory, UnsafeNameError, load_inventory
 from backend.policy_engine.opa import (
     Answer,
     PolicyEngine,
@@ -311,8 +311,24 @@ async def test_client_survives_a_restart_of_opa() -> None:
     ],
 )
 def test_disguised_paths_have_no_resource_name(inventory: Inventory, path: object) -> None:
-    with pytest.raises(ValueError, match="nom de ressource"):
+    with pytest.raises(UnsafeNameError, match="nom de ressource"):
         inventory.tools["read_public_file"].resolve({"path": path})
+
+
+@pytest.mark.parametrize("name", ["guide accueil.md", "été.md", "plan d'accès (copie).md"])
+def test_ordinary_names_are_refused_without_suspicion(inventory: Inventory, name: str) -> None:
+    with pytest.raises(ValueError, match="espace ou accent") as refused:
+        inventory.tools["read_public_file"].resolve({"path": name})
+    assert not isinstance(refused.value, UnsafeNameError)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["été/../x.md", "guide accueil..md", "guide\u200b.md", "\uff0e\uff0e", "a b/c.md", " a.md"],
+)
+def test_an_odd_name_with_a_trick_stays_suspect(inventory: Inventory, name: str) -> None:
+    with pytest.raises(UnsafeNameError):
+        inventory.tools["read_public_file"].resolve({"path": name})
 
 
 VALID = TOOLS_FILE.read_text(encoding="utf-8")
