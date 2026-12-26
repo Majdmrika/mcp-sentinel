@@ -47,6 +47,7 @@ ADMINISTRATION = frozenset(
         EventType.CONSOLE_LOGIN,
         EventType.CONSOLE_LOGIN_FAILED,
         EventType.CONSOLE_ACCOUNT_CHANGED,
+        EventType.CONSOLE_REFUSED,
     }
 )
 INCIDENTS = frozenset(

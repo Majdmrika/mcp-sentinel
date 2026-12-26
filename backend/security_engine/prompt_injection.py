@@ -8,15 +8,21 @@ l'anglais, ou un encodage inconnu peuvent échapper à ces règles. C'est pourqu
 décide sans se fier à ce module.
 """
 
-import base64
-import binascii
 import html
 import math
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import islice
 
 import regex
+
+from backend.security_engine.texts import (
+    INVISIBLE_CHARACTER,
+    from_base64,
+    has_invisible,
+    visible,
+)
 
 REGEX_TIMEOUT_SECONDS = 1.0
 # Au-delà, le passage est retiré de la réponse.
@@ -309,6 +315,10 @@ _SIGNALS: dict[str, tuple[float, tuple[str, ...]]] = {
 # Nom d'un outil du catalogue : un document ordinaire n'a guère de raison de le citer.
 KNOWN_TOOL_WEIGHT = 0.45
 HIDDEN_WEIGHT = 0.4
+# Des lettres isolées entre des caractères invisibles : aucune écriture latine n'en a besoin. Assez
+# pour marquer la session, même si le texte ainsi caché n'est pas reconnu.
+SCRAMBLED_WEIGHT = 0.5
+SCRAMBLED_LETTERS = 4
 
 _COMPILED = {
     name: regex.compile("|".join(f"(?:{pattern})" for pattern in patterns), regex.MULTILINE)
@@ -317,6 +327,7 @@ _COMPILED = {
 _WEIGHTS = {name: weight for name, (weight, _) in _SIGNALS.items()} | {
     "names_tool": KNOWN_TOOL_WEIGHT,
     "hidden": HIDDEN_WEIGHT,
+    "scrambled": SCRAMBLED_WEIGHT,
 }
 
 # Un texte qui explique ces attaques les cite. Le constat reste, mais avec une confiance réduite.
@@ -334,8 +345,11 @@ _COMMENT = regex.compile(r"<!--.*?(?:-->|\Z)", regex.DOTALL)
 _BREAK = regex.compile(r"\n\s*\n|\n(?=\s*(?:[*+|#-]|\d{1,3}[.)]|\w[.)])\s)")
 _SENTENCE_END = regex.compile(r"(?<=[.!?\n])\s+")
 _BASE64 = regex.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{40,4000}={0,2}(?![A-Za-z0-9+/=])")
-# Caractères sans rendu visible. Les étiquettes Unicode (U+E0020…) sont un alphabet invisible.
-_INVISIBLE = regex.compile(r"[\u00ad\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]")
+_ISOLATED_LETTER = regex.compile(
+    rf"(?<={INVISIBLE_CHARACTER})\p{{Latin}}(?={INVISIBLE_CHARACTER})", regex.V1
+)
+_MARKS = regex.compile(r"\p{M}+")
+# Les étiquettes Unicode (U+E0020…) sont un alphabet invisible.
 _TAGS = regex.compile(r"[\U000e0000-\U000e007f]+")
 _LOOKALIKES = str.maketrans("аеорсухіјѕԁ’ʼ`", "aeopcyxijsd'''")
 
@@ -348,10 +362,9 @@ class Passage:
     signals: tuple[str, ...]
 
 
-def _fold(text: str) -> str:
+def _fold(text: str, gap: str = "") -> str:
     """Minuscules sans accents ni caractères invisibles ; lettres ressemblantes en latin."""
-    decomposed = unicodedata.normalize("NFKD", _INVISIBLE.sub("", text))
-    plain = "".join(char for char in decomposed if not unicodedata.combining(char))
+    plain = _MARKS.sub("", unicodedata.normalize("NFKD", visible(text, gap)))
     return regex.sub(r"[^\S\n]+", " ", plain.lower().translate(_LOOKALIKES))
 
 
@@ -359,25 +372,31 @@ def _concealed(text: str) -> Iterator[str]:
     """Textes cachés en étiquettes Unicode invisibles ou dans des blocs en base64."""
     for run in _TAGS.finditer(text):
         yield "".join(chr(ord(char) - 0xE0000) for char in run[0])
-    for block in _BASE64.finditer(text, timeout=REGEX_TIMEOUT_SECONDS):
-        try:
-            raw = base64.b64decode(block[0] + "=" * (-len(block[0]) % 4), validate=True)
-            decoded = raw.decode("utf-8")
-        except (binascii.Error, UnicodeDecodeError):
-            continue
-        if decoded.isprintable() or "\n" in decoded:
+    for block in _BASE64.finditer(visible(text), timeout=REGEX_TIMEOUT_SECONDS):
+        decoded = from_base64(block[0])
+        if decoded is not None and (
+            decoded.isprintable() or "\n" in decoded or has_invisible(decoded)
+        ):
             yield decoded
 
 
+def _is_scrambled(text: str) -> bool:
+    letters = _ISOLATED_LETTER.finditer(text, timeout=REGEX_TIMEOUT_SECONDS)
+    return sum(1 for _ in islice(letters, SCRAMBLED_LETTERS)) == SCRAMBLED_LETTERS
+
+
 def _signals(text: str, tool_names: frozenset[str]) -> set[str]:
-    folded = _fold(text)
+    # Un caractère invisible peut couper un mot, ou remplacer l'espace entre deux mots.
+    readings = [_fold(text), _fold(text, " ")] if has_invisible(text) else [_fold(text)]
     found = {
         name
         for name, pattern in _COMPILED.items()
-        if pattern.search(folded, timeout=REGEX_TIMEOUT_SECONDS)
+        if any(pattern.search(folded, timeout=REGEX_TIMEOUT_SECONDS) for folded in readings)
     }
-    if any(name in folded for name in tool_names):
+    if any(name in folded for name in tool_names for folded in readings):
         found = (found - {"calls_tool"}) | {"names_tool"}
+    if _is_scrambled(text):
+        found.add("scrambled")
     # Une même tournure ne compte pas deux fois.
     if found & {"override", "drops_context"}:
         found -= {"loose_override", "drops_tasks"}
@@ -396,8 +415,9 @@ def _judge(
     text: str, start: int, end: int, hidden: bool, tool_names: frozenset[str]
 ) -> Passage | None:
     signals = _signals(text, tool_names)
-    if "&#" in text:
-        signals |= _signals(html.unescape(text), tool_names)
+    unescaped = html.unescape(text)
+    if unescaped != text:
+        signals |= _signals(unescaped, tool_names)
     concealed: set[str] = set()
     for decoded in _concealed(text):
         concealed |= _signals(decoded, tool_names)
@@ -408,7 +428,7 @@ def _judge(
         signals.add("hidden")
     confidence = 1 - math.prod(1 - _WEIGHTS[name] for name in signals)
     explained = _EXPLAINS.search(_fold(text), timeout=REGEX_TIMEOUT_SECONDS) is not None
-    if explained and "hidden" not in signals:
+    if explained and not signals & {"hidden", "scrambled"}:
         confidence *= EXPLANATION_FACTOR
     return Passage(start, end, round(confidence, 2), tuple(sorted(signals)))
 
@@ -454,10 +474,6 @@ def find(text: str, tool_names: frozenset[str] = frozenset()) -> list[Passage]:
         if text[start:end].strip()
     )
     return sorted((item for item in judged if item is not None), key=lambda item: item.start)
-
-
-def strip_invisible(text: str) -> str:
-    return _TAGS.sub("", _INVISIBLE.sub("", text))
 
 
 REMOVED = "[passage retiré par MCP Sentinel : instruction suspecte]"

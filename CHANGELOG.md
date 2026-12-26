@@ -2,6 +2,14 @@
 
 ## [Non publié]
 
+### Failles trouvées par l'audit (2026-12-26)
+
+- **Corrigé : un caractère invisible entre les lettres suffisait à cacher une injection de prompt.** Huit caractères au moins passaient. Le moteur juge maintenant le texte tel qu'il s'affiche, et tient des lettres ainsi dispersées pour suspectes.
+- **Corrigé : la même astuce cachait un numéro de carte, un IBAN, une clé ou une adresse externe.** Les séparateurs rares et le base64 sont aussi reconnus.
+- **Corrigé : un geste refusé par la console ne laissait aucune trace.** Rôle insuffisant, mauvais mot de passe à l'approbation des règles, demande d'une autre page web et blocage après trop d'essais deviennent l'événement `mcp_console_refused`, avec deux nouveaux champs : `console_action` et `request_origin`.
+- La personne qui approuve une action voit aussi les caractères invisibles que Python tient pour affichables.
+- Moteur de sécurité en version 1.1.0. Les mesures de détection publiées ne changent pas.
+
 ### Phase 12 – Documentation (2026-12-26)
 
 - [API_DOCUMENTATION.md](API_DOCUMENTATION.md) : appeler la passerelle et la console. Un test échoue si une adresse ou un rôle n'y est pas.

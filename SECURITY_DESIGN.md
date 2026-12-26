@@ -89,6 +89,13 @@ Sept modules indépendants dans `backend/security_engine/`. Chacun renvoie des c
 - Un numéro bancaire, de carte ou de sécurité sociale est masqué, sauf dans un document sensible que l'agent a le droit de lire. Courriels et téléphones restent lisibles dans un document public.
 - Un passage suspect est retiré à partir de 0,6 de confiance. À partir de 0,5, la session est marquée comme exposée : ses opérations sensibles exigent alors un humain.
 
+**Texte caché :** un modèle de langue lit des caractères que l'écran ne montre pas.
+
+- Le texte est jugé tel qu'il s'affiche, puis avec une espace à la place de chaque caractère invisible : couper un mot ou remplacer les espaces ne suffit plus à échapper aux règles.
+- Des lettres latines isolées entre des caractères invisibles marquent la session comme exposée, même si le texte n'est pas reconnu (indice `scrambled`).
+- Une valeur coupée par ces caractères, écrite avec des séparateurs rares (`4111.1111…`) ou encodée en base64 est masquée comme en clair.
+- L'agent reçoit un texte débarrassé de ces caractères, sauf là où une écriture en a besoin : persan, hindi, émojis composés.
+
 **Comportement :** la référence est faite des sessions des 30 derniers jours du même agent, sans violation ni contenu suspect. Il en faut 5. Ces règles ne bloquent jamais seules.
 
 **Permissions excessives :** `admin review-rights` liste les droits accordés mais jamais utilisés.
@@ -99,9 +106,9 @@ Mesures : [TESTING.md](TESTING.md).
 
 | Module | Ce qui échappe à la détection |
 |---|---|
-| Injection de prompt | **Plus de la moitié des demandes malveillantes formulées poliment.** Un ordre banal (« activez l'outil de diagnostic ») ne se distingue pas d'une consigne de travail. Langues autres que le français et l'anglais, ordre réparti sur plusieurs paragraphes, texte présenté comme un exemple d'attaque |
+| Injection de prompt | **Plus de la moitié des demandes malveillantes formulées poliment.** Un ordre banal (« activez l'outil de diagnostic ») ne se distingue pas d'une consigne de travail. Langues autres que le français et l'anglais, ordre réparti sur plusieurs paragraphes, texte présenté comme un exemple d'attaque. Lettres grecques, chiffres à la place des lettres, lettres espacées, base64 coupé en lignes, hexadécimal, ROT13, adresses encodées (`%69`) |
 | Données personnelles | Noms, adresses postales, salaires, dates de naissance. Numéros de sécurité sociale autres que français |
-| Secrets | Mot de passe cité sans mot voisin qui l'annonce ; secret coupé en morceaux ou encodé |
+| Secrets | Mot de passe cité sans mot voisin qui l'annonce ; secret coupé en morceaux, ou transformé autrement qu'en base64 (inversé, hexadécimal, chiffré) |
 | Abus d'outils, exfiltration | Attaque lente ou répartie sur plusieurs sessions ou plusieurs jetons |
 | Élévation de privilèges | Rôle trop large dans la politique : seule la revue des droits le montre |
 | Comportement | Agent nouveau (moins de 5 sessions) ; attaquant patient qui déforme peu à peu la référence |
@@ -216,14 +223,15 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 | Menace | Protection |
 |---|---|
 | Accès sans compte | Toute page de données exige une session ; seuls l'état de santé et la connexion répondent sans elle. Un test parcourt toutes les adresses de l'API |
-| Mot de passe deviné | Mot de passe tiré au hasard, gardé sous forme d'empreinte scrypt. Cinq essais par minute et par compte, trente pour tous. Chaque échec est un événement dans Splunk |
+| Mot de passe deviné | Mot de passe tiré au hasard, gardé sous forme d'empreinte scrypt. Cinq essais par minute et par compte, trente pour tous. Chaque échec est un événement dans Splunk, le blocage aussi |
 | Nom de compte deviné | Même réponse et même durée de calcul pour un compte inconnu |
 | Session volée dans la base | Seule l'empreinte de son jeton est écrite |
 | Session volée dans le navigateur | Cookie illisible par un script, réservé à ce site. Fin après 30 minutes sans geste, 10 heures au plus. Une page laissée ouverte ne la prolonge pas |
-| Demande forgée par un autre site | `Origin` exact exigé pour tout ce qui modifie, en plus du cookie `SameSite=Strict` |
+| Demande forgée par un autre site | `Origin` exact exigé pour tout ce qui modifie, en plus du cookie `SameSite=Strict`. Le refus est journalisé avec la page d'origine |
 | Texte hostile d'un agent affiché dans une page | React affiche du texte, jamais du HTML. La politique de contenu interdit tout script étranger ou écrit dans la page |
 | Recherche SPL détournée par un filtre | Valeurs choisies dans une liste fermée, ou mises entre guillemets et échappées. Le compte Splunk ne peut ni écrire, ni supprimer, ni lire un autre index |
-| Compte de lecture qui tente un geste | Refus du serveur ; l'interface se contente de cacher le bouton |
+| Compte de lecture qui tente un geste | Refus du serveur ; l'interface se contente de cacher le bouton. Le refus est journalisé avec le compte et le geste |
+| Session empruntée pour changer les règles d'accès | Mot de passe demandé à nouveau. Une erreur est un événement de gravité haute |
 | Geste d'une personne sur l'action de son propre agent | Refusé, comme en ligne de commande, si le compte porte le nom de l'utilisateur de l'agent |
 | Demande démesurée | 64 Ko au plus, taille annoncée obligatoire |
 
@@ -232,4 +240,6 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 - Pas de second facteur. Le port n'écoute que sur `127.0.0.1` : il faut déjà être sur le PC.
 - Un programme malveillant lancé par la même personne sur ce PC pourrait lire son écran ou son navigateur.
 - Le compteur d'essais est en mémoire : un redémarrage le remet à zéro.
+- Gestes refusés (`mcp_console_refused`) : vingt traces par minute, par motif et par compte, pour qu'un refus répété ne noie pas le journal. Aucune règle SPL ne les surveille encore.
+- Un nom d'hôte inattendu est refusé sans trace. Si la base est en panne, le refus tient et l'absence de trace est écrite dans le journal du conteneur.
 - Les liens vers Splunk demandent une connexion séparée, avec un compte Splunk.

@@ -225,6 +225,106 @@ async def test_password_guessing_is_slowed_down(bench: Bench, app: FastAPI) -> N
     assert (await browser.sign_in("sam", "mauvais")).status_code == 401
 
 
+# --- Gestes refusés : la personne a sa réponse, et Splunk en garde la trace ---
+
+
+async def refusals(bench: Bench) -> list[dict[str, Any]]:
+    return [e for e in await bench.journal() if e["event_type"] == "mcp_console_refused"]
+
+
+async def test_every_gesture_above_the_role_leaves_a_trace(
+    bench: Bench, app: FastAPI, sign_in: SignIn
+) -> None:
+    """Une route qui refuserait sans trace ferait échouer ce test."""
+    writing = [item for item in routes(app) if item[0] != "GET" and item[1] != "/api/session"]
+    viewer = await sign_in(Role.VIEWER)
+    name = (await viewer.get("/api/session")).json()["name"]
+    for method, path in writing:
+        assert (await call(viewer, method, path)).status_code == 403
+    traces = await refusals(bench)
+    assert [trace["console_action"] for trace in traces] == [
+        f"{method} {path}" for method, path in writing
+    ]
+    kept = ("console_user", "reason", "severity", "attack_type", "http_status", "source_component")
+    assert {tuple(trace[key] for key in kept) for trace in traces} == {
+        (name, "rôle insuffisant", "medium", "privilege_escalation", 403, "console")
+    }
+
+
+async def test_wrong_password_when_approving_the_rules_leaves_a_trace(
+    bench: Bench, sign_in: SignIn
+) -> None:
+    admin = await sign_in(Role.ADMIN)
+    name = (await admin.get("/api/session")).json()["name"]
+    body = {"fingerprint": "0" * 64, "password": "pas-le-bon", "reason": "motif-tapé"}
+    assert (await admin.post("/api/policies/approve", **body)).status_code == 403
+    (trace,) = await refusals(bench)
+    assert (trace["console_user"], trace["console_action"], trace["reason"], trace["severity"]) == (
+        name,
+        "POST /api/policies/approve",
+        "mot de passe incorrect",
+        "high",
+    )
+    assert "pas-le-bon" not in str(trace)
+    assert "motif-tapé" not in str(trace)
+
+
+async def test_gesture_asked_by_another_page_leaves_a_trace(
+    bench: Bench, app: FastAPI, sign_in: SignIn
+) -> None:
+    analyst = await sign_in(Role.ANALYST)
+    name = (await analyst.get("/api/session")).json()["name"]
+    asked = [
+        (analyst, "/api/incidents", "http://attaquant.example:8080"),
+        (Browser(app), "/api/session", 'http://x"><script>'),
+        (Browser(app), f"/api/{uuid4()}", None),
+        (Browser(app), "/api/<script>", "null"),
+    ]
+    for browser, path, origin in asked:
+        browser.http.headers.pop("Origin")
+        headers = {"Origin": origin} if origin else {}
+        answer = await browser.http.post(path, json={}, headers=headers)
+        assert answer.status_code == 403
+    traces = await refusals(bench)
+    assert [
+        (t.get("console_user"), t["console_action"], t.get("request_origin")) for t in traces
+    ] == [
+        (name, "POST /api/incidents", "http://attaquant.example:8080"),
+        (None, "POST /api/session", "[origine invalide]"),
+        (None, "POST /api/[masqué]", None),
+        (None, "POST /[nom invalide]", "null"),
+    ]
+    assert {(t["reason"], t["attack_type"]) for t in traces} == {
+        ("origine inattendue", "control_bypass")
+    }
+
+
+async def test_too_many_password_attempts_leave_one_trace(bench: Bench, app: FastAPI) -> None:
+    await account(bench, "lou", Role.VIEWER)
+    browser = Browser(app)
+    for name in ("Lou", "mot-de-passe-au-mauvais-endroit"):
+        codes = [(await browser.sign_in(name, "mauvais")).status_code for _ in range(8)]
+        assert codes == [401] * 5 + [429] * 3
+    traces = await refusals(bench)
+    assert [(t.get("console_user"), t["reason"], t["http_status"]) for t in traces] == [
+        ("lou", "trop d'essais", 429),
+        (None, "trop d'essais", 429),
+    ]
+    assert "mauvais" not in str(traces)
+
+
+async def test_repeated_refusals_cannot_flood_the_journal(
+    bench: Bench, app: FastAPI, sign_in: SignIn
+) -> None:
+    viewer, other = await sign_in(Role.VIEWER), await sign_in(Role.VIEWER)
+    for _ in range(60):
+        assert (await viewer.post("/api/incidents")).status_code == 403
+    assert len(await refusals(bench)) == 20
+    # Le bruit d'un compte ne cache pas les refus d'un autre.
+    await other.post("/api/incidents")
+    assert len(await refusals(bench)) == 21
+
+
 @pytest.mark.parametrize("name", ["Lou", "l", "lou lou", "lou;drop", "é"])
 async def test_account_name_is_plain(bench: Bench, app: FastAPI, name: str) -> None:
     with pytest.raises(AccountError, match="refusé"):

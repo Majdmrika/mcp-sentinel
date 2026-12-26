@@ -18,6 +18,7 @@ from backend.gateway.approvals import Answer
 from backend.gateway.events import EventType, SecurityEvent
 from backend.gateway.journal import append
 from backend.policy_engine.opa import Rules
+from backend.security_engine.texts import has_invisible
 from backend.services.incidents import Author
 
 MIN_HASH_LENGTH = 12
@@ -30,7 +31,9 @@ class GovernanceError(Exception):
 def printable(value: object) -> str:
     """Neutralise les caractères qui pourraient tromper l'humain ou commander son terminal."""
     return "".join(
-        char if char.isprintable() or char in "\n\t" else f"\\u{ord(char):04x}"
+        char
+        if char in "\n\t" or (char.isprintable() and not has_invisible(char))
+        else f"\\u{ord(char):04x}"
         for char in str(value)
     )
 

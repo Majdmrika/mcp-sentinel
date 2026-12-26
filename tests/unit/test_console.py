@@ -207,13 +207,17 @@ def test_browser_is_told_to_trust_nothing_else(client: TestClient) -> None:
         {"Origin": "https://testserver"},
     ],
 )
-def test_writing_from_another_page_is_refused(client: TestClient, headers: dict[str, str]) -> None:
+def test_writing_from_another_page_is_refused(
+    client: TestClient, headers: dict[str, str], caplog: pytest.LogCaptureFixture
+) -> None:
     body = {"name": "x", "password": "y"}
     with client:
         answer = client.post("/api/session", json=body, headers=headers)
     assert answer.status_code == 403
     assert answer.json() == {"detail": "demande refusée : origine inattendue"}
     assert "content-security-policy" in answer.headers
+    # Pas de base de données ici : le refus tient, et l'absence de trace est elle-même signalée.
+    assert "Refus non journalisé (origine inattendue)" in caplog.text
 
 
 def test_a_huge_request_is_refused_before_it_is_read(client: TestClient) -> None:

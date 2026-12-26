@@ -20,6 +20,22 @@ Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
 
+## Failles trouvées par l'audit (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Tests unitaires et de sécurité | 993 réussis |
+| Tests d'intégration | 218 réussis |
+| Dans Splunk : règles, droits, console, attaques de bout en bout | 123 réussis |
+| Interface | 21 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+
+Chaque faille a d'abord eu son test : 205 échouaient avant la correction. Quinze caractères invisibles sont essayés sur une injection, une clé, un IBAN, une carte, un numéro de sécurité sociale et une adresse externe.
+
+**Pas de nouvelle fausse alerte.** Les mesures sur les textes ordinaires et les 284 documents réels sont identiques avant et après. Sur 866 documents du système, seuls ceux qui contiennent un caractère invisible et un sur six des autres ont été analysés : un passage retiré à tort, qui l'était déjà avant.
+
+**Essai sur une pile jetable reliée au vrai Splunk :** la même injection est retenue en clair comme cachée, et six gestes refusés par la console y sont lisibles avec le compte, le geste et la page d'origine.
+
 ## Résultats de la Phase 12 (2026-12-26)
 
 Tous les tests ont été rejoués sur la version finale.

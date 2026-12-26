@@ -29,6 +29,8 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `source_address` | Adresse réseau de l'appelant | oui |
 | `operator` | Auteur du geste : la personne connectée à la console, ou le nom donné à une commande d'administration | vérifié si `source_component=console`, sinon déclaré |
 | `console_user` | Compte de la console concerné. Vide si le nom essayé n'existe pas | vérifié |
+| `console_action` | Geste refusé par la console : méthode et route, comme `POST /api/policies/approve`. Origine inattendue : l'adresse demandée, réduite à des caractères sûrs | vérifié, sauf si l'origine est inattendue |
+| `request_origin` | Page web qui a demandé ce geste à la place de la console | **non** |
 | `declared_client` | Nom que l'agent se donne | **non** |
 | `client_trace_id` | Identifiant de trace fourni par l'agent | **non** |
 

@@ -245,3 +245,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 11 faite : mesures refaites par une commande, une fuite trouvée et corrigée, [rapport de validation](VALIDATION.md) |
 | 2026-12-26 | Phase 12 faite : documentation, captures et vidéo |
 | 2026-12-26 | Publication autorisée par l'utilisateur : dépôt public, licence MIT |
+| 2026-12-26 | Audit complet demandé par l'utilisateur. Trois failles corrigées : injection et données sensibles cachées par des caractères invisibles, gestes refusés sans trace ([détail](CHANGELOG.md)) |
