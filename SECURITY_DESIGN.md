@@ -1,6 +1,6 @@
 # MCP Sentinel – Conception de la sécurité
 
-> Statut : appliqué jusqu'à la Phase 11.
+> Statut : appliqué.
 
 ## 1. Biens à protéger
 

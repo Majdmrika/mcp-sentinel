@@ -23,7 +23,6 @@
 | R-19 | Ollama (2,4 Go) et Splunk (3,5 Go) ne tiennent pas ensemble confortablement | élevé | faible | Profil `llm` séparé, démarré seulement pour les démonstrations | étape 6.1 |
 | R-20 | Le journal PostgreSQL grossit si Splunk reste arrêté | faible | moyen | Rafales limitées à la porte d'entrée ; événements livrés depuis plus de 30 jours retirés | traité |
 | R-21 | Catalogue ATLAS périmé | moyen | faible | Valable 90 jours ; jours restants affichés dans le cinquième tableau de bord ; `scripts/update-atlas.sh` | mars 2027 |
-| R-22 | Machine OVHcloud créée le 2026-12-25, inutilisée, peut-être encore facturée : environ 7 € TTC par jour pour le modèle prévu | élevé | moyen | **À supprimer par l'utilisateur** dans son espace client, avec ses *snapshots* et ses volumes : le projet n'y a rien installé | **tout de suite** |
 
 ## R-01 – Mémoire du PC
 

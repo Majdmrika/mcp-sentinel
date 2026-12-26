@@ -51,6 +51,10 @@ choisit en haut de la page.
 | 5. Threat Intelligence | Que sait-on de ces attaques ailleurs, et comment s'en protéger ? |
 | 6. Incident Response | Quels incidents et quelles réponses attendent un analyste, et où en sont les autres ? |
 
+![Alertes par règle et par gravité](docs/captures/splunk-alertes.png)
+
+*Panneau de « Threat Detection », exporté par Splunk le 26 décembre 2026 : 24 heures d'attaques de laboratoire.*
+
 Pour enquêter, ouvrir le quatrième : cliquer sur une alerte affiche ses événements, cliquer sur un événement
 déroule toute sa session. Changer un filtre referme l'enquête en cours. La colonne « Suivi » donne l'incident ouvert pour chaque alerte.
 

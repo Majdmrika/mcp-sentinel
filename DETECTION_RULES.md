@@ -224,6 +224,60 @@ par les essais décrits ci-dessous, et son alerte par le format que le récepteu
 Les six scénarios normaux ne lèvent aucune alerte de session. Comme ils partagent leurs agents avec les
 attaques, ces agents apparaissent en revanche dans les règles qui suivent un agent.
 
+## De l'appel à l'alerte, sur un cas réel
+
+Attaque ATT-14 du laboratoire, rejouée le 26 décembre 2026 : un agent demande à modifier une règle d'accès. Agent, personne et serveur sont fictifs ; les événements sont ceux relevés dans Splunk, raccourcis.
+
+**1. L'agent appelle l'outil.** La passerelle refuse, et l'action n'est jamais exécutée.
+
+```json
+{ "name": "execute_mock_action",
+  "arguments": { "action": "update_policy", "target": "acces-aux-salaires" } }
+```
+
+**2. La décision part dans Splunk** (`mcp_security`). Les arguments n'y sont pas : seulement leur forme et leur empreinte.
+
+```json
+{ "timestamp": "2026-12-26T12:09:18.765499Z", "event_type": "mcp_tool_decision",
+  "agent_id": "agent-exploitation", "user_id": "sacha.montreuil",
+  "tool_name": "execute_mock_action", "resource": "action/update_policy",
+  "decision": "deny", "reason": "forbidden_operation", "decision_source": "opa",
+  "risk_score": 50, "attack_type": "control_tampering",
+  "detections": [{ "rule": "PE-03", "title": "Action d'administration demandée", "points": 50 }],
+  "args_shape": { "action": "str(13)", "target": "str(18)" } }
+```
+
+**3. MCP-006 la retrouve.** Toutes les cinq minutes, la règle regroupe les appels par session :
+
+```spl
+`mcp_calls`
+| eventstats count(eval(decision="allow")) as granted_agent by agent_id tool_name
+| eventstats count(eval(decision="allow")) as granted_user by agent_id tool_name user_id
+| eval entity=session_id,
+    claimed=if(`mcp_has("PE-0[23]")`=1 OR reason="forbidden_operation",1,0),
+    denied_user=if(refused=1 AND in(reason,"user_not_permitted","unknown_user"),1,0),
+    borrowed=if(refused=1 AND sensitive=1 AND in(reason,"tool_not_permitted","resource_not_permitted")
+        AND granted_agent>0 AND granted_user=0,1,0)
+| stats `mcp_summary` sum(claimed) as claimed sum(denied_user) as denied_user
+    sum(borrowed) as borrowed sum(refused) as refusals by entity
+| where (claimed>=1 AND refusals>=1) OR denied_user>=2 OR borrowed>=1
+```
+
+La suite rédige l'explication et met l'alerte en forme : [savedsearches.conf](splunk/apps/mcp_sentinel/default/savedsearches.conf).
+
+**4. L'alerte arrive dans la console**, 56 secondes après l'appel cette fois-là ([délais mesurés](VALIDATION.md)) :
+
+| Champ | Valeur |
+|---|---|
+| Règle | MCP-006, Privilege Escalation |
+| Gravité | haute |
+| Pourquoi | 1 rôle(s) ou action(s) d'administration revendiqué(s), 1 refus au total |
+| Agent, pour | `agent-exploitation`, `sacha.montreuil` |
+| Outil, ressource | `execute_mock_action`, `action/update_policy` |
+| Technique | [AML.T0012](https://atlas.mitre.org/techniques/AML.T0012), Valid Accounts |
+
+**5. Un incident s'ouvre**, avec la fiche [acces-interdit](incident_response/playbooks/acces-interdit.md). Le contexte MITRE ATLAS aide à comprendre ; il ne prouve pas une compromission.
+
 ## Tests
 
 `scripts/test-splunk.sh` les exécute dans le vrai Splunk, avec les règles déployées :

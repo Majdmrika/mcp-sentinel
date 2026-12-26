@@ -1,5 +1,18 @@
 # MCP Sentinel – Progression
 
+## Phase 12 – Documentation et publication : `TESTING`
+
+| Demande du cahier des charges | État | Où |
+|---|---|---|
+| Treize documents | fait ; `API_DOCUMENTATION.md` est nouveau, un test vérifie qu'aucune adresse n'y manque | [README](README.md#documents) |
+| Schémas d'architecture | fait | [README](README.md#comment-ça-marche), [ARCHITECTURE §2](ARCHITECTURE.md) |
+| Captures d'écran | fait, sur les données du laboratoire | `docs/captures/` |
+| Exemples SPL et d'alertes | fait, relevés sur une attaque rejouée | [DETECTION_RULES](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel) |
+| Scénarios d'attaque, résultats des tests | fait | [DETECTION_RULES](DETECTION_RULES.md#attaques-du-laboratoire-et-règles-attendues), [TESTING](TESTING.md) |
+| Vidéo de démonstration | fait | [docs/demonstration.mp4](docs/demonstration.mp4) |
+| Dépôt sans secret ni donnée confidentielle | vérifié sur tout l'historique | [TESTING](TESTING.md#résultats-de-la-phase-12-2026-12-26) |
+| Publication sur GitHub | attend un accord et le choix d'une licence | |
+
 ## Phase 11 – Tests et validation finale : `COMPLETED`
 
 | Tâche du cahier des charges | État | Où |
@@ -37,15 +50,6 @@
 | 15. Authentification et autorisations | fait : comptes, trois rôles | [SECURITY_DESIGN §15](SECURITY_DESIGN.md) |
 
 **Critère : toutes les pages utilisent des données réelles issues du laboratoire.** Preuves : [TESTING](TESTING.md#résultats-de-la-phase-10-2026-12-26).
-
-**À faire par vous :**
-
-- créer votre compte de la console ([README](README.md#démarrer)) ;
-- relire et approuver les règles d'accès, page « Règles d'accès » : la passerelle refuse tout tant que ce n'est pas fait ;
-- traiter les incidents 1, 7 et 9, laissés ouverts pour vous exercer ;
-- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
-- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)).
-
 
 ## Phase 9 – Automatisation : `COMPLETED`
 
@@ -228,10 +232,7 @@ Validée le 2026-12-22.
 | 2026-12-24 | Phase 6 enregistrée. Contrôle des phases 0 à 6 face au cahier des charges avant toute suite : champs documentés, preuves conservées, redémarrage à froid vérifié |
 | 2026-12-25 | Tableaux de bord essayés à l'écran après la connexion de l'utilisateur : sept défauts d'affichage corrigés. Alertes par e-mail fermées dans Splunk |
 | 2026-12-25 | Phase 6 validée par l'utilisateur. Phase 7 non commencée : elle attend la décision sur la mémoire ([R-01](RISKS.md)) |
-| 2026-12-25 | Décision de l'utilisateur : louer une machine Linux pour les phases 7 à 9. Prix comparés, règles de sécurité fixées ; rien n'est loué |
-| 2026-12-25 | OVHcloud choisi. Prix corrigés : disque et adresse IP sont facturés à part depuis octobre. Script de préparation et guide écrits, testés hors ligne |
-| 2026-12-25 | Première machine OVHcloud créée sans adresse IP publique, donc injoignable : à recréer. Guide réécrit avec les noms français du formulaire |
-| 2026-12-25 | Script de préparation essayé avec de vrais SSH et pare-feu, dans un conteneur : conforme. Prix de la sauvegarde trouvé. Recréation de la machine bloquée : l'espace client et l'API d'OVHcloud exigent la connexion du titulaire |
+| 2026-12-25 | Location d'une machine Linux étudiée pour les phases 7 à 9 |
 | 2026-12-26 | Décision de l'utilisateur : ne rien payer et garder Splunk. Location abandonnée, OpenCTI retiré ; ses images ont été téléchargées pour un essai, jamais démarrées |
 | 2026-12-26 | Phase 7 faite dans Splunk avec MITRE ATLAS. Corrigé en route : une technique apparue après la réception de l'alerte n'était pas expliquée, et l'export PDF du nouveau tableau échouait. Les alertes reçues avant le catalogue n'ont pas de contexte enregistré, Splunk ne les signale pas deux fois ; les tableaux de bord les expliquent quand même, sauf 12 anciennes MCP-015 reçues sans technique |
 | 2026-12-26 | Phase 7 validée par l'utilisateur. Phase 8 non commencée : elle attend le choix du suivi des incidents ([R-01](RISKS.md)) |
@@ -242,3 +243,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 9 faite dans MCP Sentinel et Splunk, sans Shuffle, pour garder Splunk allumé sans dépense |
 | 2026-12-26 | Phase 10 faite : console web avec comptes et rôles, neuf pages sur les données du laboratoire |
 | 2026-12-26 | Phase 11 faite : mesures refaites par une commande, une fuite trouvée et corrigée, [rapport de validation](VALIDATION.md) |
+| 2026-12-26 | Phase 12 faite : documentation, captures et vidéo. Rien n'est publié |

@@ -20,6 +20,23 @@ Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
 
+## Résultats de la Phase 12 (2026-12-26)
+
+Tous les tests ont été rejoués sur la version finale.
+
+| Contrôle | Résultat |
+|---|---|
+| Tests unitaires et de sécurité | 726 réussis |
+| Tests d'intégration | 213 réussis |
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, recherches de la console dans Splunk | 39 réussis |
+| De bout en bout : attaques, incidents, automatisation, tableaux de bord | 38 réussis |
+| Interface | 21 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+| Secrets, sur tout l'historique Git | aucun |
+
+Nouveaux tests : chaque adresse de la console est documentée avec son rôle, aucun lien local n'est mort, et la console ne montre plus « – » pour une décision qu'elle n'a pas encore lue dans Splunk.
+
 ## Résultats de la Phase 11 (2026-12-26)
 
 | Contrôle | Résultat |

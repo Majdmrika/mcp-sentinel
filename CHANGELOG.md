@@ -2,6 +2,14 @@
 
 ## [Non publié]
 
+### Phase 12 – Documentation (2026-12-26)
+
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md) : appeler la passerelle et la console. Un test échoue si une adresse ou un rôle n'y est pas.
+- Une attaque suivie [de l'appel à l'alerte](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel), avec les vrais événements.
+- Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4), sur les données du laboratoire.
+- **Corrigé dans la console :** une décision pas encore lue dans Splunk s'affichait comme une absence de décision.
+- Console : la mention « sans incident » ne dépasse plus du tableau des alertes.
+
 ### Phase 11 – Validation (2026-12-26)
 
 - [Rapport de validation](VALIDATION.md) : fausses alertes, attaques manquées, délais de blocage et de détection, agent IA attaqué avec et sans MCP Sentinel, comparaison avec NeMo Guardrails.

@@ -24,4 +24,4 @@ Appartenir au groupe `docker` équivaut à être root dans Ubuntu. Le compte `se
 
 ## Signaler une faille
 
-Le dépôt n'est pas publié. L'adresse de contact sera ajoutée avant la Phase 12.
+Ne pas ouvrir de ticket public : passer par le signalement privé de GitHub, onglet **Security**, **Report a vulnerability**. Décrire la version, les étapes et l'effet, sans joindre de vrai secret.
