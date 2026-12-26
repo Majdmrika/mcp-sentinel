@@ -105,7 +105,8 @@ des empreintes, des types, des tailles et des constats.
 reconnue, Splunk affiche son nom, le but de l'attaquant, les cas réels publiés et les parades. Les textes sont
 ceux de MITRE, en anglais. **C'est un contexte pour comprendre, pas une preuve de compromission.**
 
-- Les tableaux de bord lisent le catalogue du jour : les anciennes alertes sont expliquées aussi.
+- Les tableaux de bord lisent le catalogue du jour : les anciennes alertes sont expliquées aussi, sauf les
+  MCP-015 d'avant le 2026-12-26, qui n'enregistraient aucune technique.
 - `mcp_threat_intel` garde ce que l'on savait à la réception de l'alerte. Celles d'avant le
   2026-12-26 n'y sont pas : Splunk ne signale pas deux fois la même alerte.
 - Le catalogue vaut 90 jours. Ensuite il sert encore, avec l'état « périmé ».

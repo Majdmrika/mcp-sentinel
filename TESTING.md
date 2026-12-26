@@ -39,7 +39,7 @@ Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `e
 
 **Limites :**
 
-- 158 alertes reçues avant le catalogue n'ont pas de contexte enregistré. Les tableaux de bord les expliquent quand même.
+- 158 alertes reçues avant le catalogue n'ont pas de contexte enregistré. Les tableaux de bord les expliquent quand même, sauf 12 alertes MCP-015, reçues sans aucune technique.
 - Le nouveau tableau a été relu dans son export PDF, avec de vraies alertes. Ses clics ont été vérifiés par les recherches qu'ils lancent, pas à l'écran : Splunk Web demande un mot de passe.
 
 ## Résultats de la Phase 6 (2026-12-24)
