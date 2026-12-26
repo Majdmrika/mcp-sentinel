@@ -195,7 +195,7 @@ describe("navigation", () => {
     });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Messages 5" }));
-    expect(screen.getByText(/3 messages plus anciens/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/3 messages plus anciens/)).toBeVisible());
     fireEvent.click(screen.getByRole("button", { name: "Marquer ces messages comme lus" }));
     await waitFor(() =>
       expect(calls.find(({ method }) => method === "POST")?.body).toEqual({ since: 4, up_to: 9 }),

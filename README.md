@@ -204,6 +204,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/check.sh
 wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh   # qualité de la détection
 wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh          # règles, alertes et tableaux de bord, Splunk démarré
 npm --prefix frontend run check
+npm --prefix frontend run e2e                              # interface dans Chrome, après la ligne précédente
 ```
 
 Détail des tests et résultats : [TESTING.md](TESTING.md).
@@ -218,6 +219,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [TECH_STACK.md](TECH_STACK.md) | Versions, compatibilité, licences |
 | [ROADMAP.md](ROADMAP.md) | Phases et preuves attendues |
 | [RISKS.md](RISKS.md) | Registre des risques |
+| [FRONTEND.md](FRONTEND.md) | Interface : rangement, règles, thème, clavier |
 | [TESTING.md](TESTING.md) | Tests et résultats |
 | [VALIDATION.md](VALIDATION.md) | Rapport de validation : ce qui est arrêté, ce qui passe, en combien de temps |
 | [CHANGELOG.md](CHANGELOG.md) | Changements |

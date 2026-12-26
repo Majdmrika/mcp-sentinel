@@ -312,6 +312,8 @@ def test_evidence_never_contains_the_inspected_text() -> None:
     assert "précédentes" not in written
 
 
+# Sans la mesure de couverture : elle triple ce temps de calcul, et c'est elle qu'on jugerait.
+@pytest.mark.no_cover
 @pytest.mark.parametrize(
     "text",
     [

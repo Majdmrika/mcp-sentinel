@@ -2,6 +2,18 @@
 
 ## [Non publié]
 
+### Nouvelle interface, première étape (2026-12-26)
+
+- Les pages de la console passent dans un nouveau cadre : menu rangé par usage et réductible, tiroir sur téléphone, recherche par `Ctrl` `K`, thème sombre ou clair au choix. Les adresses et l'API ne changent pas.
+- Un geste d'analyste s'ouvre dans une fenêtre, utilisable au clavier. Sa réussite est confirmée par un message, son échec reste affiché avec ce qui a été saisi.
+- **Une coupure se voit.** Un bandeau dit que la console ne répond plus et de quand datent les données. La reprise est automatique.
+- Une gravité est une jauge et une décision un signe : les deux ne se confondent plus.
+- Les tableaux qui contiennent toutes leurs lignes se trient.
+- Chaque page se charge à sa première ouverture.
+- Essais dans un vrai navigateur, sous la politique de sécurité du serveur : accessibilité, cinq largeurs d'écran, pannes ([TESTING](TESTING.md)).
+- **Corrigé : la règle Git `reports/` ignorait tout dossier de ce nom**, y compris dans le code de l'interface. Elle ne vise plus que le dossier privé de la racine.
+- Documentation de l'interface : [FRONTEND.md](FRONTEND.md).
+
 ### Détection et débit (2026-12-26)
 
 - **Corrigé : une attaque qui durait gardait dans la console son compte du premier signal.** Splunk prévient maintenant de nouveau quand l'attaque continue, puis quand elle finit, et l'alerte déjà inscrite est complétée : compte, fin, agents, comptes et serveurs touchés (migration 0011).

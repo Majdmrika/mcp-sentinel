@@ -14,11 +14,32 @@
 | Agent IA attaqué, sans puis avec MCP Sentinel | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh agent` | 12 min, Splunk démarré |
 | Comparaison avec NeMo Guardrails | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh guardrails` | 5 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
-| Interface | `npm --prefix frontend run check` | 10 s |
+| Interface : style, types, tests unitaires, construction | `npm --prefix frontend run check` | 10 s |
+| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 45 s |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Interface, première étape (2026-12-26)
+
+Les essais se font dans le Chrome du PC, avec la politique de sécurité lue dans `backend/api/security.py`. Chacun échoue à la première erreur du navigateur ou infraction à cette politique.
+
+| Contrôle | Données fictives | Vraie console |
+|---|---|---|
+| 14 adresses : affichage, accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement à 390, 768, 1280, 1920 et 2560 px | réussi | réussi |
+| Recherche, menu, tiroir du téléphone, thème, impression | réussi | réussi |
+| Premier écran sous 200 Ko de JavaScript compressé | 190 Ko (89 avant) | réussi |
+| Gestes d'analyste au clavier, mot de passe refusé, compte en lecture, filtres, tri | réussi | non joué : ces essais simulent les réponses |
+| Panne de la base, page absente, session finie | réussi | non joué, pour la même raison |
+| Coupure du serveur, puis reprise | réussi | réussi : serveur arrêté 34 s |
+| Prendre en charge, noter et clore un incident | – | réussi : trois lignes dans la base |
+
+Au total : 32 essais sur les données fictives, 21 sur la vraie console, 23 tests unitaires. La vraie console était une pile jetable, avec son propre PostgreSQL et 561 alertes relues dans Splunk. Pour rejouer ces essais ailleurs : `CONSOLE_URL`, `CONSOLE_NAME`, `CONSOLE_PASSWORD_FILE`, `CONSOLE_INCIDENT`, `CONSOLE_ALERT` et `CONSOLE_INCIDENT_TO_CLOSE`. **Ce dernier essai clôt l'incident pour de vrai.**
+
+Défauts que seul le navigateur a montrés, corrigés : sur téléphone, un lien du menu manqué parce que le menu bougeait pendant le clic ; des textes longs qui élargissaient la page ; le tableau des alertes coupé à 1280 px, visible seulement avec les vrais noms d'agents.
+
+Corrigé aussi : le test qui chronomètre le moteur face à un texte hostile échouait par moments. La mesure de couverture portait un calcul de 1,3 s à 4,6 s, pour une limite de 5. Elle est suspendue pour ce test ; la limite ne change pas.
 
 ## Détection et débit (2026-12-26)
 

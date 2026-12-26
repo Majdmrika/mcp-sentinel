@@ -1,5 +1,7 @@
 /** Seule porte vers le serveur. Le navigateur ne connaît ni Splunk ni la base de données. */
 
+import { answered, silent } from "./connection";
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -35,8 +37,10 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
     });
   } catch {
+    silent();
     throw new ApiError(0, "La console ne répond pas.");
   }
+  answered();
   if (response.status === 204) return undefined as T;
   const content: unknown = await response.json().catch(() => null);
   if (response.ok && content !== null) return content as T;

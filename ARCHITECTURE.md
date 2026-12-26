@@ -161,11 +161,13 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-51 | Comptes créés en ligne de commande, sans inscription ni mot de passe par défaut | Personne ne peut se donner un accès depuis le navigateur. Le premier compte suppose un accès au PC |
 | ADR-52 | Approuver des règles et lever une quarantaine demandent le rôle `admin` ; approuver des règles redemande aussi le mot de passe | Ce sont les deux gestes qui rouvrent un accès. Une session laissée ouverte ne suffit pas à changer les règles |
 | ADR-53 | La console et les commandes appellent les mêmes fonctions (`backend/services`) | Mêmes refus, même journal, quel que soit le chemin |
-| ADR-54 | Ni React Router, ni TanStack Query, ni Recharts | Neuf pages, des lectures simples et deux formes de graphique : environ 300 lignes suffisent, sans dépendance de plus à surveiller |
+| ADR-54 | Ni React Router, ni TanStack Query, ni Recharts. Remplacé en partie par l'ADR-59 | Neuf pages, des lectures simples et deux formes de graphique : environ 300 lignes suffisent, sans dépendance de plus à surveiller |
 | ADR-55 | Une recherche ne rend que les documents que l'agent pourrait lire lui-même, selon les mêmes règles d'OPA | Le droit de chercher ne doit pas devenir le droit de tout lire. Les autres documents sont retirés sans le dire à l'agent : le lui dire révélerait qu'ils contiennent le mot cherché |
 | ADR-56 | Splunk prévient de nouveau quand l'état d'une attaque change (`alert_state`), et non à chaque passage de la règle | Splunk efface les résultats qu'il tait : relire la dernière exécution d'une règle ne montre donc pas qu'une attaque continue (constaté sur Splunk 10.6) |
 | ADR-57 | Une seule analyse de contenu à la fois dans la passerelle, avec un tour par agent | Les analyses en parallèle se gênent dans un même processus Python : 172 par seconde l'une après l'autre, 15 avec dix à la fois. Un agent bavard ne prend pas le tour des autres |
 | ADR-58 | La passerelle reste un processus unique | Ses quotas et ses compteurs sont en mémoire : plusieurs processus les compteraient chacun de leur côté, et les limites seraient plus larges qu'annoncé |
+| ADR-59 | Interface sur Base UI, TanStack Query et TanStack Table, sans changer la politique du navigateur | Fenêtres, listes et menus accessibles au clavier sont longs à écrire juste. Ces bibliothèques ont été essayées sous la politique stricte avant d'être retenues : aucune infraction. Toujours pas de React Router : l'historique du navigateur suffit |
+| ADR-60 | L'interface est essayée dans un vrai navigateur, avec la politique lue dans le code du serveur | Un test unitaire ne voit ni un débordement, ni un contraste trop faible, ni un script bloqué |
 
 ## 5. Sessions et corrélation
 
@@ -292,11 +294,11 @@ Les données vivent dans des volumes nommés (ext4), jamais sur `/mnt/c`.
 | `splunk/documentation/` | Dictionnaire des champs seulement ; le reste dans [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) et [DETECTION_RULES.md](DETECTION_RULES.md) | Un seul endroit à tenir à jour |
 | – | `splunk/apps/mcp_sentinel_server/` | Réglages du serveur (HEC, rôles, chiffrement), séparés de l'application que voit l'analyste |
 | `splunk/app/local/` | Exclu de Git | Contient les secrets et la configuration locale |
-| `frontend/{components,pages,services}` | Sous `frontend/src/` | Convention Vite et TypeScript |
+| `frontend/{components,pages,services}` | Sous `frontend/src/`, les pages dans `features/<domaine>/` | Convention Vite et TypeScript. Une page et ce qui ne sert qu'à elle restent ensemble |
 | – | `tools/requirements/` | Environnements isolés de Semgrep et de l'agent de laboratoire |
 | `laboratory/normal_scenarios/` | Ajouté à côté de `attack_scenarios/` | Les témoins négatifs des règles de détection |
 | `infrastructure/compose/` | Un seul `docker-compose.yml` à la racine, avec profils | Un fichier par profil dupliquerait les réseaux et les secrets |
-| `frontend/dashboard/` | Regroupé avec `frontend/src/pages/` | Le tableau de bord est une page |
+| `frontend/dashboard/` | Regroupé dans `frontend/src/features/overview/` | Le tableau de bord est une page |
 | – | `infrastructure/postgres/` | Création du rôle applicatif |
 
 Un fichier `.gitkeep` marque les dossiers dont la phase n'a pas commencé.

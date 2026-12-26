@@ -247,3 +247,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Publication autorisée par l'utilisateur : dépôt public, licence MIT |
 | 2026-12-26 | Audit complet demandé par l'utilisateur. Trois failles corrigées : injection et données sensibles cachées par des caractères invisibles, gestes refusés sans trace ([détail](CHANGELOG.md)) |
 | 2026-12-26 | Deuxième lot de l'audit demandé par l'utilisateur : alertes qui suivent une attaque qui dure, huit règles de plus, battements des services, débit de la passerelle, listes page par page ([détail](CHANGELOG.md)) |
+| 2026-12-26 | Refonte de l'interface demandée par l'utilisateur. Étape 1 sur 3 faite : nouveau cadre, thème, recherche, coupures visibles, essais dans un vrai navigateur ([détail](CHANGELOG.md)). Restent les nouveaux écrans (étape 2), puis l'enquête, les graphiques et de nouvelles captures (étape 3) : celles de `docs/captures` montrent encore l'ancienne interface |
