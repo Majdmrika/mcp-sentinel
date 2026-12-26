@@ -29,7 +29,7 @@ from backend.database.engine import build_engine
 from backend.database.models import SplunkAlert
 from backend.gateway.events import EventType, SecurityEvent, Severity
 from backend.gateway.journal import append
-from backend.integrations.atlas.catalogue import Catalogue
+from backend.integrations.atlas.catalogue import Catalogue, load_catalogue
 from backend.integrations.splunk.config import load_receiver_settings
 from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
 from backend.services import incidents
@@ -90,15 +90,6 @@ class Alert(BaseModel):
 
 def _only[T](values: list[T]) -> T | None:
     return values[0] if len(values) == 1 else None
-
-
-def load_catalogue() -> Catalogue:
-    try:
-        return Catalogue.load()
-    except (OSError, ValueError) as error:
-        # Une alerte sans contexte vaut mieux qu'une alerte perdue.
-        logger.error("Catalogue ATLAS illisible, alertes sans contexte : %s", type(error).__name__)
-        return Catalogue(None)
 
 
 def _contexts(

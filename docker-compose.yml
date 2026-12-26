@@ -51,6 +51,7 @@ services:
       - sentinel_gateway_password
       - sentinel_shipper_password
       - sentinel_alerts_password
+      - sentinel_console_password
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -73,9 +74,21 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Console SOC : interface et API. Seul service, avec Splunk Web, que le navigateur peut joindre.
   backend:
     <<: *backend
-    networks: [data, edge]
+    environment:
+      SENTINEL_ENVIRONMENT: ${SENTINEL_ENVIRONMENT:-development}
+      SENTINEL_DATABASE_HOST: postgres
+      SENTINEL_DATABASE_NAME: sentinel
+      SPLUNK_VERIFY_TLS: ${SPLUNK_VERIFY_TLS:-true}
+    # Ses propres comptes : lecture, et les seuls gestes permis à un humain (migration 0010).
+    secrets:
+      - source: sentinel_console_password
+        target: sentinel_database_password
+      - splunk_console_password
+      - splunk_ca
+    networks: [data, control, siem, console]
     ports: ["127.0.0.1:8200:8200"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -201,6 +214,7 @@ services:
     secrets:
       - splunk_admin_password
       - splunk_reader_password
+      - splunk_console_password
       - splunk_ca
       - source: splunk_hec_inputs
         target: /opt/splunk/etc/apps/mcp_sentinel_server/local/inputs.conf
@@ -411,7 +425,6 @@ networks:
   console:
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
-  edge: {}
   download: {}
 
 volumes:
@@ -443,3 +456,7 @@ secrets:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_alerts_password
   splunk_reader_password:
     file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_reader_password
+  sentinel_console_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/sentinel_console_password
+  splunk_console_password:
+    file: ${SENTINEL_SECRETS_DIR:?lancer scripts/setup-dev.sh}/splunk_console_password

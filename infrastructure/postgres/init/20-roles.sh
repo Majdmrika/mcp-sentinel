@@ -7,7 +7,7 @@ set -euo pipefail
 # Pendant l'initialisation, l'image fournit déjà PGPASSWORD.
 export PGPASSWORD="${PGPASSWORD:-$(cat /run/secrets/postgres_superuser_password)}"
 
-for service in gateway shipper alerts; do
+for service in gateway shipper alerts console; do
     export ROLE_PASSWORD_FILE="/run/secrets/sentinel_${service}_password"
     psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres \
         --set=database="${SENTINEL_DATABASE_NAME:-sentinel}" --set=role="sentinel_$service" <<'SQL'

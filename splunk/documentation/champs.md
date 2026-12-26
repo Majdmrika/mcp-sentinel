@@ -27,7 +27,8 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `token_id` | Référence du jeton, jamais le jeton | oui |
 | `session_id` | Session attribuée par la passerelle | oui |
 | `source_address` | Adresse réseau de l'appelant | oui |
-| `operator` | Nom donné par la personne qui a lancé une commande d'administration | déclaré, non vérifié |
+| `operator` | Auteur du geste : la personne connectée à la console, ou le nom donné à une commande d'administration | vérifié si `source_component=console`, sinon déclaré |
+| `console_user` | Compte de la console concerné. Vide si le nom essayé n'existe pas | vérifié |
 | `declared_client` | Nom que l'agent se donne | **non** |
 | `client_trace_id` | Identifiant de trace fourni par l'agent | **non** |
 

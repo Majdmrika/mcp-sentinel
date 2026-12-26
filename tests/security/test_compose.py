@@ -63,11 +63,12 @@ def test_gateway_is_the_only_passage_to_the_mcp_server() -> None:
         assert set(SERVICES[name]["networks"]) <= {"lab_agents", "llm"}
 
 
-def test_only_the_gateway_and_a_human_reach_the_policy_engine() -> None:
+def test_only_the_gateway_and_humans_reach_the_policy_engine() -> None:
     members = {
         name for name, service in SERVICES.items() if "control" in service.get("networks", [])
     }
-    assert members == {"opa", "gateway", "admin"}
+    # « backend » montre les règles à un humain et transmet son accord.
+    assert members == {"opa", "gateway", "admin", "backend"}
     assert SERVICES["opa"]["networks"] == ["control"]
 
 
@@ -123,6 +124,16 @@ def test_splunk_can_be_visited_but_cannot_reach_the_internet() -> None:
     assert options["com.docker.network.bridge.enable_ip_masquerade"] == "false"
 
 
+def test_the_console_can_be_visited_but_cannot_reach_the_internet() -> None:
+    service = SERVICES["backend"]
+    assert service["ports"] == ["127.0.0.1:8200:8200"]
+    # Tous ses réseaux sont internes, sauf celui d'où vient le navigateur, sans sortie possible.
+    outside = {
+        name for name in service["networks"] if not COMPOSE["networks"][name].get("internal")
+    }
+    assert outside == {"console"}
+
+
 def test_only_the_reader_accepts_the_splunk_contract() -> None:
     """Le dépôt ne doit jamais accepter un contrat à la place de la personne qui l'utilise."""
     environment = SERVICES["splunk"]["environment"]
@@ -143,8 +154,9 @@ def test_detection_rules_cannot_be_changed_from_splunk() -> None:
     [
         ("shipper", ["sentinel_shipper_password", "splunk_hec_token", "splunk_ca"]),
         ("alerts", ["sentinel_alerts_password", "splunk_reader_password", "splunk_ca"]),
+        ("backend", ["sentinel_console_password", "splunk_console_password", "splunk_ca"]),
     ],
 )
-def test_splunk_services_hold_only_their_own_secrets(name: str, expected: list[str]) -> None:
+def test_services_hold_only_their_own_secrets(name: str, expected: list[str]) -> None:
     secrets = SERVICES[name]["secrets"]
     assert [item if isinstance(item, str) else item["source"] for item in secrets] == expected

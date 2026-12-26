@@ -30,6 +30,10 @@ splunk:
     sentinel_reader:
       password: /run/secrets/splunk_reader_password
       roles: [mcp_reader]
+    # Compte de la console : ses recherches se limitent aux index du projet.
+    sentinel_console:
+      password: /run/secrets/splunk_console_password
+      roles: [mcp_console]
   # Port de réception des agents Splunk : inutilisé ici.
   s2s:
     enable: false

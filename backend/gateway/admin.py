@@ -17,12 +17,12 @@ ni se fabriquer un jeton, ni lever une quarantaine, ni s'accorder une approbatio
   incidents ACTION             suit les incidents : list, show, take, note, close, reopen, open
   responses ACTION             réponses préparées par l'automatisation : list, approve, refuse
   notifications                messages à l'analyste
+  users ACTION                 comptes de la console : list, create, reset, disable, enable
   approve-catalog              affiche les définitions actuelles du serveur, à relire avant usage
 """
 
 import argparse
 import asyncio
-import difflib
 import json
 import sys
 from collections.abc import AsyncIterator
@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from backend.core.config import DOCKER_SECRETS_DIR
 from backend.core.verdicts import Reason
 from backend.database.engine import build_engine
-from backend.database.models import AgentSession, DeliveryStatus, OutboxEvent, ToolQuarantine
+from backend.database.models import AgentSession, DeliveryStatus, OutboxEvent
 from backend.gateway import approvals, tokens
 from backend.gateway.catalog import Catalog, load_catalog
 from backend.gateway.config import GatewaySettings
@@ -45,14 +45,17 @@ from backend.gateway.inventory import load_inventory
 from backend.gateway.journal import append
 from backend.gateway.upstream import Upstream
 from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError, Rules
-from backend.services import incident_desk
-from backend.services.incidents import IncidentError
+from backend.services import accounts, governance, incident_desk
+from backend.services.accounts import AccountError, Role
+from backend.services.governance import GovernanceError, printable
+from backend.services.incidents import Author, IncidentError
 
-MIN_HASH_LENGTH = 12
+# Demande impossible ; le message est destiné à l'opérateur.
+AdminError = GovernanceError
 
 
-class AdminError(Exception):
-    """Demande impossible ; le message est destiné à l'opérateur."""
+def _author(settings: GatewaySettings, operator: str) -> Author:
+    return Author(operator, "gateway_admin", settings.environment)
 
 
 def _event(settings: GatewaySettings, event_type: EventType, **fields: object) -> SecurityEvent:
@@ -137,30 +140,7 @@ async def revoke_tokens(
 async def release_tool(
     engine: AsyncEngine, settings: GatewaySettings, tool: str, operator: str, reason: str
 ) -> None:
-    async with engine.begin() as connection:
-        released = (
-            await connection.execute(
-                update(ToolQuarantine)
-                .where(ToolQuarantine.tool == tool, ToolQuarantine.released_at.is_(None))
-                .values(released_at=func.now(), released_by=operator, release_reason=reason)
-                .returning(ToolQuarantine.server, ToolQuarantine.observed_hash)
-            )
-        ).one_or_none()
-        if released is None:
-            raise AdminError(f"aucune quarantaine en cours pour {tool}")
-        await append(
-            connection,
-            _event(
-                settings,
-                EventType.TOOL_RELEASED,
-                mcp_server=released.server,
-                tool_name=tool,
-                observed_definition_hash=released.observed_hash,
-                operator=operator,
-                reason=reason,
-                severity="medium",
-            ),
-        )
+    await governance.release_tool(engine, tool, _author(settings, operator), reason)
 
 
 async def review_rights(
@@ -199,13 +179,6 @@ async def review_rights(
 # --- Approbations ---
 
 
-def _printable(value: object) -> str:
-    """Neutralise les caractères qui pourraient tromper l'humain ou commander son terminal."""
-    return "".join(
-        char if char.isprintable() or char == "\n" else f"\\u{ord(char):04x}" for char in str(value)
-    )
-
-
 async def list_approvals(engine: AsyncEngine) -> str:
     async with engine.connect() as connection:
         waiting = await approvals.pending(connection)
@@ -228,7 +201,7 @@ async def list_approvals(engine: AsyncEngine) -> str:
             f"  Arguments choisis par l'agent, secrets masqués :\n{shown}\n"
             + (cut if length > len(shown) else "")
         )
-    return _printable("\n".join(blocks))
+    return printable("\n".join(blocks))
 
 
 async def answer_approval(
@@ -239,44 +212,11 @@ async def answer_approval(
     operator: str,
     reason: str,
 ) -> None:
-    granted = answer is approvals.Answer.GRANTED
-    async with engine.begin() as connection:
-        row = await approvals.decide(connection, approval_id, answer, operator, reason)
-        if row is None:
-            raise AdminError("demande inconnue, expirée ou déjà traitée")
-        if granted and operator.casefold() == row["user_id"].casefold():
-            raise AdminError("l'utilisateur de l'agent ne peut pas approuver sa propre action")
-        await append(
-            connection,
-            _event(
-                settings,
-                EventType.APPROVAL_GRANTED if granted else EventType.APPROVAL_REFUSED,
-                correlation_id=row["correlation_id"],
-                approval_id=approval_id,
-                agent_id=row["agent_id"],
-                user_id=row["user_id"],
-                tool_name=row["tool"],
-                resource=row["resource"],
-                args_hash=row["args_hash"],
-                risk_score=row["risk_score"],
-                operator=operator,
-                reason=reason,
-                severity="low",
-            ),
-        )
+    author = _author(settings, operator)
+    await governance.answer_approval(engine, approval_id, answer, author, reason)
 
 
 # --- Versions des règles d'OPA ---
-
-
-def _changes(before: dict[str, str], after: dict[str, str]) -> str:
-    lines: list[str] = []
-    for name in sorted(before.keys() | after.keys()):
-        old, new = (content.get(name, "").splitlines() for content in (before, after))
-        lines += difflib.unified_diff(
-            old, new, f"approuvé {name}", f"en service {name}", lineterm=""
-        )
-    return "\n".join(lines)
 
 
 async def policy_status(engine: AsyncEngine, settings: GatewaySettings) -> str:
@@ -284,17 +224,16 @@ async def policy_status(engine: AsyncEngine, settings: GatewaySettings) -> str:
     async with _policy_engine(settings) as policy_engine:
         rules = await policy_engine.rules()
     async with engine.connect() as connection:
-        approved = await approvals.approved_policy(connection)
-    if approved is not None and approved["policy_hash"] == rules.fingerprint:
+        state = await governance.policy_state(connection, rules)
+    if state.approved and state.last:
         return (
             f"Règles en service approuvées : {rules.fingerprint}\n"
-            f"Par {approved['approved_by']} le {approved['approved_at']:%d/%m/%Y à %H:%M} (UTC)"
-            f" : {approved['reason']}\n"
+            f"Par {state.last['approved_by']} le {state.last['approved_at']:%d/%m/%Y à %H:%M} (UTC)"
+            f" : {state.last['reason']}\n"
         )
-    changes = _changes(approved["content"] if approved else {}, rules.content)
     raise AdminError(
         "règles en service non approuvées, la passerelle refuse tout.\n\n"
-        f"{_printable(changes)}\n\n"
+        f"{state.changes}\n\n"
         "Après lecture, et seulement si ces changements sont voulus :\n"
         f"  approve-policy {rules.fingerprint} --by NOM --reason MOTIF"
     )
@@ -306,26 +245,7 @@ async def approve_policy(
     """N'approuve que les règles désignées par leur empreinte, donc celles qui ont été lues."""
     async with _policy_engine(settings) as policy_engine:
         rules = await policy_engine.rules()
-    if len(wanted) < MIN_HASH_LENGTH or not rules.fingerprint.startswith(wanted):
-        raise AdminError("cette empreinte n'est pas celle des règles en service (policy-status)")
-    async with engine.begin() as connection:
-        previous = await approvals.approved_policy_hash(connection)
-        await approvals.approve_policy(
-            connection, rules.fingerprint, rules.content, operator, reason
-        )
-        await append(
-            connection,
-            _event(
-                settings,
-                EventType.POLICY_APPROVED,
-                policy_id=rules.policy_id,
-                policy_hash=rules.fingerprint,
-                approved_policy_hash=previous,
-                operator=operator,
-                reason=reason,
-                severity="medium",
-            ),
-        )
+    await governance.approve_policy(engine, rules, wanted, _author(settings, operator), reason)
     return rules
 
 
@@ -367,7 +287,7 @@ async def delivery_status(engine: AsyncEngine) -> str:
         f"Refusés par Splunk : {sum(count for _, count in rejections)}",
         *(f"  {count} : {reason}" for reason, count in rejections),
     ]
-    return _printable("\n".join(lines) + "\n")
+    return printable("\n".join(lines) + "\n")
 
 
 async def retry_rejected(
@@ -404,6 +324,33 @@ async def current_catalog(settings: GatewaySettings, server: str | None) -> Cata
     return Catalog.approve(name, await Upstream(settings.upstream_url).definitions())
 
 
+# --- Comptes de la console ---
+
+
+async def manage_users(options: argparse.Namespace, engine: AsyncEngine, environment: str) -> str:
+    """Commande ``users``. Un mot de passe n'est affiché qu'une fois : il n'est gardé nulle part."""
+    async with engine.begin() as connection:
+        if options.action == "list":
+            rows = await accounts.listing(connection)
+            lines = [
+                f"{row['name']:<24} {row['role']:<8} "
+                + ("désactivé" if row["disabled_at"] else "actif")
+                for row in rows
+            ]
+            return "\n".join(lines or ["Aucun compte."]) + "\n"
+        name, operator = options.name, options.by
+        if options.action in {"disable", "enable"}:
+            active = options.action == "enable"
+            await accounts.set_active(connection, name, active, operator, environment)
+            return f"Compte {name} {'réactivé' if active else 'désactivé'}.\n"
+        if options.action == "create":
+            role = Role(options.role)
+            password = await accounts.create(connection, name, role, operator, environment)
+        else:
+            password = await accounts.reset(connection, name, operator, environment)
+    return f"Compte : {name}\nMot de passe, affiché une seule fois : {password}\n"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Administration de la passerelle MCP Sentinel.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -433,6 +380,20 @@ def _parser() -> argparse.ArgumentParser:
     review = commands.add_parser("review-rights", help="lister les droits jamais utilisés")
     review.add_argument("--days", type=int, default=30, help="période observée, 30 par défaut")
     incident_desk.register(commands)
+    users = commands.add_parser("users", help="comptes de la console").add_subparsers(
+        dest="action", required=True
+    )
+    users.add_parser("list", help="comptes existants")
+    create = users.add_parser("create", help="créer un compte et afficher son mot de passe")
+    create.add_argument("--role", required=True, choices=[str(role) for role in Role])
+    reset = users.add_parser("reset", help="donner un nouveau mot de passe")
+    disable = users.add_parser("disable", help="désactiver un compte et fermer ses sessions")
+    enable = users.add_parser("enable", help="réactiver un compte")
+    for command in (create, reset, disable, enable):
+        command.add_argument(
+            "name", metavar="NOM", help="minuscules, chiffres, « . », « _ », « - »"
+        )
+        command.add_argument("--by", required=True, help="nom de l'opérateur, inscrit au journal")
     approve = commands.add_parser("approve-catalog", help="afficher un nouveau catalogue")
     approve.add_argument("--server", help="nom du serveur, s'il n'existe pas encore de catalogue")
     return parser
@@ -463,12 +424,14 @@ async def _run(options: argparse.Namespace, settings: GatewaySettings) -> str:
                 engine, settings, options.approval_id, answer, options.by, options.reason
             )
             return "Action autorisée une fois.\n" if granted else "Action refusée.\n"
+        if options.command == "users":
+            return await manage_users(options, engine, settings.environment)
         if options.command == "incidents":
-            return _printable(await incident_desk.run(options, engine, settings.environment))
+            return printable(await incident_desk.run(options, engine, settings.environment))
         if options.command == "responses":
-            return _printable(await incident_desk.answer(options, engine, settings.environment))
+            return printable(await incident_desk.answer(options, engine, settings.environment))
         if options.command == "notifications":
-            return _printable(await incident_desk.inbox(options, engine))
+            return printable(await incident_desk.inbox(options, engine))
         if options.command == "delivery-status":
             return await delivery_status(engine)
         if options.command == "retry-rejected":
@@ -496,7 +459,7 @@ def main() -> int:
     settings = GatewaySettings(_secrets_dir=secrets_dir, database_user="sentinel")
     try:
         sys.stdout.write(asyncio.run(_run(options, settings)))
-    except (AdminError, IncidentError, ValueError) as exc:
+    except (AdminError, AccountError, IncidentError, ValueError) as exc:
         sys.stderr.write(f"ERREUR : {exc}\n")
         return 1
     return 0

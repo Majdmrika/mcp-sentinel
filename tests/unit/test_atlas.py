@@ -11,8 +11,7 @@ import httpx2
 import pytest
 
 from backend.integrations.atlas import build
-from backend.integrations.atlas.catalogue import FILE, Catalogue, Technique
-from backend.integrations.splunk import alerts
+from backend.integrations.atlas.catalogue import FILE, Catalogue, Technique, load_catalogue
 from backend.security_engine.findings import RULES
 
 SOURCE = json.loads(build.SOURCE.read_text(encoding="utf-8"))
@@ -73,7 +72,7 @@ def test_damaged_catalogue_never_stops_the_alerts(
     with pytest.raises((OSError, ValueError)):
         Catalogue.load(copy)
     monkeypatch.setattr(Catalogue.load.__func__, "__defaults__", (copy,))  # type: ignore[attr-defined]
-    assert alerts.load_catalogue().context("AML.T0053", RETRIEVED).status == "unavailable"
+    assert load_catalogue().context("AML.T0053", RETRIEVED).status == "unavailable"
 
 
 # --- Fabrication à partir de la publication officielle ---

@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 chmod 0755 "$work"
-for name in postgres_superuser_password sentinel_{database,gateway,shipper,alerts}_password; do
+for name in postgres_superuser_password sentinel_{database,gateway,shipper,alerts,console}_password; do
     python3 -c 'import secrets; print(secrets.token_urlsafe(32), end="")' > "$work/$name"
 done
 
@@ -46,5 +46,7 @@ TEST_SHIPPER_PASSWORD="$(cat "$work/sentinel_shipper_password")"
 export TEST_SHIPPER_PASSWORD
 TEST_ALERTS_PASSWORD="$(cat "$work/sentinel_alerts_password")"
 export TEST_ALERTS_PASSWORD
+TEST_CONSOLE_PASSWORD="$(cat "$work/sentinel_console_password")"
+export TEST_CONSOLE_PASSWORD
 
 uv run --locked pytest tests/integration "$@"

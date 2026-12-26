@@ -51,6 +51,15 @@ class ReaderSettings(SplunkConnection):
     reader_password: SecretStr = Field(min_length=16)
 
 
+class ConsoleSplunkSettings(SplunkConnection):
+    """Recherches de la console, avec un compte qui lit les index du projet et rien d'autre."""
+
+    rest_url: HttpsUrl = HttpUrl("https://splunk:8089")
+    hec_url: HttpsUrl = HttpUrl("https://splunk:8088")
+    console_user: str = "sentinel_console"
+    console_password: SecretStr = Field(min_length=16)
+
+
 class ShipperSettings(Settings):
     """L'expéditeur a son propre rôle : il lit le journal et y note les accusés de réception."""
 

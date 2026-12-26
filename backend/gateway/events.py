@@ -56,6 +56,9 @@ class EventType(StrEnum):
     EVENTS_REQUEUED = "mcp_events_requeued"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
+    CONSOLE_LOGIN = "mcp_console_login"
+    CONSOLE_LOGIN_FAILED = "mcp_console_login_failed"
+    CONSOLE_ACCOUNT_CHANGED = "mcp_console_account_changed"
 
 
 class Assessment(NamedTuple):
@@ -104,9 +107,9 @@ class SecurityEvent(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     event_type: EventType
     severity: Severity = "informational"
-    source_component: Literal["mcp_gateway", "gateway_admin", "alert_receiver", "automation"] = (
-        "mcp_gateway"
-    )
+    source_component: Literal[
+        "mcp_gateway", "gateway_admin", "alert_receiver", "automation", "console"
+    ] = "mcp_gateway"
     environment: str
     correlation_id: UUID = Field(default_factory=uuid4)
 
@@ -119,6 +122,8 @@ class SecurityEvent(BaseModel):
     client_trace_id: str | None = None
     source_address: str | None = None
     operator: str | None = None
+    # Compte de la console, seulement s'il existe : un nom inconnu n'est jamais recopié.
+    console_user: str | None = None
 
     # Quoi.
     mcp_server: str | None = None

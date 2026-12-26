@@ -283,6 +283,38 @@ class Notification(Base):
     )
 
 
+class ConsoleUser(Base):
+    """Compte de la console, créé par la commande d'administration."""
+
+    __tablename__ = "console_users"
+
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    created_by: Mapped[str] = mapped_column(String(64))
+    disabled_at: Mapped[datetime | None] = mapped_column(Timestamp)
+
+    __table_args__ = (
+        CheckConstraint("name ~ '^[a-z][a-z0-9._-]{1,63}$'", name="plain_name"),
+        CheckConstraint("role IN ('viewer', 'analyst', 'admin')", name="known_role"),
+    )
+
+
+class ConsoleSession(Base):
+    """Session ouverte dans la console. Seule l'empreinte de son jeton est conservée."""
+
+    __tablename__ = "console_sessions"
+
+    session_id: Mapped[UUID] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey(ConsoleUser.user_id), index=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp)
+
+
 class ToolQuarantine(Base):
     """Outil dont la définition a changé après approbation. Seul un humain peut la lever."""
 

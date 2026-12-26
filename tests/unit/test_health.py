@@ -4,9 +4,9 @@ from collections.abc import Callable, Iterator
 import pytest
 from starlette.testclient import TestClient
 
-from backend.api.app import create_app
 from backend.core.config import Settings
 from tests.conftest import FAKE_PASSWORD
+from tests.console import console
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def closed_port() -> int:
 
 @pytest.fixture
 def client(make_settings: Callable[..., Settings], closed_port: int) -> Iterator[TestClient]:
-    with TestClient(create_app(make_settings(database_port=closed_port))) as test_client:
+    with TestClient(console(make_settings(database_port=closed_port))) as test_client:
         yield test_client
 
 
@@ -56,6 +56,7 @@ def test_unexpected_host_header_is_refused(client: TestClient) -> None:
 def test_api_documentation_is_hidden_in_production(
     make_settings: Callable[..., Settings], environment: str, expected: int
 ) -> None:
-    with TestClient(create_app(make_settings(environment=environment))) as test_client:
+    with TestClient(console(make_settings(environment=environment))) as test_client:
         assert test_client.get("/api/openapi.json").status_code == expected
-        assert test_client.get("/api/docs").status_code == expected
+        # Sa page chargerait des scripts d'un autre site : elle n'existe jamais.
+        assert test_client.get("/api/docs").status_code == 404

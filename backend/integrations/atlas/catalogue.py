@@ -5,12 +5,15 @@ Un contexte explique une alerte. Il ne prouve jamais, à lui seul, une compromis
 """
 
 import csv
+import logging
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 FILE = Path(__file__).parents[3] / "splunk" / "apps" / "mcp_sentinel" / "lookups" / "mcp_atlas.csv"
 # Séparateur des listes dans le CSV. Splunk les découpe avec split().
@@ -108,3 +111,33 @@ class Catalogue:
             status="expired" if today > known.expires else "current",
             **known.model_dump(include=set(ThreatContext.model_fields)),
         )
+
+    def describe(self, technique_id: str, today: date) -> dict[str, Any]:
+        """Contexte complet pour un humain : avec le résumé, les cas publiés et les parades."""
+        known = (self._techniques or {}).get(technique_id)
+        details = known.model_dump(include={"summary", "cases", "mitigations"}) if known else {}
+        return self.context(technique_id, today).model_dump() | details
+
+    def edition(self, today: date) -> dict[str, Any] | None:
+        """Version du catalogue et sa date de péremption. ``None`` s'il est illisible."""
+        if not self._techniques:
+            return None
+        first = next(iter(self._techniques.values()))
+        return {
+            "source": first.source,
+            "version": first.source_version,
+            "published": first.published,
+            "retrieved": first.retrieved,
+            "expires": first.expires,
+            "expired": today > first.expires,
+            "techniques": len(self._techniques),
+        }
+
+
+def load_catalogue() -> Catalogue:
+    try:
+        return Catalogue.load()
+    except (OSError, ValueError) as error:
+        # Une alerte sans contexte vaut mieux qu'une alerte perdue.
+        logger.error("Catalogue ATLAS illisible, aucun contexte : %s", type(error).__name__)
+        return Catalogue(None)
