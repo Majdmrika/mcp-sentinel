@@ -1,8 +1,8 @@
 # Attaque en plusieurs étapes
 
-Règles : MCP-015.
+Règles : MCP-015, MCP-022.
 
-Un même agent réunit au moins trois signaux différents. C'est l'incident à traiter en premier.
+Un même agent réunit au moins trois signaux différents, ou plusieurs agents visent la même cible. C'est l'incident à traiter en premier.
 
 ## Comprendre
 

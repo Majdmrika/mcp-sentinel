@@ -14,7 +14,7 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `timestamp` | Heure du fait, en UTC, à la microseconde. Splunk la reprend dans `_time` |
 | `event_type` | Ce qui s'est passé ([liste](../../ARCHITECTURE.md#6-événements-et-ingestion-splunk)) |
 | `severity` | `informational`, `low`, `medium`, `high` ou `critical` |
-| `source_component` | Module d'origine : `mcp_gateway`, `security_engine`, `gateway_admin`, `alert_receiver` |
+| `source_component` | Module d'origine : `mcp_gateway`, `security_engine`, `gateway_admin`, `alert_receiver`, `automation`, `console` |
 | `environment` | Installation d'origine. Les valeurs `test-…` viennent des tests et sont exclues des règles |
 | `correlation_id` | Relie tous les événements d'un même appel |
 
@@ -45,7 +45,8 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `args_hash` | Empreinte des arguments : reconnaît deux appels identiques sans montrer leur contenu |
 | `args_shape` | Nom, type et taille de chaque argument, par exemple `path = str(16)`. `[inconnus]` compte les arguments absents du schéma |
 | `tool_definition_hash` | Empreinte de la définition approuvée de l'outil |
-| `observed_definition_hash` | Empreinte annoncée par le serveur, quand elle diffère |
+| `observed_definition_hash` | Empreinte annoncée par le serveur, quand elle diffère. Pour une liste d'outils modifiée, empreinte de l'écart |
+| `tools_added`, `tools_removed` | Outils que le serveur annonce sans qu'ils soient au catalogue, et outils du catalogue qu'il n'annonce plus. Cinquante noms au plus |
 
 ## Décision et résultat
 
@@ -89,7 +90,7 @@ Dans `mcp_detection`, chaque constat devient un événement, avec trois champs p
 | `alert_id` | Numéro de l'alerte dans MCP Sentinel |
 | `alert_key` | Règle et entité, par exemple `MCP-006:<session>`. Une seule alerte par clé |
 | `alert_status` | Toujours `new` à la réception. Le suivi se lit dans l'incident |
-| `rule_id` | Règle SPL, de `MCP-001` à `MCP-015` |
+| `rule_id` | Règle SPL, de `MCP-001` à `MCP-023` |
 | `related_events` | `event_id` des événements qui ont déclenché la règle |
 
 ## Incidents
@@ -107,7 +108,7 @@ actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
 | `incident.id`, `incident.number` | Identifiant, et numéro utilisé par les commandes |
 | `incident.revision` | Rang du geste depuis l'ouverture |
 | `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `noted`, `closed` ou `reopened` ; pour l'automatisation, `enriched`, `notified` ou `proposed` ; pour la réponse d'un humain, `executed` ou `declined`. Et qui l'a fait |
-| `incident.title`, `incident.subject` | Titre, et ce que l'incident désigne : `agent:`, `server:` ou `rule:` |
+| `incident.title`, `incident.subject` | Titre, et ce que l'incident désigne : `agent:`, `server:`, `account:` (compte de la console) ou `rule:` |
 | `incident.status`, `incident.severity`, `incident.assignee` | `new`, `in_progress` ou `closed` ; gravité la plus haute de ses alertes ; analyste |
 | `incident.verdict` | `confirmed`, `false_positive`, `exercise` ou `inconclusive`, une fois clos |
 | `incident.playbook` | Fiche de réponse : `incident_response/playbooks/` |

@@ -42,6 +42,7 @@ export type FollowedAlert = Alert & {
 export type AlertPage = {
   alerts: FollowedAlert[];
   total: number;
+  page: number;
   page_size: number;
   rules: { rule_id: string; rule_name: string }[];
 };
@@ -100,6 +101,13 @@ export type Incident = {
 };
 
 export type ListedIncident = Incident & { alerts: number };
+
+/** Une page d'une liste, avec le vrai total. */
+export type Listed<Name extends string, Row> = Record<Name, Row[]> & {
+  total: number;
+  page: number;
+  page_size: number;
+};
 
 export type IncidentEntry = {
   revision: number;

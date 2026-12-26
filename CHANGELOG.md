@@ -2,6 +2,18 @@
 
 ## [Non publié]
 
+### Détection et débit (2026-12-26)
+
+- **Corrigé : une attaque qui durait gardait dans la console son compte du premier signal.** Splunk prévient maintenant de nouveau quand l'attaque continue, puis quand elle finit, et l'alerte déjà inscrite est complétée : compte, fin, agents, comptes et serveurs touchés (migration 0011).
+- **Corrigé : une seule ligne illisible faisait perdre toutes les alertes du même passage.** Elle est signalée à part, par l'événement `mcp_alert_unreadable`.
+- **Corrigé : sous charge, des réponses légitimes étaient retenues, car leur analyse dépassait son délai.** Les analyses se font une à la fois, chaque agent à son tour. Avec un contexte TLS préparé une seule fois, le débit passe de 8 à environ 20 appels par seconde.
+- **Corrigé : la liste des incidents s'arrêtait à 50 sans le dire**, comme celles des réponses et des messages. Elles donnent leur vrai total et se lisent page par page.
+- **Corrigé : « Tout marquer comme lu » marquait aussi des messages jamais affichés.**
+- [Huit règles de plus](DETECTION_RULES.md#vue-densemble), MCP-016 à MCP-023 : attaque sur la console, gestes interdits, liste d'outils modifiée, service silencieux, accords donnés sans lire, attaque lente, attaque répartie, texte caché. Deux fiches de réponse : compte de la console et service silencieux.
+- Un outil ajouté ou retiré par un serveur MCP devient l'événement `mcp_tool_list_changed`. Il reste interdit.
+- La passerelle, le récepteur d'alertes et la console écrivent un battement toutes les 5 minutes.
+- API de la console : `GET /api/incidents` prend `state` à la place de `closed`. Les listes d'incidents, de réponses et de messages rendent un objet avec `total` et `page`.
+
 ### Failles trouvées par l'audit (2026-12-26)
 
 - **Corrigé : un caractère invisible entre les lettres suffisait à cacher une injection de prompt.** Huit caractères au moins passaient. Le moteur juge maintenant le texte tel qu'il s'affiche, et tient des lettres ainsi dispersées pour suspectes.

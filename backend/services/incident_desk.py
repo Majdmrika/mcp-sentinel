@@ -1,6 +1,6 @@
 """Commandes d'un analyste, ajoutées à ``backend.gateway.admin`` sous le nom ``incidents``.
 
-incidents list [--closed]          incidents ouverts, les plus graves d'abord
+incidents list [--closed]          incidents ouverts, les plus graves d'abord (--page N : la suite)
 incidents show NUMÉRO              tout ce que l'on sait d'un incident
 incidents take NUMÉRO              le prendre en charge
 incidents note NUMÉRO              ajouter une observation
@@ -10,7 +10,7 @@ incidents open CLÉ                 en ouvrir un pour une alerte que les critèr
 
 ``responses`` : réponses préparées par l'automatisation, jamais exécutées sans accord.
 
-responses list [--done]            réponses qui attendent un accord
+responses list [--done]            réponses qui attendent un accord (--page N : la suite)
 responses approve NUMÉRO           l'approuver, ce qui l'exécute aussitôt
 responses refuse NUMÉRO            la refuser
 
@@ -34,6 +34,7 @@ from backend.services.labels import (
     STATUSES,
     VERDICTS,
 )
+from backend.services.paging import MAX_PAGES, Page
 
 
 def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -62,6 +63,10 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     actions = answers.add_subparsers(dest="action", required=True)
     waiting = actions.add_parser("list", help="réponses qui attendent un accord")
     waiting.add_argument("--done", action="store_true", help="plutôt les dernières traitées")
+    for action in (listing, waiting):
+        action.add_argument(
+            "--page", type=int, default=1, choices=range(1, MAX_PAGES + 1), metavar="N"
+        )
     approve = actions.add_parser("approve", help="l'approuver, ce qui l'exécute aussitôt")
     refuse = actions.add_parser("refuse", help="la refuser")
     for action in (approve, refuse):
@@ -78,14 +83,16 @@ async def answer(options: argparse.Namespace, engine: AsyncEngine, environment: 
     """Commande ``responses``."""
     if options.action == "list":
         async with engine.connect() as connection:
-            rows = await responses.listing(connection, waiting=not options.done)
+            page = await responses.listing(
+                connection, waiting=not options.done, number=options.page
+            )
         lines = [
             f"{row['number']:>5}  incident {row['incident_number']}, {RESPONSES[row['kind']]}"
             f" {row['target']} : {row['outcome'] or DECISIONS[row['decision']]}\n"
             f"       {row['decision_reason'] or row['reason']}"
-            for row in rows
+            for row in page.rows
         ]
-        return "\n".join(lines or ["Aucune réponse."]) + "\n"
+        return "\n".join(lines or ["Aucune réponse."]) + "\n" + _place(page)
     author = Author(_required(options.by, "le nom de l'analyste", 64), "gateway_admin", environment)
     reason = _required(options.reason, "le motif")
     async with engine.begin() as connection:
@@ -99,11 +106,16 @@ async def answer(options: argparse.Namespace, engine: AsyncEngine, environment: 
 async def inbox(options: argparse.Namespace, engine: AsyncEngine) -> str:
     """Commande ``notifications``."""
     async with engine.begin() as connection:
-        rows = await responses.notifications(connection)
-        if options.read and rows:
+        page = await responses.notifications(connection)
+        if options.read and page.rows:
             reader = _required(options.by or "", "le nom de l'analyste", 64)
-            await responses.mark_read(connection, reader, rows[0]["notification_id"])
-    lines = [f"  {_when(row['created_at'])}  {row['message']}" for row in rows]
+            oldest, newest = page.rows[-1], page.rows[0]
+            await responses.mark_read(
+                connection, reader, oldest["notification_id"], newest["notification_id"]
+            )
+    lines = [f"  {_when(row['created_at'])}  {row['message']}" for row in page.rows]
+    if len(page.rows) < page.total:
+        lines.append(f"  … et {page.total - len(page.rows)} messages plus anciens.")
     return "\n".join(lines or ["Aucun message."]) + "\n"
 
 
@@ -111,7 +123,9 @@ async def run(options: argparse.Namespace, engine: AsyncEngine, environment: str
     """Commande ``incidents``."""
     if options.action == "list":
         async with engine.connect() as connection:
-            return _listing(await incidents.listing(connection, closed=options.closed))
+            state: incidents.State = "closed" if options.closed else "open"
+            page = await incidents.listing(connection, state, options.page)
+        return _listing(page.rows) + _place(page)
     if options.action == "show":
         async with engine.connect() as connection:
             return _file(await incidents.read(connection, options.number))
@@ -150,6 +164,11 @@ def _required(value: str, what: str, longest: int = 2000) -> str:
 
 def _when(value: datetime) -> str:
     return f"{value.astimezone(UTC):%d/%m %H:%M}"
+
+
+def _place(page: Page) -> str:
+    """« Page 1 sur 3 », si tout ne tient pas à l'écran."""
+    return f"Page {page.number} sur {page.last}, {page.total} en tout.\n" if page.last > 1 else ""
 
 
 def _listing(rows: Sequence[RowMapping]) -> str:

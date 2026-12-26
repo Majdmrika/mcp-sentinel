@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : construit, testé et documenté.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : construit, testé et documenté.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où vingt-trois règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
 ![Vue d'ensemble de la console : incidents à traiter, état de la passerelle, décisions des dernières 24 heures](docs/captures/vue-ensemble.png)
 
@@ -15,7 +15,7 @@ flowchart LR
   A["Agent IA"] -->|"appel d'outil"| G["Passerelle<br/>MCP Sentinel"]
   G <-->|"permis ?"| O["OPA<br/>règles d'accès"]
   G -->|"seulement si permis"| M["Serveur MCP"]
-  G -->|"chaque décision"| S["Splunk<br/>15 règles SPL"]
+  G -->|"chaque décision"| S["Splunk<br/>23 règles SPL"]
   S -->|alertes| C["Console<br/>incidents, réponses"]
   H["Analyste"] -->|"approuve ou refuse"| C
 ```
@@ -90,7 +90,7 @@ memory=8GB
 | Agents et serveurs MCP | Comparer les droits déclarés à l'activité réelle |
 | Renseignement | Lire ce que MITRE ATLAS dit des techniques rencontrées |
 | Règles d'accès | Relire et approuver les règles, répondre aux agents, lever une quarantaine |
-| Intégration Splunk | Vérifier la liaison, les index et les quinze règles |
+| Intégration Splunk | Vérifier la liaison, les index et les vingt-trois règles |
 | Rapports | Mesures du SOC, exports CSV, rapport d'incident à imprimer ou enregistrer en PDF |
 
 Trois rôles : `viewer` lit, `analyst` traite les alertes et les incidents, `admin` peut aussi approuver des règles et lever une quarantaine.
@@ -225,7 +225,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) | Traiter un incident, de l'alerte à la clôture |
 | [champs.md](splunk/documentation/champs.md) | Sens de chaque champ des événements |
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Appeler la passerelle et la console |
-| [DETECTION_RULES.md](DETECTION_RULES.md) | Les quinze règles : but, seuil, réaction, limites |
+| [DETECTION_RULES.md](DETECTION_RULES.md) | Les vingt-trois règles : but, seuil, réaction, limites |
 
 ## Licence
 

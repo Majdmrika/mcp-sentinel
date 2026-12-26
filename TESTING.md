@@ -20,6 +20,32 @@ Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
 
+## Détection et débit (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Tests unitaires et de sécurité | 1 018 réussis |
+| Tests d'intégration | 228 réussis |
+| Dans Splunk : 23 règles, droits, console, attaques de bout en bout | 147 réussis |
+| Interface | 23 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+
+**Même compte dans Splunk et dans la console.** Après la mise à jour, chaque règle a été recalculée dans Splunk et comparée à la base : les 495 alertes ont le même compte des deux côtés, un quart d'heure après la dernière attaque. Pendant une attaque, la console peut avoir environ 35 minutes de retard au plus. Avant, une attaque gardait son premier compte : une alerte MCP-007 est ainsi passée de 11 à 79 événements, une MCP-011 de 2 554 à 4 602.
+
+**Une fausse piste, écartée par le vrai Splunk.** Le premier correctif relisait la dernière exécution de chaque règle. Ses tests réussissaient, avec une API simulée. Le vrai Splunk efface les résultats qu'il tait : rien n'arrivait. Un test de bout en bout suit maintenant une attaque qui reprend, de l'événement à la console. Un autre vérifie que Splunk se tait quand de vieux événements sortent des sept jours ; il échouait avec la première version.
+
+**Débit de la passerelle, sur une pile jetable, analyse du contenu comprise :**
+
+| Agents en même temps | Avant | Après |
+|---|---|---|
+| 1 | 6,8 appels/s, médiane 132 ms | 19,0 appels/s, médiane 48 ms |
+| 10 | 7,9 appels/s | 21,8 appels/s |
+| 30 | 8,0 appels/s | 18,3 appels/s |
+
+Des réponses légitimes étaient retenues, faute d'analyse à temps : 98 sur 600 lors d'un essai. Il n'y en a plus aucune. Pendant 1 500 appels à faux jetons, un agent honnête garde une médiane de 88 ms.
+
+**Limite.** La passerelle est un processus unique, dont les quotas sont en mémoire : ces débits sont ceux d'un PC, pas ceux d'une installation à plusieurs machines.
+
 ## Failles trouvées par l'audit (2026-12-26)
 
 | Contrôle | Résultat |

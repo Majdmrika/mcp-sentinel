@@ -86,7 +86,7 @@ export function AlertsPage() {
         />
       </section>
       <Answer of={list}>
-        {({ alerts, total, page_size }) => (
+        {({ alerts, total, page: current, page_size }) => (
           <Panel title={plural(total, "alerte")} flush>
             <Table
               label="Alertes"
@@ -129,7 +129,7 @@ export function AlertsPage() {
               ]}
             />
             <Pages
-              page={page}
+              page={current}
               last={Math.ceil(total / page_size)}
               onChange={(next) => change({ page: String(next) })}
             />

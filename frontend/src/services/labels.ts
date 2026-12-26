@@ -66,6 +66,8 @@ export const REASONS: Record<string, string> = {
   quota_exceeded: "trop d'appels",
   tool_not_in_catalog: "outil absent du catalogue",
   tool_quarantined: "outil en quarantaine",
+  tool_list_changed: "liste d'outils modifiée",
+  tool_list_restored: "liste d'outils rétablie",
   invalid_arguments: "arguments invalides",
   invalid_resource_name: "nom de fichier non accepté",
   unsafe_resource_name: "nom de ressource dangereux",
@@ -95,6 +97,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_requests_throttled: "Requêtes freinées",
   mcp_tool_quarantined: "Outil mis en quarantaine",
   mcp_tool_released: "Outil libéré",
+  mcp_tool_list_changed: "Liste d'outils modifiée",
   mcp_policy_changed: "Règles modifiées",
   mcp_policy_approved: "Règles approuvées",
   mcp_approval_requested: "Approbation demandée",
@@ -102,6 +105,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_approval_refused: "Approbation refusée",
   mcp_alert_received: "Alerte reçue",
   mcp_alert_enriched: "Contexte ajouté",
+  mcp_alert_unreadable: "Alerte illisible",
   mcp_incident_opened: "Incident ouvert",
   mcp_incident_updated: "Incident complété",
   mcp_incident_closed: "Incident clos",
@@ -113,6 +117,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_console_login_failed: "Connexion refusée",
   mcp_console_account_changed: "Compte de la console modifié",
   mcp_console_refused: "Geste refusé",
+  mcp_heartbeat: "Service en marche",
 };
 
 export const OPERATIONS: Record<string, string> = {
@@ -161,8 +166,9 @@ export function word(words: Record<string, string>, code: string | null | undefi
 
 /** « agent:agent-rh » : le sujet d'un incident, lisible. */
 export function subject(value: string): string {
-  const [kind, ...name] = value.split(":");
-  return kind === "agent" ? `agent ${name.join(":")}` : name.join(":") || value;
+  const [kind = "", ...name] = value.split(":");
+  const known: Record<string, string> = { agent: "agent ", account: "compte " };
+  return name.length > 0 ? `${known[kind] ?? ""}${name.join(":")}` : value;
 }
 
 export const ATTACKS: Record<string, string> = {

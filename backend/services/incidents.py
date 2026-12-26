@@ -6,7 +6,7 @@ une ligne dans l'historique et un événement pour Splunk, écrits dans la même
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
@@ -29,14 +29,15 @@ from backend.database.models import (
 )
 from backend.gateway.events import EventType, SecurityEvent
 from backend.gateway.journal import append
+from backend.services.paging import PAGE_SIZE, Page, read_page
 
 logger = logging.getLogger("backend.services.incidents")
 
 CRITERIA_FILE = Path(__file__).parents[2] / "incident_response" / "criteria.yaml"
-MAX_LISTED = 50
 MAX_RELATED = 10
 RANK: dict[str, int] = {"informational": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
+State = Literal["open", "closed", "all"]
 RuleId = Annotated[str, StringConstraints(pattern=r"^MCP-\d{3}$")]
 PlaybookName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z-]{0,59}$")]
 
@@ -122,13 +123,17 @@ class Author:
     environment: str
 
 
-def subject_of(agents: Sequence[str], servers: Sequence[str], rule_id: str) -> str:
+def subject_of(alert: Mapping[str, Any] | RowMapping) -> str:
     """Ce que l'incident désigne. Deux alertes qui désignent la même chose vont ensemble."""
+    agents, users, servers = alert["agents"], alert["users"], alert["servers"]
     if len(agents) == 1:
         return f"agent:{agents[0]}"
     if len(servers) == 1:
         return f"server:{servers[0]}"
-    return f"rule:{rule_id}"
+    # Sans agent ni serveur, l'alerte porte sur un compte de la console.
+    if len(users) == 1 and not agents and not servers:
+        return f"account:{users[0]}"
+    return f"rule:{alert['rule_id']}"
 
 
 async def _record(
@@ -224,7 +229,7 @@ async def _open(
     author: Author,
     text: str,
 ) -> RowMapping:
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     incident = (
         (
             await connection.execute(
@@ -257,7 +262,7 @@ async def follow(
     Rend l'incident ouvert par cet appel, sinon rien.
     """
     alert = await _alert(connection, SplunkAlert.alert_id == alert_id)
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     # Un geste à la fois par sujet : deux alertes simultanées n'ouvrent pas deux incidents.
     await connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(subject, 2))))
     linked = (
@@ -372,7 +377,7 @@ async def open_by_hand(
 ) -> int:
     """Ouvre un incident pour une alerte que les critères n'avaient pas retenue."""
     alert = await _alert(connection, SplunkAlert.alert_key == alert_key)
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     await connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(subject, 2))))
     already = await connection.scalar(
         select(Incident.number)
@@ -496,21 +501,27 @@ class File:
     related: Sequence[RowMapping]
 
 
-async def listing(connection: AsyncConnection, *, closed: bool = False) -> Sequence[RowMapping]:
-    """Incidents ouverts, les plus graves d'abord ; avec ``closed``, les derniers clos."""
+async def listing(
+    connection: AsyncConnection, state: State = "open", number: int = 1, size: int = PAGE_SIZE
+) -> Page:
+    """Incidents ouverts, les plus graves d'abord ; ou les derniers clos ; ou tous, du dernier."""
     count = (
         select(func.count())
         .where(IncidentAlert.incident_id == Incident.incident_id)
         .scalar_subquery()
     )
     query = select(Incident, count.label("alerts"))
-    if closed:
-        query = query.where(Incident.status == Status.CLOSED).order_by(Incident.closed_at.desc())
+    if state == "all":
+        query = query.order_by(Incident.number.desc())
+    elif state == "closed":
+        query = query.where(Incident.status == Status.CLOSED).order_by(
+            Incident.closed_at.desc(), Incident.number.desc()
+        )
     else:
         query = query.where(Incident.status != Status.CLOSED).order_by(
             case(RANK, value=Incident.severity).desc(), Incident.number
         )
-    return (await connection.execute(query.limit(MAX_LISTED))).mappings().all()
+    return await read_page(connection, query, number, size)
 
 
 async def read(connection: AsyncConnection, number: int) -> File:

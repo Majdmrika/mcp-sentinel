@@ -53,9 +53,12 @@ def test_filters_become_a_readable_search() -> None:
         {"agent": "agent-rh", "decision": "deny", "text": "salaires.csv"}
     )
     assert wanted.spl() == (
-        'index=mcp_* decision="deny" agent_id="agent-rh" "*salaires.csv*" `mcp_scope`'
-        " | dedup event_id"
+        'index=mcp_* decision="deny" agent_id="agent-rh" "*salaires.csv*"'
+        ' NOT event_type="mcp_heartbeat" `mcp_scope` | dedup event_id'
     )
+    # Les battements restent consultables, à condition de les demander.
+    beats = EventFilter.model_validate({"event_type": "mcp_heartbeat"}).spl()
+    assert beats == 'index=mcp_* event_type="mcp_heartbeat" `mcp_scope` | dedup event_id'
 
 
 @pytest.mark.parametrize("name", ["agent", "tool", "text"])

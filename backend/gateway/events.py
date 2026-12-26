@@ -42,6 +42,7 @@ class EventType(StrEnum):
     REQUESTS_THROTTLED = "mcp_requests_throttled"
     TOOL_QUARANTINED = "mcp_tool_quarantined"
     TOOL_RELEASED = "mcp_tool_released"
+    TOOL_LIST_CHANGED = "mcp_tool_list_changed"
     POLICY_CHANGED = "mcp_policy_changed"
     POLICY_APPROVED = "mcp_policy_approved"
     APPROVAL_REQUESTED = "mcp_approval_requested"
@@ -49,6 +50,7 @@ class EventType(StrEnum):
     APPROVAL_REFUSED = "mcp_approval_refused"
     ALERT_RECEIVED = "mcp_alert_received"
     ALERT_ENRICHED = "mcp_alert_enriched"
+    ALERT_UNREADABLE = "mcp_alert_unreadable"
     INCIDENT_OPENED = "mcp_incident_opened"
     INCIDENT_UPDATED = "mcp_incident_updated"
     INCIDENT_CLOSED = "mcp_incident_closed"
@@ -60,6 +62,7 @@ class EventType(StrEnum):
     CONSOLE_LOGIN_FAILED = "mcp_console_login_failed"
     CONSOLE_ACCOUNT_CHANGED = "mcp_console_account_changed"
     CONSOLE_REFUSED = "mcp_console_refused"
+    HEARTBEAT = "mcp_heartbeat"
 
 
 class Assessment(NamedTuple):
@@ -135,6 +138,9 @@ class SecurityEvent(BaseModel):
     tool_name: AgentText | None = None
     tool_definition_hash: str | None = None
     observed_definition_hash: str | None = None
+    # Écart entre les outils annoncés par le serveur et le catalogue approuvé.
+    tools_added: list[AgentText] | None = None
+    tools_removed: list[AgentText] | None = None
     resource: AgentText | None = None
     resource_sensitivity: Sensitivity | None = None
     args_hash: str | None = None

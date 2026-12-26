@@ -4,9 +4,9 @@ import { Link, useRoute } from "../hooks/route";
 import { useSession } from "../hooks/session";
 import { useApi } from "../hooks/useApi";
 import { post } from "../services/api";
-import { moment } from "../services/format";
+import { moment, number, plural } from "../services/format";
 import { ROLES, word } from "../services/labels";
-import type { Notification } from "../services/types";
+import type { Listed, Notification } from "../services/types";
 import { SeverityBadge } from "./badges";
 import { Button, Empty, Problem } from "./layout";
 
@@ -102,9 +102,11 @@ function Mark() {
 function Messages() {
   const session = useSession();
   const [open, setOpen] = useState(false);
-  const { data = [], error, reload } = useApi<Notification[]>("/notifications", 30);
+  const { data, error, reload } = useApi<Listed<"messages", Notification>>("/notifications", 30);
   const [failure, setFailure] = useState<string>();
-  const last = data[0];
+  const { messages = [], total = 0 } = data ?? {};
+  const last = messages[0];
+  const first = messages.at(-1);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -114,9 +116,12 @@ function Messages() {
   }, [open]);
 
   async function markRead() {
-    if (!last) return;
+    if (!last || !first) return;
     try {
-      await post("/notifications/read", { up_to: last.notification_id });
+      await post("/notifications/read", {
+        since: first.notification_id,
+        up_to: last.notification_id,
+      });
       setFailure(undefined);
       reload();
     } catch (problem) {
@@ -132,10 +137,10 @@ function Messages() {
         onClick={() => setOpen(!open)}
         className="border-line hover:bg-raised flex items-center gap-2 rounded-md border px-3 py-1.5 font-medium"
       >
-        Messages
-        {data.length > 0 && (
+        Messages{" "}
+        {total > 0 && (
           <span className="rounded-full bg-[#c42f30] px-1.5 text-xs text-white tabular-nums">
-            {data.length}
+            {number(total)}
           </span>
         )}
       </button>
@@ -146,12 +151,12 @@ function Messages() {
         >
           {error ? (
             <Problem error={error} retry={reload} />
-          ) : data.length === 0 ? (
+          ) : total === 0 ? (
             <Empty>Aucun message non lu.</Empty>
           ) : (
             <>
               <ul>
-                {data.map((message) => (
+                {messages.map((message) => (
                   <li key={message.notification_id} className="border-line border-b px-4 py-3">
                     <div className="text-soft mb-1 flex justify-between text-xs">
                       <SeverityBadge value={message.severity} />
@@ -166,6 +171,12 @@ function Messages() {
                   </li>
                 ))}
               </ul>
+              {messages.length < total && (
+                <p className="text-soft px-4 pt-3">
+                  {plural(total - messages.length, "message plus ancien", "messages plus anciens")}{" "}
+                  : marquez ceux-ci comme lus pour les voir.
+                </p>
+              )}
               {failure && (
                 <p role="alert" className="px-4 pt-3">
                   {failure}
@@ -173,7 +184,7 @@ function Messages() {
               )}
               {session.may("analyst") && (
                 <div className="p-3 text-right">
-                  <Button onClick={() => void markRead()}>Tout marquer comme lu</Button>
+                  <Button onClick={() => void markRead()}>Marquer ces messages comme lus</Button>
                 </div>
               )}
             </>

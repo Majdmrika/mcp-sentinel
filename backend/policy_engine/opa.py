@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from backend.core.verdicts import Decision, Operation, Reason, Sensitivity
 
 TIMEOUT_SECONDS = 2.0
+KEEPALIVE_SECONDS = 1.0
 
 # Seuls motifs qu'OPA peut donner. Tout autre texte est une réponse inconnue, donc un refus.
 REFUSALS = frozenset(
@@ -140,13 +141,14 @@ class PolicyEngine:
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._timeout = timeout
-        # Une connexion par question : après un redémarrage d'OPA, aucune connexion morte ne reste.
+        # Un appel pose cinq questions : elles partagent leurs connexions. Gardées moins longtemps
+        # qu'OPA ne met à redémarrer, elles ne survivent pas à un arrêt.
         self._client = httpx2.AsyncClient(
             base_url=url,
             timeout=timeout,
             transport=transport,
             trust_env=False,
-            limits=httpx2.Limits(max_keepalive_connections=0),
+            limits=httpx2.Limits(keepalive_expiry=KEEPALIVE_SECONDS),
         )
 
     async def close(self) -> None:

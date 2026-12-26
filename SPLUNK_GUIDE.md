@@ -95,7 +95,9 @@ des empreintes, des types, des tailles et des constats.
 3. Une règle planifiée le trouve, en cinq minutes environ, et lève une alerte.
 4. Splunk prévient le récepteur. Ce message n'est pas signé : le récepteur n'en croit que le numéro de
    recherche, et relit le résultat lui-même.
-5. L'alerte est inscrite une seule fois en base, puis renvoyée dans `mcp_incidents`.
+5. L'alerte est inscrite une seule fois en base, puis renvoyée dans `mcp_incidents`. Splunk prévient de
+   nouveau quand l'état de l'attaque (`alert_state`) change : une fois par demi-heure tant qu'elle dure, puis
+   dix minutes après sa fin. L'alerte déjà inscrite est alors complétée.
 6. Ce que MITRE ATLAS sait de ses techniques est écrit dans `mcp_threat_intel`, avec la source et les dates.
 7. Une alerte grave ouvre un [incident](INCIDENT_RESPONSE.md), ou rejoint celui qui est ouvert sur le même agent.
 
@@ -105,6 +107,8 @@ des empreintes, des types, des tailles et des constats.
 | Expéditeur arrêté | Même effet |
 | Récepteur arrêté | Splunk garde l'alerte. Le récepteur la retrouve à son retour, puis toutes les 5 minutes |
 | PC éteint | Les règles relisent sept jours à la reprise |
+| Un service cesse d'écrire | Chaque service envoie un battement toutes les 5 minutes (`mcp_heartbeat`). Après 15 minutes sans rien, MCP-019 le signale |
+| Une ligne de résultat illisible | Les autres alertes sont inscrites. La ligne perdue devient l'événement `mcp_alert_unreadable` |
 
 ## Le contexte MITRE ATLAS
 
@@ -128,6 +132,22 @@ wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up -d --buil
 
 Splunk relit le fichier à la recherche suivante, sans redémarrer.
 
+## Charger de nouvelles règles
+
+Splunk ne relit entièrement ses règles, ses macros et ses tableaux de bord qu'au démarrage. Après une mise à
+jour du dépôt, reconstruire les services ne suffit donc pas :
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up -d --build
+```
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem restart splunk
+```
+
+Les événements et les alertes sont conservés. Dans les minutes qui suivent, les règles jugent les sept
+derniers jours : une règle nouvelle peut donc lever d'un coup des alertes sur des événements passés.
+
 ## Vérifier et dépanner
 
 ```powershell
@@ -142,6 +162,7 @@ wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh                      # règle
 | `delivery-status` indique `suspended` | Jeton, index ou certificat refusé. Les événements sont conservés |
 | Événements refusés | Lire le motif avec `delivery-status`, corriger, puis `admin retry-rejected --by VotreNom --reason "motif"` |
 | Voyant de Splunk jaune ou rouge, motif `IOWait` | Disque très sollicité, par exemple pendant les tests ou la construction des images. Il doit revenir au vert ensuite |
+| Alerte MCP-019 | Un service est arrêté, ou l'envoi vers Splunk est coupé : [fiche](incident_response/playbooks/service-silencieux.md) |
 | Un tableau de bord est vide | Aucun appel sur la période : élargir la période, ou lancer `scripts/lab.sh` |
 | Toute l'activité est refusée, avec l'alerte MCP-010 | Règles d'accès non approuvées ([README](README.md#modifier-les-règles-daccès)) |
 

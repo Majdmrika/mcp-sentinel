@@ -21,11 +21,12 @@ async def summary(
 ) -> dict[str, Any]:
     """Incidents, alertes et demandes en attente, lus dans PostgreSQL."""
     async with engine.connect() as connection:
+        first = await incidents.listing(connection, size=SHOWN)
         return {
             "waiting": await statistics.waiting(connection),
             "open_incidents": await statistics.open_incidents(connection),
             "alerts": await statistics.alerts_by_severity(connection, period),
-            "first_incidents": [dict(row) for row in (await incidents.listing(connection))[:SHOWN]],
+            "first_incidents": [dict(row) for row in first.rows],
             "gateway": await gateway_state(request),
         }
 

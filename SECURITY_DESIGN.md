@@ -39,6 +39,14 @@ Identifiants vérifiés dans MITRE ATLAS 2026.11 et l'OWASP MCP Top 10 (2025).
 | Anomalie d'authentification | AML.T0012 | MCP07 | Jetons courts, audience vérifiée, limitation des échecs | MCP-012 | 10 |
 | Outil empoisonné ou modifié après approbation | AML.T0110, AML.T0011.002 | MCP03 | Empreinte de la définition ; tout écart met l'outil en quarantaine | MCP-013 | 9 |
 | Attaque en plusieurs étapes | – | MCP08 | Score de session cumulatif | MCP-015 | tous |
+| Mot de passe de la console deviné | AML.T0012 | MCP07 | Essais freinés, mots de passe hachés par scrypt, même réponse pour un compte inconnu | MCP-016 | – |
+| Geste interdit dans la console, ou demandé par une autre page web | AML.T0012 | MCP02 | Rôle vérifié par le serveur, `Origin` contrôlée, mot de passe redemandé avant d'approuver les règles | MCP-017 | – |
+| Outil ajouté ou retiré par un serveur | AML.T0110, AML.T0010.005 | MCP03, MCP09 | Seuls les outils du catalogue approuvé sont utilisables | MCP-018 | – |
+| Surveillance coupée ou en panne | – | MCP08 | Un appel qui ne peut pas être journalisé est refusé ; battement toutes les cinq minutes | MCP-019 | – |
+| Accord humain donné sans lire | – | MCP02 | Accord valable une seule fois, pour un appel précis | MCP-020 | – |
+| Attaque lente, sous les seuils | AML.T0053 | MCP08 | Quotas et droits vérifiés à chaque appel | MCP-021 | – |
+| Attaque répartie entre plusieurs agents | AML.T0053 | MCP08 | Droits propres à chaque agent | MCP-022 | – |
+| Consigne cachée par des caractères invisibles | AML.T0068 | MCP06 | Texte jugé tel qu'il s'affiche, caractères inutiles retirés | MCP-023 | – |
 
 ### Ce que Splunk apporte de plus que la passerelle
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { SeverityBadge, StatusBadge } from "../components/badges";
 import { Gesture } from "../components/Gesture";
-import { Answer, Choice, Empty, Facts, Page, Panel } from "../components/layout";
+import { Answer, Choice, Empty, Facts, Page, Pages, Panel } from "../components/layout";
 import { Table } from "../components/Table";
 import { Link, useFilters } from "../hooks/route";
 import { useSession } from "../hooks/session";
@@ -12,6 +12,7 @@ import { moment, names, number, plural } from "../services/format";
 import { ENTRY_ACTIONS, RESPONSES, subject, VERDICTS, word } from "../services/labels";
 import type {
   IncidentFile,
+  Listed,
   ListedIncident,
   ListedResponse,
   ResponseAction,
@@ -52,14 +53,18 @@ export function IncidentsPage() {
 }
 
 function IncidentList({ closed }: { closed: boolean }) {
-  const list = useApi<ListedIncident[]>(`/incidents?closed=${closed}`, 30);
+  const [wanted, setWanted] = useState(1);
+  const list = useApi<Listed<"incidents", ListedIncident>>(
+    withQuery("/incidents", { state: closed ? "closed" : "open", page: String(wanted) }),
+    30,
+  );
   return (
     <Answer of={list}>
-      {(rows) => (
-        <Panel title={plural(rows.length, closed ? "incident clos" : "incident ouvert", closed ? "incidents clos" : "incidents ouverts")} flush>
+      {({ incidents, total, page, page_size }) => (
+        <Panel title={plural(total, closed ? "incident clos" : "incident ouvert", closed ? "incidents clos" : "incidents ouverts")} flush>
           <Table
             label="Incidents"
-            rows={rows}
+            rows={incidents}
             id={(row) => row.number}
             empty={closed ? "Aucun incident clos." : "Aucun incident ouvert."}
             columns={[
@@ -82,6 +87,7 @@ function IncidentList({ closed }: { closed: boolean }) {
                 : { title: "Dernière alerte", cell: (row) => moment(row.last_alert_at) },
             ]}
           />
+          <Pages page={page} last={Math.ceil(total / page_size)} onChange={setWanted} />
         </Panel>
       )}
     </Answer>
@@ -89,17 +95,21 @@ function IncidentList({ closed }: { closed: boolean }) {
 }
 
 function ResponseList({ done }: { done: boolean }) {
-  const list = useApi<ListedResponse[]>(`/responses?done=${done}`, 30);
+  const [wanted, setWanted] = useState(1);
+  const list = useApi<Listed<"responses", ListedResponse>>(
+    withQuery("/responses", { done: String(done), page: String(wanted) }),
+    30,
+  );
   const [outcome, setOutcome] = useState<string>();
   return (
     <Answer of={list}>
-      {(rows) => (
+      {({ responses, total, page, page_size }) => (
         <>
           {outcome && <output>{outcome}</output>}
-          {rows.length === 0 && (
+          {total === 0 && (
             <Empty>{done ? "Aucune réponse traitée." : "Aucune réponse n'attend un accord."}</Empty>
           )}
-          {rows.map((response) => (
+          {responses.map((response) => (
             <Response
               key={response.number}
               response={response}
@@ -110,6 +120,7 @@ function ResponseList({ done }: { done: boolean }) {
               }}
             />
           ))}
+          <Pages page={page} last={Math.ceil(total / page_size)} onChange={setWanted} />
         </>
       )}
     </Answer>

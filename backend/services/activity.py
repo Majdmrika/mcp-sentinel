@@ -67,6 +67,9 @@ class EventFilter(BaseModel):
         terms = [f'{name}="{value}"' for name, value in fields.items() if value is not None]
         if self.text is not None:
             terms.append(f'"*{self.text}*"')
+        if self.event_type is None:
+            # Un battement par service toutes les cinq minutes masquerait le reste.
+            terms.append(f'NOT event_type="{EventType.HEARTBEAT}"')
         return " ".join(["index=mcp_*", *terms, "`mcp_scope`", "| dedup event_id"])
 
 

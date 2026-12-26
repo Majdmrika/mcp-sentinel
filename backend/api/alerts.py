@@ -12,10 +12,9 @@ from backend.api.security import Engine, Splunk, Viewer
 from backend.database.models import Incident, IncidentAlert, SplunkAlert
 from backend.services import activity
 from backend.services.activity import DURATIONS, Word
+from backend.services.paging import MAX_PAGES, PAGE_SIZE, read_page
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
-
-PAGE_SIZE = 25
 
 
 class AlertFilter(BaseModel):
@@ -27,7 +26,7 @@ class AlertFilter(BaseModel):
     agent: Word | None = None
     # « none » : alerte qu'aucun incident ne suit.
     status: Literal["none", "new", "in_progress", "closed"] | None = None
-    page: int = Field(default=1, ge=1, le=1000)
+    page: int = Field(default=1, ge=1, le=MAX_PAGES)
 
 
 def _listing() -> Select[Any]:
@@ -80,10 +79,8 @@ async def listing(
     else:
         kept = select(matching)
     async with engine.connect() as connection:
-        total = await connection.scalar(select(func.count()).select_from(kept.subquery()))
-        page = kept.order_by(matching.c.last_seen.desc(), matching.c.alert_id)
-        page = page.limit(PAGE_SIZE).offset((wanted.page - 1) * PAGE_SIZE)
-        rows = (await connection.execute(page)).mappings().all()
+        ordered = kept.order_by(matching.c.last_seen.desc(), matching.c.alert_id)
+        page = await read_page(connection, ordered, wanted.page)
         rules = (
             await connection.execute(
                 select(SplunkAlert.rule_id, func.max(SplunkAlert.rule_name).label("rule_name"))
@@ -91,10 +88,8 @@ async def listing(
                 .order_by(SplunkAlert.rule_id)
             )
         ).mappings()
-        return {
-            "alerts": [_public(row) for row in rows],
-            "total": total or 0,
-            "page_size": PAGE_SIZE,
+        return page.public("alerts") | {
+            "alerts": [_public(row) for row in page.rows],
             "rules": [dict(row) for row in rules],
         }
 

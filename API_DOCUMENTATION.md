@@ -111,7 +111,7 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `GET /api/monitoring` | `viewer` | agents, outils, quarantaines, jetons en service |
 | `GET /api/monitoring/activity` | `viewer` | activité par agent et par outil |
 | `GET /api/threats` | `viewer` | techniques MITRE ATLAS observées |
-| `GET /api/incidents` | `viewer` | incidents ouverts, ou clos avec `closed=true` |
+| `GET /api/incidents` | `viewer` | incidents ouverts ; `state=closed` pour les clos, `state=all` pour tous |
 | `GET /api/incidents/{number}` | `viewer` | un incident et son histoire |
 | `POST /api/incidents` | `analyst` | ouvrir un incident pour une alerte : `alert_key`, `reason` |
 | `POST /api/incidents/{number}/take` | `analyst` | le prendre en charge |
@@ -121,8 +121,8 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `GET /api/responses` | `viewer` | réponses qui attendent un accord, ou traitées avec `done=true` |
 | `POST /api/responses/{number}/approve` | `analyst` | l'approuver, **ce qui l'exécute aussitôt** : `reason` |
 | `POST /api/responses/{number}/refuse` | `analyst` | la refuser : `reason` |
-| `GET /api/notifications` | `viewer` | messages non lus |
-| `POST /api/notifications/read` | `analyst` | les marquer comme lus : `up_to` |
+| `GET /api/notifications` | `viewer` | les 100 messages non lus les plus récents, et leur vrai nombre |
+| `POST /api/notifications/read` | `analyst` | marquer comme lus ceux qui sont affichés : `since` et `up_to`, du plus ancien au plus récent |
 | `GET /api/policies` | `viewer` | règles en service, droits de chaque agent, outils |
 | `POST /api/policies/approve` | `admin` | approuver les règles lues : `fingerprint`, `password`, `reason` |
 | `GET /api/approvals` | `viewer` | actions d'agents qui attendent un humain |

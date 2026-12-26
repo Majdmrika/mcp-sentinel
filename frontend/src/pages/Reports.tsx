@@ -1,13 +1,15 @@
+import { useState } from "react";
+
 import { SeverityBadge } from "../components/badges";
 import { Bars } from "../components/charts";
-import { Answer, Empty, Page, Panel, PeriodChoice } from "../components/layout";
+import { Answer, Empty, Page, Pages, Panel, PeriodChoice } from "../components/layout";
 import { Table } from "../components/Table";
 import { Link, useFilters } from "../hooks/route";
 import { useApi } from "../hooks/useApi";
 import { withQuery } from "../services/api";
 import { duration, moment, number } from "../services/format";
 import { SEVERITIES, SEVERITY_ORDER, VERDICTS, word } from "../services/labels";
-import type { ListedIncident, Period, Report } from "../services/types";
+import type { Listed, ListedIncident, Period, Report } from "../services/types";
 
 const RESPONSES = {
   approved: "approuvées et exécutées",
@@ -19,11 +21,8 @@ export function ReportsPage() {
   const { values, change } = useFilters(["period"] as const);
   const period = (values.period ?? "7d") as Period;
   const report = useApi<Report>(`/reports?period=${period}`);
-  const closed = useApi<ListedIncident[]>("/incidents?closed=true");
-  const open = useApi<ListedIncident[]>("/incidents");
-  const incidents = [...(open.data ?? []), ...(closed.data ?? [])].toSorted(
-    (one, other) => other.number - one.number,
-  );
+  const [wanted, setWanted] = useState(1);
+  const list = useApi<Listed<"incidents", ListedIncident>>(`/incidents?state=all&page=${wanted}`);
   return (
     <Page
       title="Rapports"
@@ -126,8 +125,9 @@ export function ReportsPage() {
         flush
         note="Une page à imprimer ou à enregistrer en PDF."
       >
-        <Answer of={open.error ? open : closed}>
-          {() => (
+        <Answer of={list}>
+          {({ incidents, total, page, page_size }) => (
+            <>
             <Table
               label="Incidents"
               rows={incidents}
@@ -148,6 +148,8 @@ export function ReportsPage() {
                 { title: "Verdict", cell: (row) => word(VERDICTS, row.verdict) },
               ]}
             />
+            <Pages page={page} last={Math.ceil(total / page_size)} onChange={setWanted} />
+            </>
           )}
         </Answer>
       </Panel>

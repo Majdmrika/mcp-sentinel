@@ -163,6 +163,9 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-53 | La console et les commandes appellent les mêmes fonctions (`backend/services`) | Mêmes refus, même journal, quel que soit le chemin |
 | ADR-54 | Ni React Router, ni TanStack Query, ni Recharts | Neuf pages, des lectures simples et deux formes de graphique : environ 300 lignes suffisent, sans dépendance de plus à surveiller |
 | ADR-55 | Une recherche ne rend que les documents que l'agent pourrait lire lui-même, selon les mêmes règles d'OPA | Le droit de chercher ne doit pas devenir le droit de tout lire. Les autres documents sont retirés sans le dire à l'agent : le lui dire révélerait qu'ils contiennent le mot cherché |
+| ADR-56 | Splunk prévient de nouveau quand l'état d'une attaque change (`alert_state`), et non à chaque passage de la règle | Splunk efface les résultats qu'il tait : relire la dernière exécution d'une règle ne montre donc pas qu'une attaque continue (constaté sur Splunk 10.6) |
+| ADR-57 | Une seule analyse de contenu à la fois dans la passerelle, avec un tour par agent | Les analyses en parallèle se gênent dans un même processus Python : 172 par seconde l'une après l'autre, 15 avec dix à la fois. Un agent bavard ne prend pas le tour des autres |
+| ADR-58 | La passerelle reste un processus unique | Ses quotas et ses compteurs sont en mémoire : plusieurs processus les compteraient chacun de leur côté, et les limites seraient plus larges qu'annoncé |
 
 ## 5. Sessions et corrélation
 
@@ -216,7 +219,7 @@ Un événement va dans un seul des index `mcp_gateway`, `mcp_security`, `mcp_aud
 
 Ce classement est notre interprétation : Splunk publie les codes sans dire lesquels réessayer.
 
-**Retour des alertes.** Une règle planifiée lève une alerte ; le webhook prévient le service `alerts`, qui relit le résultat par l'API REST, l'inscrit dans `splunk_alerts` (une ligne par `alert_key`) et journalise `mcp_alert_received`. Toutes les cinq minutes et au démarrage, il relit aussi la liste des alertes déclenchées.
+**Retour des alertes.** Une règle planifiée lève une alerte ; le webhook prévient le service `alerts`, qui relit le résultat par l'API REST, l'inscrit dans `splunk_alerts` (une ligne par `alert_key`) et journalise `mcp_alert_received`. Toutes les cinq minutes et au démarrage, il relit aussi la liste des alertes déclenchées. Quand une attaque dure, Splunk prévient de nouveau et la même ligne est complétée (ADR-56).
 
 ## 7. Réseaux
 

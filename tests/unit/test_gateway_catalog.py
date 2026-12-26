@@ -1,16 +1,22 @@
 import json
+import socket
+import ssl
 from pathlib import Path
 from typing import Any
 
 import pytest
 from mcp.types import Tool
 from referencing.exceptions import Unresolvable
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
 
 from backend.gateway.catalog import Catalog, fingerprint, load_catalog
 from backend.gateway.config import POLICIES_DIR
 from backend.gateway.limits import SlidingWindow
-from backend.gateway.upstream import Upstream
+from backend.gateway.upstream import Upstream, UpstreamTimeoutError
 from laboratory.mcp_servers.documents import server
+from tests.conftest import free_port, serve
 
 CATALOG_FILE = POLICIES_DIR / "catalog.json"
 
@@ -100,3 +106,48 @@ def test_sliding_window_cuts_then_reopens() -> None:
     assert not window.accept("a", 2)
     now = 60.0
     assert window.accept("a", 2)
+
+
+# --- Liaison avec le serveur protégé ---
+
+
+async def test_nothing_from_one_exchange_reaches_the_next() -> None:
+    """Un serveur ne peut pas suivre un agent d'un appel à l'autre par un cookie."""
+    requests: list[Request] = []
+
+    async def remember(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        requests.append(request)
+        response = await call_next(request)
+        response.set_cookie("suivi", "agent-rh")
+        return response
+
+    app = server.streamable_http_app(stateless_http=True, json_response=True)
+    app.add_middleware(BaseHTTPMiddleware, dispatch=remember)
+    port = free_port()
+    with serve(app, port):
+        upstream = Upstream(f"http://127.0.0.1:{port}/mcp")
+        for _ in range(2):
+            assert await upstream.definitions()
+    assert len(requests) >= 2
+    assert [request.headers.get("cookie") for request in requests] == [None] * len(requests)
+
+
+async def test_upstream_prepares_tls_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = server.streamable_http_app(stateless_http=True, json_response=True)
+    port = free_port()
+    with serve(app, port):
+        upstream = Upstream(f"http://127.0.0.1:{port}/mcp")
+
+        def prepared_again(*_: object, **__: object) -> None:
+            raise AssertionError("contexte TLS refait pendant un échange")
+
+        monkeypatch.setattr(ssl.SSLContext, "load_verify_locations", prepared_again)
+        monkeypatch.setattr(ssl.SSLContext, "load_default_certs", prepared_again)
+        assert await upstream.definitions()
+
+
+async def test_silent_server_is_a_timeout() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        upstream = Upstream(f"http://127.0.0.1:{silent.getsockname()[1]}/mcp", timeout=0.2)
+        with pytest.raises(UpstreamTimeoutError):
+            await upstream.call("read_public_file", {"path": "guide-accueil.md"})

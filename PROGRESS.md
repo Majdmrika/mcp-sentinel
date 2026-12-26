@@ -246,3 +246,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 12 faite : documentation, captures et vidéo |
 | 2026-12-26 | Publication autorisée par l'utilisateur : dépôt public, licence MIT |
 | 2026-12-26 | Audit complet demandé par l'utilisateur. Trois failles corrigées : injection et données sensibles cachées par des caractères invisibles, gestes refusés sans trace ([détail](CHANGELOG.md)) |
+| 2026-12-26 | Deuxième lot de l'audit demandé par l'utilisateur : alertes qui suivent une attaque qui dure, huit règles de plus, battements des services, débit de la passerelle, listes page par page ([détail](CHANGELOG.md)) |

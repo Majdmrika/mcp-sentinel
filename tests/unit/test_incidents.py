@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from backend.services.incidents import Criteria, load_criteria
+from backend.services.incidents import Criteria, load_criteria, subject_of
 
 ROOT = Path(__file__).parents[2]
 PLAYBOOKS = ROOT / "incident_response" / "playbooks"
@@ -29,7 +29,14 @@ def test_every_rule_has_a_playbook_that_names_it() -> None:
 def test_only_grave_alerts_open_an_incident() -> None:
     criteria = Criteria.load()
     opening = {rule for rule, severity in rules().items() if criteria.opens(rule, severity)}
-    assert set(rules()) - opening == {"MCP-005", "MCP-008", "MCP-009", "MCP-012"}
+    assert set(rules()) - opening == {
+        "MCP-005",
+        "MCP-008",
+        "MCP-009",
+        "MCP-012",
+        "MCP-020",
+        "MCP-021",
+    }
 
 
 @pytest.mark.parametrize(
@@ -50,3 +57,23 @@ def test_unreadable_criteria_fall_back_to_the_usual_ones(
 def test_contradictory_criteria_are_refused() -> None:
     with pytest.raises(ValidationError, match="always"):
         Criteria(always=frozenset({"MCP-001"}), never=frozenset({"MCP-001"}))
+
+
+@pytest.mark.parametrize(
+    ("agents", "users", "servers", "subject"),
+    [
+        (["agent-rh"], ["noor"], ["s"], "agent:agent-rh"),
+        (["a", "b"], ["noor"], ["s"], "server:s"),
+        ([], [], ["s"], "server:s"),
+        # Attaque sur un compte de la console : ni agent, ni serveur.
+        ([], ["analyste"], [], "account:analyste"),
+        ([], ["analyste", "admin"], [], "rule:MCP-016"),
+        (["a", "b"], ["noor"], [], "rule:MCP-016"),
+        ([], [], [], "rule:MCP-016"),
+    ],
+)
+def test_incident_names_what_the_alert_is_about(
+    agents: list[str], users: list[str], servers: list[str], subject: str
+) -> None:
+    alert = {"agents": agents, "users": users, "servers": servers, "rule_id": "MCP-016"}
+    assert subject_of(alert) == subject

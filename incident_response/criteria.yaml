@@ -33,3 +33,11 @@ playbooks:
   MCP-013: regles-ou-outil-modifies
   MCP-014: injection
   MCP-015: attaque-en-plusieurs-etapes
+  MCP-016: compte-de-la-console
+  MCP-017: compte-de-la-console
+  MCP-018: regles-ou-outil-modifies
+  MCP-019: service-silencieux
+  MCP-020: compte-de-la-console
+  MCP-021: acces-interdit
+  MCP-022: attaque-en-plusieurs-etapes
+  MCP-023: injection

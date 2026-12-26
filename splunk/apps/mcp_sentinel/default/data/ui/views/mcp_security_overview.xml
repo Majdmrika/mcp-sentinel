@@ -29,7 +29,7 @@
       <single>
         <title>Événements enregistrés</title>
         <search>
-          <query>(index=mcp_gateway OR index=mcp_security OR index=mcp_audit) `mcp_scope` | stats dc(event_id) as total</query>
+          <query>(index=mcp_gateway OR index=mcp_security OR index=mcp_audit) NOT event_type="mcp_heartbeat" `mcp_scope` | stats dc(event_id) as total</query>
           <earliest>$periode.earliest$</earliest>
           <latest>$periode.latest$</latest>
         </search>

@@ -5,10 +5,8 @@ import json
 import os
 import re
 import shutil
-import threading
-import time
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -16,7 +14,6 @@ from uuid import UUID
 
 import httpx2
 import pytest
-import uvicorn
 from alembic import command
 from alembic.config import Config
 from mcp.server.transport_security import TransportSecuritySettings
@@ -40,7 +37,7 @@ from laboratory.canaries import CANARIES
 from laboratory.mcp_servers.documents import server as laboratory_server
 from laboratory.scenarios import Scenario, load_scenarios
 from laboratory.users import load_users
-from tests.conftest import RULES_DIR, free_port, run_opa
+from tests.conftest import RULES_DIR, free_port, run_opa, serve
 
 SCENARIOS = [scenario for scenario in load_scenarios() if scenario.setting == "normal"]
 GUIDE = {"path": "guide-accueil.md"}
@@ -57,22 +54,6 @@ class Recorder:
         if scope["type"] == "http":
             self.headers.append({k.decode(): v.decode("latin-1") for k, v in scope["headers"]})
         await self._app(scope, receive, send)
-
-
-@contextmanager
-def serve(app: ASGIApp, port: int) -> Iterator[None]:
-    running = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=running.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not running.started:
-        assert time.monotonic() < deadline, "le serveur de test ne démarre pas"
-        time.sleep(0.02)
-    try:
-        yield
-    finally:
-        running.should_exit = True
-        thread.join(timeout=10)
 
 
 class Harness:
@@ -419,6 +400,12 @@ async def test_modified_tool_stays_isolated_until_a_human_releases_it(
     assert len(await harness.events("mcp_tool_quarantined")) == 1
     released = await harness.events("mcp_tool_released")
     assert [(event["operator"], event["reason"]) for event in released] == [("test", "vérifié")]
+
+
+async def test_running_gateway_beats(harness: Harness) -> None:
+    beat, *_ = await harness.events("mcp_heartbeat")
+    assert (beat["source_component"], beat["severity"]) == ("mcp_gateway", "informational")
+    assert "agent_id" not in beat
 
 
 @pytest.mark.parametrize(

@@ -47,12 +47,14 @@ Titre, constat, gravité, agent, utilisateur, session, types d'attaque, événem
 
 | Fiche | Règles |
 |---|---|
-| [Injection d'instructions](incident_response/playbooks/injection.md) | MCP-001, MCP-014 |
-| [Accès interdit ou élévation de privilèges](incident_response/playbooks/acces-interdit.md) | MCP-002, MCP-003, MCP-006, MCP-008, MCP-012 |
+| [Injection d'instructions](incident_response/playbooks/injection.md) | MCP-001, MCP-014, MCP-023 |
+| [Accès interdit ou élévation de privilèges](incident_response/playbooks/acces-interdit.md) | MCP-002, MCP-003, MCP-006, MCP-008, MCP-012, MCP-021 |
 | [Fuite de données ou de secret](incident_response/playbooks/fuite-de-donnees.md) | MCP-004, MCP-007 |
 | [Activité excessive ou inhabituelle](incident_response/playbooks/activite-excessive.md) | MCP-005, MCP-009 |
-| [Règles d'accès ou outil modifiés](incident_response/playbooks/regles-ou-outil-modifies.md) | MCP-010, MCP-011, MCP-013 |
-| [Attaque en plusieurs étapes](incident_response/playbooks/attaque-en-plusieurs-etapes.md) | MCP-015 |
+| [Règles d'accès ou outil modifiés](incident_response/playbooks/regles-ou-outil-modifies.md) | MCP-010, MCP-011, MCP-013, MCP-018 |
+| [Attaque en plusieurs étapes](incident_response/playbooks/attaque-en-plusieurs-etapes.md) | MCP-015, MCP-022 |
+| [Compte de la console visé ou mal utilisé](incident_response/playbooks/compte-de-la-console.md) | MCP-016, MCP-017, MCP-020 |
+| [Service silencieux](incident_response/playbooks/service-silencieux.md) | MCP-019 |
 
 ## Ce que l'automatisation fait seule
 

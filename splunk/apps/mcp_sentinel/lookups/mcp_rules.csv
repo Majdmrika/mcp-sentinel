@@ -14,3 +14,11 @@ MCP-012,Authentication Anomaly,medium,AML.T0012
 MCP-013,Tool Poisoning Indicators,critical,AML.T0110 AML.T0011.002
 MCP-014,Context Injection,high,AML.T0080 AML.T0099
 MCP-015,Multiple Attack Correlation,critical,
+MCP-016,Console Attack,high,AML.T0012
+MCP-017,Forbidden Console Actions,high,AML.T0012
+MCP-018,Tool List Modification,high,AML.T0110 AML.T0010.005
+MCP-019,Silent Component,high,
+MCP-020,Hasty Approvals,medium,
+MCP-021,Low and Slow Attack,medium,AML.T0053
+MCP-022,Coordinated Attack,high,AML.T0053
+MCP-023,Obfuscated Content,high,AML.T0068

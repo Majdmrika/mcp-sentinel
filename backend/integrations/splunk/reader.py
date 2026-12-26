@@ -1,20 +1,25 @@
 """Lecture des alertes par l'API REST de Splunk, avec un compte qui n'a accès à aucun index.
 
-Il lit seulement les résultats des règles MCP-001 à MCP-015, déjà calculés par le planificateur.
+Il lit seulement les résultats des règles « MCP-… », déjà calculés par le planificateur.
 """
 
+import logging
 import re
+from collections.abc import AsyncIterator
 from typing import Any, Self
 
 import httpx2
 
 from backend.integrations.splunk.config import ReaderSettings
 
+logger = logging.getLogger(__name__)
+
 APP = "/servicesNS/nobody/mcp_sentinel"
 RULE_SEARCH = re.compile(r"MCP-\d{3} [\w -]{1,60}")
 SID = re.compile(r"[\w.@-]{1,200}", re.ASCII)
-MAX_RESULTS = 1000
-MAX_RUNS = 500
+PAGE = 1000
+# Au-delà, une règle ou une liste d'exécutions est anormale : la lecture s'arrête et le dit.
+MAX_PAGES = 20
 
 
 class SplunkUnavailableError(Exception):
@@ -54,23 +59,31 @@ class SplunkReader:
             return None
         if not content.get("isDone"):
             raise SplunkUnavailableError(f"{label} n'est pas terminée")
-        answer = await self._get(f"{APP}/search/v2/jobs/{sid}/results", count=MAX_RESULTS)
-        return None if answer is None else list(answer["results"])
+        rows = [row async for row in self._pages(f"{APP}/search/v2/jobs/{sid}/results", "results")]
+        # Splunk annonçait des lignes : leur absence veut dire qu'il vient de les effacer.
+        return None if not rows and content.get("resultCount") else rows
 
     async def triggered(self) -> list[str]:
         """Exécutions de règle qui ont levé une alerte, les plus récentes d'abord.
 
-        Splunk efface les résultats des autres : relire la dernière exécution ne suffirait pas.
+        Splunk les garde 30 jours : une alerte manquée pendant un arrêt se retrouve ici.
         """
-        fired = await self._get(
-            f"{APP}/alerts/fired_alerts/-",
-            count=MAX_RUNS,
-            sort_key="trigger_time",
-            sort_dir="desc",
+        pages = self._pages(
+            f"{APP}/alerts/fired_alerts/-", "entry", sort_key="trigger_time", sort_dir="desc"
         )
-        entries = [entry["content"] for entry in (fired or {"entry": []})["entry"]]
+        entries = [entry["content"] async for entry in pages]
         sids = (e["sid"] for e in entries if RULE_SEARCH.fullmatch(e["savedsearch_name"]))
         return list(dict.fromkeys(sids))
+
+    async def _pages(self, path: str, field: str, **parameters: Any) -> AsyncIterator[Any]:
+        for number in range(MAX_PAGES):
+            answer = await self._get(path, count=PAGE, offset=number * PAGE, **parameters)
+            items = (answer or {}).get(field, [])
+            for item in items:
+                yield item
+            if len(items) < PAGE:
+                return
+        logger.error("Liste trop longue, lue en partie : %s", path.rpartition("/")[2])
 
     async def _get(self, path: str, **parameters: Any) -> dict[str, Any] | None:
         try:

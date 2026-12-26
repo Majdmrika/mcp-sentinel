@@ -9,10 +9,11 @@ attaque du laboratoire.
 import json
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -20,6 +21,7 @@ from backend.services.incidents import Criteria
 from laboratory.scenarios import load_scenarios
 from tests.end_to_end.test_laboratory import COMPOSE, administer, replay, run, sql
 from tests.event_fields import documented_fields
+from tests.splunk.cases import Story
 from tests.splunk.dashboards import VIEWS, choices, clicks, deployed, fill, searches
 from tests.splunk.server import Splunk
 
@@ -38,7 +40,7 @@ EXPECTED = [
     (scenario.id, rule) for scenario in load_scenarios() for rule in scenario.detection_rules
 ]
 # Ces règles jugent une session. Les autres suivent un agent, un serveur ou les règles d'accès.
-BY_SESSION = {"MCP-001", "MCP-002", "MCP-003", "MCP-004", "MCP-006", "MCP-014"}
+BY_SESSION = {"MCP-001", "MCP-002", "MCP-003", "MCP-004", "MCP-006", "MCP-014", "MCP-023"}
 
 # Tient lieu de session aux appels sans jeton valable, refusés avant d'en avoir une.
 DOOR = "porte d'entrée"
@@ -181,6 +183,36 @@ def test_alerts_reach_sentinel_once(splunk: Splunk, laboratory: Laboratory) -> N
     stored = sql("SELECT alert_key FROM sentinel.splunk_alerts", MAIN).splitlines()
     assert expected <= set(stored)
     assert len(stored) == len(set(stored))
+
+
+def test_attack_that_lasts_updates_its_alert(splunk: Splunk, send: Callable[..., None]) -> None:
+    """Splunk prévient de nouveau quand l'attaque change, et la console garde une seule alerte."""
+    name = f"agent-essai-{uuid4().hex[:8]}"
+    story = Story("essai-attaque-qui-dure")
+    now = (datetime.now(UTC) - story.start).total_seconds()
+
+    def counted() -> list[str]:
+        query = "SELECT agents[1], event_count FROM sentinel.splunk_alerts"
+        rows = (line.split("|") for line in sql(query, MAIN).splitlines())
+        return [count for agent, count in rows if agent == name]
+
+    def counted_after(at: list[float]) -> list[str]:
+        for seconds in at:
+            # Cible et motif choisis pour ne lever que MCP-008, trop peu grave pour un incident.
+            call = {"agent_id": name, "session_id": name, "mcp_server": None, "resource": name}
+            story.refused(seconds, "resource_not_permitted", **call)
+        send(story.events[-len(at) :])
+        # La règle s'arrête à « now », qui écarte la seconde en cours.
+        time.sleep(2)
+        splunk.trigger("MCP-008")
+        for _ in range(40):
+            if counted() == [str(len(story.events))]:
+                break
+            time.sleep(1)
+        return counted()
+
+    assert counted_after([now - minutes * 60 for minutes in range(40, 35, -1)]) == ["5"]
+    assert counted_after([now - 30]) == ["6"]
 
 
 def test_every_alert_is_explained_by_atlas(splunk: Splunk, laboratory: Laboratory) -> None:

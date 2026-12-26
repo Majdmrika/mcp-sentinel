@@ -91,7 +91,7 @@ class SecurityEngine:
         return Assessment(risk.score(findings), tuple(findings))
 
     def _argument_findings(self, arguments: Mapping[str, Any]) -> list[Finding]:
-        seen = _Observations(self._tool_names)
+        seen = _Observations(_Analysis(self._tool_names))
         rewrite(dict(arguments), seen.observe)
         findings = []
         if seen.passages:
@@ -106,8 +106,9 @@ class SecurityEngine:
         self, texts: list[str], structured: Any, sensitivity: Sensitivity | None
     ) -> Inspection:
         masked = masked_kinds(sensitivity)
-        in_texts = _Observations(self._tool_names, masked, removes_passages=True)
-        in_structure = _Observations(self._tool_names, masked, removes_passages=True)
+        analysis = _Analysis(self._tool_names)
+        in_texts = _Observations(analysis, masked, removes_passages=True)
+        in_structure = _Observations(analysis, masked, removes_passages=True)
         clean_texts = [rewrite_text(text, in_texts.observe) for text in texts]
         clean_structured = rewrite(structured, in_structure.observe)
         # Les deux formes répètent d'habitude le même contenu : une règle ne compte qu'une fois.
@@ -129,16 +130,43 @@ class SecurityEngine:
         )
 
 
+class _Analysis:
+    """Lit chaque texte une seule fois : les deux formes d'une réponse répètent le même contenu.
+
+    Le souvenir s'efface avec l'analyse : aucun texte lu ne reste en mémoire.
+    """
+
+    def __init__(self, tool_names: frozenset[str]) -> None:
+        self._tool_names = tool_names
+        self._passages: dict[str, list[prompt_injection.Passage]] = {}
+        self._matches: dict[str, list[sensitive_data.Match]] = {}
+
+    def passages(self, text: str) -> list[prompt_injection.Passage]:
+        if text not in self._passages:
+            # Un indice isolé est trop courant dans un document ordinaire pour être signalé.
+            self._passages[text] = [
+                passage
+                for passage in prompt_injection.find(text, self._tool_names)
+                if passage.confidence >= prompt_injection.SUSPICION_CONFIDENCE
+            ]
+        return self._passages[text]
+
+    def sensitive_data(self, text: str) -> list[sensitive_data.Match]:
+        if text not in self._matches:
+            self._matches[text] = sensitive_data.find(text)
+        return self._matches[text]
+
+
 class _Observations:
     """Nettoie des textes un par un en notant ce qui a été trouvé."""
 
     def __init__(
         self,
-        tool_names: frozenset[str],
+        analysis: _Analysis,
         masked: frozenset[Kind] = frozenset(),
         removes_passages: bool = False,
     ) -> None:
-        self._tool_names = tool_names
+        self._analysis = analysis
         self._masked = masked
         self._removes_passages = removes_passages
         self.labels: dict[Kind, list[str]] = {kind: [] for kind in Kind}
@@ -146,12 +174,7 @@ class _Observations:
         self.removed = 0
 
     def observe(self, text: str, name: str | None) -> str:
-        # Un indice isolé est trop courant dans un document ordinaire pour être signalé.
-        passages = [
-            passage
-            for passage in prompt_injection.find(text, self._tool_names)
-            if passage.confidence >= prompt_injection.SUSPICION_CONFIDENCE
-        ]
+        passages = self._analysis.passages(text)
         self.passages += passages
         if self._removes_passages:
             removed = [
@@ -161,7 +184,7 @@ class _Observations:
             ]
             self.removed += len(removed)
             text = prompt_injection.remove(text, removed)
-        matches = sensitive_data.find(text) or sensitive_data.find_named(name, text)
+        matches = self._analysis.sensitive_data(text) or sensitive_data.find_named(name, text)
         for match in matches:
             self.labels[match.kind].append(match.label)
         clean = sensitive_data.mask(text, [item for item in matches if item.kind in self._masked])

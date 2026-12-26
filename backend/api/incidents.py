@@ -5,17 +5,19 @@ L'auteur de chaque geste est la personne connectée : le navigateur ne peut pas 
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Path, Request, status
+from fastapi import APIRouter, Path, Query, Request, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.api.security import Analyst, Engine, Viewer, author
 from backend.services import incidents, responses
-from backend.services.incidents import Verdict
+from backend.services.incidents import State, Verdict
+from backend.services.paging import MAX_PAGES
 
 router = APIRouter(prefix="/api", tags=["incidents"])
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 Number = Annotated[int, Path(ge=1, le=2**31)]
+PageNumber = Annotated[int, Query(ge=1, le=MAX_PAGES)]
 
 
 class _Body(BaseModel):
@@ -41,6 +43,8 @@ class Motive(_Body):
 
 
 class Reading(_Body):
+    # Du plus ancien au plus récent des messages affichés.
+    since: int
     up_to: int
 
 
@@ -48,10 +52,12 @@ class Reading(_Body):
 
 
 @router.get("/incidents")
-async def listing(_: Viewer, engine: Engine, closed: bool = False) -> list[dict[str, Any]]:
-    """Incidents ouverts, les plus graves d'abord ; avec ``closed``, les derniers clos."""
+async def listing(
+    _: Viewer, engine: Engine, state: State = "open", page: PageNumber = 1
+) -> dict[str, Any]:
+    """Incidents ouverts, les plus graves d'abord ; ou les derniers clos ; ou tous."""
     async with engine.connect() as connection:
-        return [dict(row) for row in await incidents.listing(connection, closed=closed)]
+        return (await incidents.listing(connection, state, page)).public("incidents")
 
 
 @router.get("/incidents/{number}")
@@ -127,10 +133,13 @@ async def reopen(
 
 
 @router.get("/responses")
-async def prepared(_: Viewer, engine: Engine, done: bool = False) -> list[dict[str, Any]]:
+async def prepared(
+    _: Viewer, engine: Engine, done: bool = False, page: PageNumber = 1
+) -> dict[str, Any]:
     """Réponses qui attendent un accord ; avec ``done``, les dernières traitées."""
     async with engine.connect() as connection:
-        return [dict(row) for row in await responses.listing(connection, waiting=not done)]
+        found = await responses.listing(connection, waiting=not done, number=page)
+        return found.public("responses")
 
 
 @router.post("/responses/{number}/approve")
@@ -156,14 +165,15 @@ async def refuse(
 
 
 @router.get("/notifications")
-async def messages(_: Viewer, engine: Engine) -> list[dict[str, Any]]:
+async def messages(_: Viewer, engine: Engine) -> dict[str, Any]:
     """Messages que personne n'a encore lus, les plus récents d'abord."""
     async with engine.connect() as connection:
-        return [dict(row) for row in await responses.notifications(connection)]
+        return (await responses.notifications(connection)).public("messages")
 
 
 @router.post("/notifications/read")
 async def mark_read(person: Analyst, engine: Engine, body: Reading) -> dict[str, int]:
-    """Marque comme lus les messages affichés, sans toucher à ceux arrivés entre-temps."""
+    """Marque comme lus les messages affichés, et aucun autre."""
     async with engine.begin() as connection:
-        return {"read": await responses.mark_read(connection, person.name, body.up_to)}
+        read = await responses.mark_read(connection, person.name, body.since, body.up_to)
+    return {"read": read}

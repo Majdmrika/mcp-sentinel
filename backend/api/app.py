@@ -33,6 +33,7 @@ from backend.integrations.splunk.reader import SplunkUnavailableError
 from backend.integrations.splunk.search import SplunkSearch
 from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
 from backend.services.governance import GovernanceError
+from backend.services.heartbeat import beating
 from backend.services.incidents import IncidentError, load_criteria
 
 ROUTERS = (
@@ -79,7 +80,10 @@ def create_app(
             timeout=GATEWAY_TIMEOUT_SECONDS, transport=transport, trust_env=False
         )
         try:
-            async with SplunkSearch(splunk_config, transport) as search:
+            async with (
+                SplunkSearch(splunk_config, transport) as search,
+                beating(app.state.engine, "console", config.environment),
+            ):
                 app.state.splunk = search
                 yield
         finally:

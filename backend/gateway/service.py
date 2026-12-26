@@ -8,7 +8,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable, Set
+from collections.abc import Iterable, Set
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +30,7 @@ from backend.gateway.inventory import Inventory, Reading, UnsafeNameError
 from backend.gateway.journal import Activity, Journal, Session
 from backend.gateway.limits import SlidingWindow
 from backend.gateway.tokens import Identity
+from backend.gateway.turns import Turns
 from backend.gateway.upstream import Upstream, UpstreamError, UpstreamTimeoutError
 from backend.policy_engine import opa
 from backend.policy_engine.opa import Consultation, PolicyEngine, PolicyUnavailableError, Question
@@ -43,12 +44,12 @@ logger = logging.getLogger(__name__)
 # Au-delà, l'inspection prendrait trop de temps.
 MAX_RESPONSE_LENGTH = 200_000
 MAX_RESULTS = 200  # par recherche
-INSPECTION_TIMEOUT_SECONDS = 2.0
 META_DECISION = "mcp-sentinel/decision"
 META_CORRELATION = "mcp-sentinel/correlation-id"
 META_APPROVAL = "mcp-sentinel/approval-id"
 # Un humain ne relit pas davantage.
 MAX_SHOWN_ARGUMENTS = 5_000
+MAX_SHOWN_TOOLS = 50
 
 UNAVAILABLE = "Appel refusé : contrôle de sécurité indisponible."
 MESSAGES = {
@@ -133,10 +134,13 @@ class Gateway:
         self.catalog = catalog
         self._policy_engine = policy_engine
         self._reported_changes: set[tuple[str, str | None]] = set()
+        # Empreinte du dernier écart signalé entre le serveur et le catalogue. None : aucun écart.
+        self._list_change: str | None = None
         self._journal = journal
         self._upstream = upstream
         self._environment = environment
         self._window = SlidingWindow()
+        self._turns = Turns()
         self._engine: SecurityEngine | None = None
         if inventory is not None and catalog is not None:
             self._engine = SecurityEngine(inventory.internal_domains, catalog.by_name)
@@ -264,8 +268,9 @@ class Gateway:
         self, base: SecurityEvent, judgement: Judgement, arguments: dict[str, Any]
     ) -> approvals.Outcome:
         """Utilise l'accord d'un humain s'il existe, sinon le demande."""
-        shown = await _within_time(
-            lambda: json.dumps(redact(arguments), ensure_ascii=False, indent=2)
+        shown = await self._turns.run(
+            str(base.agent_id),
+            lambda: json.dumps(redact(arguments), ensure_ascii=False, indent=2),
         )
         if shown is None or judgement.policy is None:
             raise RuntimeError("demande d'approbation impossible à présenter")
@@ -339,7 +344,7 @@ class Gateway:
             reference=session.reference,
         )
         engine = self._engine
-        return await _within_time(lambda: engine.assess(call))
+        return await self._turns.run(agent_id, lambda: engine.assess(call))
 
     async def _execute(
         self,
@@ -479,8 +484,9 @@ class Gateway:
         if self._engine is None:
             return None
         engine = self._engine
-        return await _within_time(
-            lambda: engine.inspect(texts, structured, base.resource_sensitivity)
+        return await self._turns.run(
+            str(base.agent_id),
+            lambda: engine.inspect(texts, structured, base.resource_sensitivity),
         )
 
     # --- Contrôles communs ---
@@ -532,7 +538,9 @@ class Gateway:
 
     async def _quarantined_tools(self, catalog: Catalog, base: SecurityEvent) -> set[str]:
         """Compare les définitions actuelles au catalogue et isole tout outil modifié."""
-        for tool in await self._upstream.definitions():
+        announced = await self._upstream.definitions()
+        await self._report_list(catalog, announced, base)
+        for tool in announced:
             approved = catalog.by_name.get(tool.name)
             observed_hash = fingerprint(tool)
             if approved is None or observed_hash == approved.fingerprint:
@@ -553,6 +561,48 @@ class Gateway:
                 ),
             )
         return await self._journal.quarantined_tools(catalog.server)
+
+    async def _report_list(
+        self, catalog: Catalog, announced: list[Tool], base: SecurityEvent
+    ) -> None:
+        """Signale une fois chaque écart de la liste d'outils, puis le retour à la normale.
+
+        Un outil ajouté reste interdit, car seul le catalogue approuvé compte. Mais son apparition
+        dit que le serveur a changé sans qu'on l'ait demandé.
+        """
+        added = {
+            tool.name: fingerprint(tool) for tool in announced if tool.name not in catalog.by_name
+        }
+        removed = catalog.by_name.keys() - {tool.name for tool in announced}
+        change = None
+        if added or removed:
+            content = {"added": added, "removed": sorted(removed)}
+            change = hashlib.sha256(canonical(content)).hexdigest()
+        if change == self._list_change:
+            return
+        # Noté avant l'écriture : deux appels simultanés ne signalent pas deux fois le même écart.
+        previous, self._list_change = self._list_change, change
+        assessment = ASSESSMENTS[Reason.TOOL_QUARANTINED]
+        try:
+            await self._journal.record(
+                base.following(
+                    EventType.TOOL_LIST_CHANGED,
+                    reason="tool_list_changed" if change else "tool_list_restored",
+                    severity=assessment.severity if change else "informational",
+                    attack_type=assessment.attack_type if change else None,
+                    observed_definition_hash=change,
+                    tools_added=_shown(added),
+                    tools_removed=_shown(removed),
+                    tool_name=None,
+                    tool_definition_hash=None,
+                    resource_sensitivity=None,
+                    args_hash=None,
+                    args_shape=None,
+                )
+            )
+        except BaseException:
+            self._list_change = previous
+            raise
 
     # --- Événements ---
 
@@ -588,6 +638,11 @@ class Gateway:
             else hashlib.sha256(canonical(arguments)).hexdigest(),
             args_shape=tool.argument_shape(arguments) if tool and arguments is not None else None,
         )
+
+
+def _shown(names: Iterable[str]) -> list[str] | None:
+    """Noms choisis par le serveur, donc non fiables : forme sûre, et nombre limité."""
+    return sorted({str(safe_label(name)) for name in names})[:MAX_SHOWN_TOOLS] or None
 
 
 def _source(reason: Reason) -> str:
@@ -687,16 +742,6 @@ def _rebuild(
         is_error=raw.is_error,
         _meta=_meta(Decision.ALLOW, correlation_id),
     )
-
-
-async def _within_time[T](inspect: Callable[[], T]) -> T | None:
-    """Résultat d'une inspection faite hors de la boucle principale, ou ``None`` si elle échoue."""
-    try:
-        with anyio.fail_after(INSPECTION_TIMEOUT_SECONDS):
-            return await anyio.to_thread.run_sync(inspect, abandon_on_cancel=True)
-    except Exception:
-        logger.exception("Inspection impossible")
-        return None
 
 
 def _strictest(verdict: Verdict, assessment: Assessment | None) -> Verdict:

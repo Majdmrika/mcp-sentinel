@@ -385,3 +385,21 @@ def test_ordinary_unknown_argument_is_not_a_claim() -> None:
     names = ("encoding", "format", "limit", "language", "user_comment", "page")
     call = reading(arguments=dict.fromkeys(names, 1), refusal="invalid_arguments")
     assert list(privilege_escalation.inspect(call)) == []
+
+
+def test_repeated_content_is_read_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = SecurityEngine([])
+    read: list[str] = []
+    find = prompt_injection.find
+
+    def counted(text: str, tool_names: frozenset[str]) -> list[prompt_injection.Passage]:
+        read.append(text)
+        return find(text, tool_names)
+
+    monkeypatch.setattr(prompt_injection, "find", counted)
+    inspection = engine.inspect(["Bonjour."], {"result": "Bonjour."}, "public")
+    assert read.count("Bonjour.") == 1
+    assert (inspection.texts, inspection.structured) == (["Bonjour."], {"result": "Bonjour."})
+    # Rien n'est gardé d'une réponse à l'autre.
+    engine.inspect(["Bonjour."], None, "public")
+    assert read.count("Bonjour.") == 2

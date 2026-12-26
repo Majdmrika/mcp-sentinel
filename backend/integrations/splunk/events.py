@@ -53,6 +53,7 @@ ADMINISTRATION = frozenset(
 INCIDENTS = frozenset(
     {
         EventType.ALERT_RECEIVED,
+        EventType.ALERT_UNREADABLE,
         EventType.INCIDENT_OPENED,
         EventType.INCIDENT_UPDATED,
         EventType.INCIDENT_CLOSED,
