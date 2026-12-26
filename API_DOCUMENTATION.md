@@ -108,15 +108,17 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `GET /api/alerts/{alert_id}` | `viewer` | une alerte |
 | `GET /api/alerts/decisions` | `viewer` | décisions prises pour les appels à l'origine des alertes `alert` |
 | `GET /api/alerts/timeline` | `viewer` | alertes de chaque gravité au fil de `period` |
+| `GET /api/alerts/attacks` | `viewer` | alertes de chaque type d'attaque au fil de `period`, avec les mêmes dates que `timeline` ; `attack` vaut `null` pour les alertes sans type |
+| `GET /api/investigation` | `viewer` | enquête libre : appels, liens et alertes ; filtres `period`, `agent`, `user`, `tool`, `session` |
 | `GET /api/events` | `viewer` | événements ; filtres `period`, `event_type`, `decision`, `severity`, `agent`, `tool`, `session`, `correlation`, `text`, `page` |
 | `GET /api/monitoring` | `viewer` | agents, outils, quarantaines, jetons en service |
 | `GET /api/monitoring/activity` | `viewer` | activité par agent et par outil |
 | `GET /api/monitoring/history` | `viewer` | décisions, score de risque et délai au fil de `period` ; filtres `agent`, `tool` |
 | `GET /api/monitoring/services` | `viewer` | état de chaque service (`up`, `degraded`, `down`), son explication et son dernier signe de vie |
-| `GET /api/threats` | `viewer` | techniques MITRE ATLAS observées |
+| `GET /api/threats` | `viewer` | techniques MITRE ATLAS observées, et leur répartition par tactique (`tactics`) |
 | `GET /api/incidents` | `viewer` | incidents ouverts ; `state=closed` pour les clos, `state=all` pour tous ; filtres `severity`, `priority`, `assignee` (`-` : personne), `text`, `page` ; tri `sort` (`number`, `severity`, `priority`, `status`, `assignee`, `alerts`, `last_alert_at`) et `order` |
 | `GET /api/incidents/{number}` | `viewer` | un incident et son histoire |
-| `GET /api/incidents/{number}/calls` | `viewer` | les 200 derniers appels des sessions en cause, relus dans Splunk, et leur vrai nombre |
+| `GET /api/incidents/{number}/calls` | `viewer` | les appels des sessions en cause, relus dans Splunk, et leurs liens |
 | `GET /api/people` | `viewer` | noms des personnes à qui un incident peut être confié |
 | `POST /api/incidents` | `analyst` | ouvrir un incident pour une alerte : `alert_key`, `reason` |
 | `POST /api/incidents/{number}/take` | `analyst` | le prendre en charge |
@@ -147,6 +149,17 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `GET /api/stream` | `viewer` | annonces en direct, décrites ci-dessous |
 
 `verdict` vaut `confirmed`, `false_positive`, `exercise` ou `inconclusive`. `period` vaut `24h`, `7d` ou `30d` ; `all` en plus pour les alertes et les menaces. La `priority` d'un incident suit sa gravité (`critical` donne `P1`, `high` donne `P2`…) tant que personne n'en choisit une ; `priority_chosen` le dit.
+
+### Appels et liens
+
+`GET /api/incidents/{number}/calls` et `GET /api/investigation` décrivent les appels de la même façon :
+
+| Champ | Contenu |
+|---|---|
+| `calls`, `total`, `limit` | les 500 derniers appels, leur vrai nombre, et cette limite |
+| `links`, `links_total` | combien de fois chaque agent a utilisé quel outil sur quelle ressource, et la décision. **Comptés sur tous les appels**, même au-delà de la limite. Les 200 liens les plus fréquents sont donnés |
+
+`null` dans un lien : l'appel ne le dit pas. Une recherche, par exemple, ne vise aucun document. L'enquête libre ajoute `alerts`, les 200 dernières alertes qui correspondent aux filtres, et `alerts_total`.
 
 ### Annonces en direct
 

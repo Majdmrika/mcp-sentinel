@@ -2,6 +2,18 @@
 
 ## [Non publié]
 
+### Nouvelle interface, troisième étape (2026-12-26)
+
+- **Nouvelle page Enquête.** Pour un agent, une personne, un outil ou une session : ce qui a été demandé, ce que la passerelle a répondu et ce que les règles en ont dit. Les filtres sont dans l'adresse, qui se partage.
+- **Une chronologie**, dans l'enquête et dans chaque incident : une ligne par règle, une par agent, une pour le journal. Elle se rapproche à la souris ou au clavier, et chaque point mène à son détail.
+- **Un graphe « Qui a demandé quoi »** relie agents, outils et ressources. L'épaisseur d'un ruban est le nombre d'appels, sa couleur la décision. Tous les appels y sont comptés.
+- Renseignement : répartition des alertes sur les seize tactiques de MITRE ATLAS, dans l'ordre de la matrice, et grille des types d'attaque au fil du temps.
+- La fiche d'un incident relit jusqu'à 500 appels au lieu de 200. Si Splunk ne répond pas, la chronologie des alertes reste visible.
+- Un dessin qui échoue est remplacé par une phrase : le reste de la page n'en dépend plus.
+- **Corrigé : la première note enregistrée après un démarrage figeait la console** de 1 à 11 secondes, pour tout le monde. Elle chargeait à cet instant les détecteurs de secrets ; ils se chargent maintenant au démarrage.
+- API : `/api/investigation`, `/api/alerts/attacks`, et de nouveaux champs dans `/api/threats` et `/api/incidents/{number}/calls`. Aucune réponse existante ne perd de champ.
+- Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4) refaites avec cette interface.
+
 ### Nouvelle interface, deuxième étape (2026-12-26)
 
 - **La console se met à jour d'elle-même.** Une alerte, un incident, une demande d'accord ou un message s'affiche en moins de deux secondes, sans recharger la page. Sans cette liaison, les pages se relisent toutes les 30 secondes, et la console le dit.
@@ -54,7 +66,7 @@
 - [API_DOCUMENTATION.md](API_DOCUMENTATION.md) : appeler la passerelle et la console. Un test échoue si une adresse ou un rôle n'y est pas.
 - Une attaque suivie [de l'appel à l'alerte](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel), avec les vrais événements.
 - Licence [MIT](LICENSE).
-- Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4), sur les données du laboratoire.
+- Captures d'écran et vidéo de démonstration, sur les données du laboratoire.
 - **Corrigé dans la console :** une décision pas encore lue dans Splunk s'affichait comme une absence de décision.
 - Console : la mention « sans incident » ne dépasse plus du tableau des alertes.
 

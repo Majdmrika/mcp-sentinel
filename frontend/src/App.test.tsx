@@ -1,10 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 import { ALERT, INCIDENT, NO_MESSAGE, serve, session } from "./test-server";
 
 const SIGNED_OUT = { status: 401, body: { detail: "connexion requise" } };
+
+// jsdom ne sait pas dessiner : la chronologie est éprouvée dans un vrai navigateur, dans e2e.
+const drawing = vi.hoisted(() => ({ broken: false }));
+vi.mock("./components/charts/Chronology", () => ({
+  default() {
+    if (drawing.broken) throw new Error("dessin impossible");
+    return null;
+  },
+}));
 
 beforeEach(() => window.history.replaceState(null, "", "/incidents/7"));
 
@@ -119,6 +128,17 @@ describe("gestes d'un analyste", () => {
     const { container } = render(<App />);
     expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeVisible();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("garde l'incident lisible quand un dessin échoue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    drawing.broken = true;
+    serve({ ...answers, "GET /api/session": session("analyst") });
+    render(<App />);
+    expect(await screen.findByText(/Le dessin n'a pas pu s'afficher/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clore" })).toBeVisible();
+    drawing.broken = false;
+    vi.restoreAllMocks();
   });
 });
 

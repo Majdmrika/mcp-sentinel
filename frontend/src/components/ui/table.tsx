@@ -157,7 +157,7 @@ export function Table<Row extends RowData>({
                   className={cn(
                     "px-2.5 py-2.5 align-top first:pl-4 last:pr-4",
                     numeric && "text-right tabular-nums",
-                    wide ? "min-w-44" : "whitespace-nowrap",
+                    wide ? "min-w-40" : "whitespace-nowrap",
                   )}
                 >
                   {cell(original)}

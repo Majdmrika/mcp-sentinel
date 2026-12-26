@@ -545,7 +545,8 @@ async def reopen(connection: AsyncConnection, number: int, author: Author, reaso
 
 def without_secrets(text: str) -> str:
     """Une note part dans Splunk : un secret recopié par mégarde n'y entre pas."""
-    # Chargé ici : les détecteurs sont lourds, et le récepteur d'alertes n'en a pas besoin.
+    # Chargé ici : les détecteurs sont lourds, et le récepteur d'alertes n'en a pas besoin. La
+    # console, elle, les charge à son démarrage.
     from backend.security_engine.sensitive_data import find, mask
 
     return mask(text, find(text))

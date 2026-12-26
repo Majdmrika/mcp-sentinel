@@ -53,6 +53,11 @@ function EventDetail({ event }: { event: SecurityEvent }) {
             Toute la session
           </Link>
         )}
+        {event.session_id && (
+          <Link href={withQuery("/enquete", { session: event.session_id, period: "30d" })}>
+            Enquêter sur la session
+          </Link>
+        )}
         {event.correlation_id && (
           <Link
             href={withQuery("/evenements", { correlation: event.correlation_id, period: "30d" })}

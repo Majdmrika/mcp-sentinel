@@ -59,7 +59,9 @@ test("une règle s'essaie sans qu'aucun outil soit appelé", async ({ app, page 
 });
 
 test("un incident est pris en charge, confié, noté puis clos pour de vrai", async ({ app, page }) => {
-  await app.open(`/incidents/${process.env.CONSOLE_INCIDENT_TO_CLOSE}`);
+  const number = process.env.CONSOLE_INCIDENT_TO_CLOSE;
+  test.skip(!number, "Demande un incident à clore : CONSOLE_INCIDENT_TO_CLOSE.");
+  await app.open(`/incidents/${number}`);
   const facts = page.getByRole("main");
   const window = page.getByRole("dialog");
 
@@ -101,4 +103,92 @@ test("un incident est pris en charge, confié, noté puis clos pour de vrai", as
   await expect(facts.getByText(note)).toBeVisible();
   await expect(facts.getByText("clos", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Clore", exact: true })).toHaveCount(0);
+});
+
+test("une enquête va du graphe à une session, avec les mêmes nombres partout", async ({
+  app,
+  page,
+}) => {
+  await app.open("/enquete?period=30d");
+  await expect(page.getByTestId("chronologie").locator("canvas")).toBeVisible();
+  const graph = page.getByRole("figure", { name: "Qui a demandé quoi" });
+  const total = async () => {
+    const title = await page.getByRole("heading", { name: /appels? d'outils?$/ }).innerText();
+    return Number(title.replaceAll(/\D/g, ""));
+  };
+  // Le graphe porte sur tous les appels, pas seulement sur ceux de la liste.
+  const agents = await graph.locator("button").evaluateAll((nodes) => {
+    const left = Math.min(...nodes.map((node) => node.getBoundingClientRect().left));
+    return nodes
+      .filter((node) => node.getBoundingClientRect().left === left)
+      .map((node) => Number(node.lastElementChild?.textContent?.replaceAll(/\D/g, "")));
+  });
+  expect(agents.reduce((sum, calls) => sum + calls, 0)).toBe(await total());
+
+  const first = graph.locator("button").first();
+  const agent = (await first.locator("span").first().innerText()).trim();
+  await first.click();
+  await graph.getByRole("link", { name: "En savoir plus" }).click();
+  await expect(page).toHaveURL(
+    ({ pathname, searchParams }) =>
+      pathname === "/enquete" &&
+      searchParams.get("agent") === agent &&
+      searchParams.get("period") === "30d",
+  );
+  await app.settled();
+  const calls = page.getByRole("table", { name: "Appels de l'enquête" });
+  await expect(calls.getByRole("row").nth(1)).toContainText(agent);
+
+  await calls.getByRole("row").nth(1).getByRole("link").click();
+  await expect(page).toHaveURL(/\/enquete\?session=/);
+  await page.getByRole("link", { name: "Tous ses événements" }).click();
+  await expect(page).toHaveURL(/\/evenements\?session=/);
+  await expect(page.getByRole("heading", { name: /événements?$/ })).toBeVisible();
+});
+
+test("une alerte que personne ne suit ouvre un incident, jusqu'au rapport", async ({
+  app,
+  page,
+}) => {
+  const window = page.getByRole("dialog");
+  await app.open("/alertes?status=none&period=30d");
+  const alert = page.getByRole("table").getByRole("link").first();
+  const address = await alert.getAttribute("href");
+  await alert.click();
+  await page.getByRole("button", { name: "Ouvrir un incident" }).click();
+  await window.getByLabel("Pourquoi").fill("Suivie par un essai de l'interface.");
+  await window.getByRole("button", { name: "Ouvrir un incident" }).click();
+  await expect(page).toHaveURL(/\/incidents\/\d+$/);
+  const followed = page.getByRole("table", { name: "Alertes de l'incident" });
+  await expect(followed.locator(`a[href="${address}"]`)).toBeVisible();
+  await expect(page.getByTestId("chronologie").locator("canvas")).toBeVisible();
+  await page.getByRole("link", { name: "Rapport à imprimer" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Rapport technique, incident");
+  await expect(page.getByRole("main")).toContainText("Suivie par un essai de l'interface.");
+});
+
+test("une réponse est refusée, une autre approuvée, et la page le relit dans la base", async ({
+  app,
+  page,
+}) => {
+  test.skip(!process.env.CONSOLE_RESPONSES, "Révoque pour de vrai les jetons d'un agent.");
+  const window = page.getByRole("dialog");
+  for (const [gesture, confirm, told] of [
+    ["Refuser", "Refuser", /refusée/],
+    ["Approuver", "Révoquer les jetons", /exécutée/],
+  ] as const) {
+    await app.open("/incidents?vue=reponses");
+    const waiting = page.getByRole("region", { name: /^Réponse \d+$/ });
+    const first = waiting.first();
+    const name = (await first.getAttribute("aria-label")) ?? "";
+    const incident = await first.getByRole("link", { name: /^Incident/ }).getAttribute("href");
+    await first.getByRole("button", { name: gesture }).click();
+    await window.getByLabel("Motif").fill(`Essai de l'interface : ${gesture}`);
+    await window.getByRole("button", { name: confirm }).click();
+    await expect(page.getByText(told)).toBeVisible();
+    await app.open(incident ?? "");
+    const kept = page.getByRole("region", { name, exact: true });
+    await expect(kept).toContainText(`Essai de l'interface : ${gesture}`);
+    await expect(kept.getByRole("button")).toHaveCount(0);
+  }
 });

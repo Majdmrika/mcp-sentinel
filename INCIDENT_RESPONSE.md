@@ -16,6 +16,16 @@ Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation
 
 Une attaque qui reprend après la clôture ouvre un nouvel incident, qui cite l'ancien.
 
+## Enquêter
+
+La fiche d'un incident répond à trois questions, dans l'ordre :
+
+1. **Quand ?** La chronologie place les alertes, les appels des sessions en cause et les gestes des analystes sur la même ligne de temps.
+2. **Qui a demandé quoi ?** Le graphe relie agents, outils et ressources, avec ce que la passerelle a décidé.
+3. **Quoi exactement ?** Les tableaux donnent chaque alerte et chaque appel.
+
+« Enquêter sur cet agent » ouvre la même vue sur tout ce que l'agent a fait en 7 jours, au-delà de l'incident. La page Enquête suit de la même façon une personne, un outil ou une session. Des appels voisins dans le temps ne sont pas forcément liés : c'est l'analyste qui conclut.
+
 ## Commandes
 
 La console suffit d'ordinaire. Les mêmes gestes en ligne de commande :

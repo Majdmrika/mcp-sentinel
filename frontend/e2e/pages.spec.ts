@@ -12,6 +12,7 @@ const PAGES = [
   ["/incidents", "Incidents"],
   ["/incidents?vue=reponses", "Incidents"],
   [`/incidents/${NUMBER}`, `Incident ${NUMBER}`],
+  ["/enquete?period=30d", "Enquête"],
   ["/evenements", "Événements"],
   ["/surveillance", "Agents et serveurs MCP"],
   ["/menaces", "Renseignement sur les menaces"],

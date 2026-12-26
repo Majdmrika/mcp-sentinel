@@ -172,6 +172,9 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-62 | Une annonce porte un nom, jamais un contenu | Chaque lecture repasse par les contrôles de l'API : le flux ne peut rien révéler à qui n'y a pas droit |
 | ADR-63 | La priorité d'un incident est vide en base tant que personne ne la choisit | Elle suit alors la gravité, même si l'attaque s'aggrave. Un choix humain n'est jamais écrasé |
 | ADR-64 | L'essai d'une règle interroge OPA sans passer par la passerelle | Aucun chemin ne mène à un outil : ni accord, ni quota, ni appel. L'essai porte son propre type d'événement, et aucune règle de détection ne le prend pour une attaque |
+| ADR-65 | ECharts pour la seule chronologie ; les autres dessins sont en HTML et SVG | Se rapprocher parmi des centaines de points est long à écrire juste. Une grille ou un graphe de quelques cases reste lisible par un lecteur d'écran et ne coûte aucun octet de bibliothèque |
+| ADR-66 | Les liens entre agents, outils et ressources sont comptés par Splunk sur tous les appels, à part de la liste des appels | Un graphe tiré des 500 derniers appels serait faux sans le dire dès le 501e |
+| ADR-67 | Pas de carte du monde | Les agents du laboratoire n'ont pas de position : une carte serait inventée. Le graphe montre ce que l'on sait vraiment |
 
 ## 5. Sessions et corrélation
 

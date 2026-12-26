@@ -24,6 +24,7 @@ const PAGES: [RegExp, PageOf][] = [
   [/^\/alertes\/([\w-]+)$/, lazy(() => import("./features/alerts/AlertPage"))],
   [/^\/incidents$/, lazy(() => import("./features/incidents/IncidentsPage"))],
   [/^\/incidents\/(\d+)$/, lazy(() => import("./features/incidents/IncidentPage"))],
+  [/^\/enquete$/, lazy(() => import("./features/investigation/InvestigationPage"))],
   [/^\/evenements$/, lazy(() => import("./features/events/EventsPage"))],
   [/^\/surveillance$/, lazy(() => import("./features/gateway/GatewayPage"))],
   [/^\/menaces$/, lazy(() => import("./features/threats/ThreatsPage"))],

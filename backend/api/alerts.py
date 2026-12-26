@@ -38,7 +38,7 @@ class AlertFilter(BaseModel):
     page: int = Field(default=1, ge=1, le=MAX_PAGES)
 
 
-def _listing() -> Select[Any]:
+def followed() -> Select[Any]:
     """Chaque alerte, avec le dernier incident qui la suit."""
     latest = (
         select(
@@ -61,7 +61,7 @@ def _listing() -> Select[Any]:
     ).outerjoin(latest, (latest.c.alert_id == SplunkAlert.alert_id) & (latest.c.rank == 1))
 
 
-def _public(row: RowMapping) -> dict[str, Any]:
+def public(row: RowMapping) -> dict[str, Any]:
     # L'identifiant de recherche de Splunk ne sert qu'au récepteur.
     return {name: value for name, value in row.items() if name != "splunk_sid"}
 
@@ -90,7 +90,7 @@ async def listing(
     _: Viewer, engine: Engine, wanted: Annotated[AlertFilter, Query()]
 ) -> dict[str, Any]:
     """Alertes, de la plus récente à la plus ancienne."""
-    found = _listing()
+    found = followed()
     if wanted.period != "all":
         found = found.where(SplunkAlert.last_seen > func.now() - DURATIONS[wanted.period])
     if wanted.severity:
@@ -127,7 +127,7 @@ async def listing(
             select(func.unnest(SplunkAlert.attack_types).label("attack")).distinct()
         )
         return page.public("alerts") | {
-            "alerts": [_public(row) for row in page.rows],
+            "alerts": [public(row) for row in page.rows],
             "rules": [dict(row) for row in rules],
             "attacks": sorted(attacks),
         }
@@ -135,7 +135,7 @@ async def listing(
 
 async def _found(engine: Engine, alert_ids: Sequence[UUID]) -> Sequence[RowMapping]:
     async with engine.connect() as connection:
-        query = _listing().where(SplunkAlert.alert_id.in_(alert_ids))
+        query = followed().where(SplunkAlert.alert_id.in_(alert_ids))
         found: Sequence[RowMapping] = (await connection.execute(query)).mappings().all()
         return found
 
@@ -145,6 +145,13 @@ async def timeline(_: Viewer, engine: Engine, period: Period = "24h") -> list[di
     """Alertes de chaque gravité au fil du temps. Une barre vide vaut zéro."""
     async with engine.connect() as connection:
         return await statistics.alerts_over_time(connection, period)
+
+
+@router.get("/attacks")
+async def attacks(_: Viewer, engine: Engine, period: Period = "24h") -> dict[str, Any]:
+    """Types d'attaque au fil du temps, avec les mêmes barres que ``/timeline``."""
+    async with engine.connect() as connection:
+        return await statistics.attacks_over_time(connection, period)
 
 
 @router.get("/decisions")
@@ -164,4 +171,4 @@ async def detail(_: Viewer, engine: Engine, alert_id: UUID) -> dict[str, Any]:
     found = await _found(engine, [alert_id])
     if not found:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "alerte inconnue")
-    return _public(found[0])
+    return public(found[0])

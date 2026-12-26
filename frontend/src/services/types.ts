@@ -124,7 +124,33 @@ export type Call = {
   risk_score?: number;
 };
 
-export type Calls = { calls: Call[]; total: number; limit: number };
+/** Appels d'un agent, avec un outil, sur une ressource. ``null`` : l'appel ne le dit pas. */
+export type Flow = {
+  agent_id: string | null;
+  tool_name: string | null;
+  resource: string | null;
+  decision: Decision | null;
+  calls: number;
+  sessions: number;
+  risk: number | null;
+};
+
+export type Calls = {
+  calls: Call[];
+  total: number;
+  limit: number;
+  /** Portent sur tous les appels, même au-delà de la limite. */
+  links: Flow[];
+  links_total: number;
+};
+
+export type Investigation = Calls & { alerts: FollowedAlert[]; alerts_total: number };
+
+/** Une ligne par type d'attaque, une valeur par barre. */
+export type AttackGrid = {
+  times: string[];
+  attacks: { attack: string | null; counts: number[] }[];
+};
 
 export type ListedIncident = Incident & { alerts: number };
 
@@ -262,6 +288,8 @@ export type Threats = {
     rules: string[];
     context: ThreatContext;
   }[];
+  /** Dans l'ordre de la matrice. Vide si le catalogue est illisible. */
+  tactics: { name: string; known: number; techniques: string[]; alerts: number }[];
   catalogue: {
     source: string;
     version: string;

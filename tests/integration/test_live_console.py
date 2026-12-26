@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from backend.api import stream
 from backend.api.security import COOKIE
+from backend.integrations.atlas.catalogue import TACTICS
 from backend.services import changes
 from backend.services.accounts import Role
 from tests.console import Browser, Neighbours
@@ -361,18 +362,113 @@ async def test_calls_behind_an_incident_come_from_its_sessions(
     session, event = str(uuid4()), str(uuid4())
     await receive(bench, grave(session_id=session, event_ids=event))
     (number,) = await numbers(bench)
-    neighbours.answers["eventstats count as total"] = [
-        {"total": "321", "event_id": event, "decision": "deny", "risk_score": "40"},
-        {"total": "321", "event_id": str(uuid4()), "decision": "allow", "risk_score": ""},
+    neighbours.answers["sort 0 - _time"] = [
+        {"total": "521", "event_id": event, "decision": "deny", "risk_score": "40"},
+        {"total": "521", "event_id": str(uuid4()), "decision": "allow", "risk_score": ""},
     ]
+    neighbours.answers["stats count as calls"] = [link(resource="public/guide.md"), link()]
     shown = (await (await sign_in(Role.VIEWER)).get(f"/api/incidents/{number}/calls")).json()
-    assert (shown["total"], shown["limit"], len(shown["calls"])) == (321, 200, 2)
+    assert (shown["total"], shown["limit"], len(shown["calls"])) == (521, 500, 2)
     assert [call["risk_score"] for call in shown["calls"]] == [40, None]
-    (search,) = neighbours.searches
-    assert f'session_id IN ("{session}") OR event_id IN ("{event}")' in search["search"]
-    # Une heure de part et d'autre des alertes.
-    assert int(search["earliest_time"]) == START - 3600
-    assert int(search["latest_time"]) == START + 60 + 3600
+    # Un appel sans ressource reste dans le compte, sans nom inventé.
+    assert [row["resource"] for row in shown["links"]] == ["public/guide.md", None]
+    assert (shown["links"][0]["calls"], shown["links_total"]) == (12, 2)
+    assert len(neighbours.searches) == 2
+    for search in neighbours.searches:
+        assert f'session_id IN ("{session}") OR event_id IN ("{event}")' in search["search"]
+        # Une heure de part et d'autre des alertes.
+        assert int(search["earliest_time"]) == START - 3600
+        assert int(search["latest_time"]) == START + 60 + 3600
+
+
+def link(**changed: str) -> dict[str, str]:
+    """Une ligne telle que Splunk la rend : des textes, et un tiret pour ce qui manque."""
+    names = {"agent_id": "agent-rh", "tool_name": "read_public_file", "resource": "-"}
+    counts = {"calls": "12", "sessions": "3", "risk": "40", "total": "2"}
+    return names | {"decision": "deny"} | counts | changed
+
+
+async def test_an_incident_without_any_call_asks_nothing_to_splunk(
+    bench: Bench, sign_in: SignIn, neighbours: Neighbours
+) -> None:
+    await receive(bench, grave(session_id=[], event_ids=[]))
+    (number,) = await numbers(bench)
+    shown = (await (await sign_in(Role.VIEWER)).get(f"/api/incidents/{number}/calls")).json()
+    assert shown == {"calls": [], "total": 0, "limit": 500, "links": [], "links_total": 0}
+    assert neighbours.searches == []
+
+
+async def test_investigation_joins_calls_links_and_alerts(
+    bench: Bench, sign_in: SignIn, neighbours: Neighbours
+) -> None:
+    now, session = int(datetime.now(UTC).timestamp()), str(uuid4())
+    await receive(
+        bench,
+        grave(at=now - 600, session_id=session, tools="read_public_file", user_id="noor"),
+        grave("MCP-007", agent="agent-accueil", at=now - 500),
+        grave("MCP-008", at=now - 5 * 86400),
+    )
+    neighbours.answers["stats count as calls"] = [link()]
+    viewer = await sign_in(Role.VIEWER)
+
+    async def rules(**wanted: str) -> list[str]:
+        answer = await viewer.get("/api/investigation", **wanted)
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["alerts_total"] == len(answer.json()["alerts"])
+        return [row["rule_id"] for row in answer.json()["alerts"]]
+
+    assert await rules() == ["MCP-007", "MCP-002"]
+    assert await rules(agent="agent-rh", period="30d") == ["MCP-002", "MCP-008"]
+    assert await rules(user="noor") == await rules(session=session) == ["MCP-002"]
+    neighbours.searches.clear()
+    assert await rules(agent="agent-rh", tool="read_public_file", period="7d") == ["MCP-002"]
+    for search in neighbours.searches:
+        assert '`mcp_scope` agent_id="agent-rh" tool_name="read_public_file" |' in search["search"]
+        assert (search["earliest_time"], search["latest_time"]) == ("-7d", "now")
+    shown = (await viewer.get("/api/investigation")).json()
+    assert shown["links"][0]["agent_id"] == "agent-rh"
+    assert "splunk_sid" not in shown["alerts"][0]
+    # Un filtre ne peut ni sortir de ses guillemets, ni passer pour un autre.
+    for wrong in ({"agent": 'x" | delete'}, {"session": "x"}, {"period": "all"}, {"spl": "x"}):
+        assert (await viewer.get("/api/investigation", **wrong)).status_code == 422
+
+
+async def test_attacks_over_time_count_every_alert(bench: Bench, sign_in: SignIn) -> None:
+    now = int(datetime.now(UTC).timestamp())
+    await receive(
+        bench,
+        grave(at=now - 120, attack_types=["prompt_injection", "unauthorized_tool"]),
+        grave(agent="agent-accueil", at=now - 5 * 3600, attack_types="prompt_injection"),
+        grave(agent="agent-achats", at=now - 6 * 3600, attack_types=[]),
+        grave(agent="agent-ancien", at=now - 40 * 3600, attack_types="prompt_injection"),
+    )
+    viewer = await sign_in(Role.VIEWER)
+    shown = (await viewer.get("/api/alerts/attacks", period="24h")).json()
+    totals = {row["attack"]: sum(row["counts"]) for row in shown["attacks"]}
+    # Deux types dans une alerte : deux lignes. Aucun type : une ligne à part, pas un oubli.
+    assert totals == {"prompt_injection": 2, None: 1, "unauthorized_tool": 1}
+    assert next(iter(totals)) == "prompt_injection"
+    bars = (await viewer.get("/api/alerts/timeline", period="24h")).json()
+    assert shown["times"] == [bar["time"] for bar in bars]
+    assert {len(row["counts"]) for row in shown["attacks"]} == {len(shown["times"])}
+
+
+async def test_an_alert_counts_once_in_each_tactic(bench: Bench, sign_in: SignIn) -> None:
+    await receive(
+        bench,
+        grave(atlas_techniques=["AML.T0051", "AML.T0051.000"]),
+        grave(agent="agent-accueil", atlas_techniques="AML.T0051"),
+        grave(agent="agent-achats", atlas_techniques=""),
+    )
+    shown = (await (await sign_in(Role.VIEWER)).get("/api/threats", period="all")).json()
+    assert [row["name"] for row in shown["tactics"]] == list(TACTICS)
+    seen = {row["name"]: row for row in shown["tactics"] if row["alerts"]}
+    assert seen
+    for row in seen.values():
+        # Deux techniques de la même tactique dans une alerte : elle ne compte qu'une fois.
+        assert row["alerts"] == 2
+        assert row["techniques"] == ["AML.T0051", "AML.T0051.000"]
+        assert row["known"] >= len(row["techniques"])
 
 
 async def test_behaviour_is_filtered_by_agent_and_tool(

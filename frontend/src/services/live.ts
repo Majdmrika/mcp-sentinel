@@ -13,7 +13,7 @@ const REOPEN_MS = 30_000;
  * événement y arrive quelques secondes après la base.
  */
 const CONCERNED: Record<string, RegExp> = {
-  alerts: /^\/(overview|alerts(\/(timeline|[0-9a-f-]{36}))?)$/,
+  alerts: /^\/(overview|threats|alerts(\/(timeline|attacks|[0-9a-f-]{36}))?)$/,
   incidents: /^\/(overview|alerts|incidents)$/,
   responses: /^\/(overview|responses)$/,
   notifications: /^\/(overview|notifications)$/,

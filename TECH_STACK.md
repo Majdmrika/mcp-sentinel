@@ -57,7 +57,7 @@ React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vitest 5.1.2, ox
 | Base UI | 1.10.0 | MIT | Fenêtres, menus, listes, infobulles, accessibles au clavier. Base de shadcn/ui depuis juillet 2026, à la place de Radix |
 | TanStack Query | 5.108.9 | MIT | Lecture de l'API |
 | TanStack Table | 9.3.1 | MIT | Tri des tableaux |
-| ECharts | 6.1.0 | Apache 2.0 | Installé et essayé sous la politique stricte ; pas encore employé |
+| ECharts | 6.1.0 | Apache 2.0 | Chronologie d'une enquête ou d'un incident. Chargé seulement par ces pages |
 | Lucide | 1.94.0 | ISC | Icônes |
 | clsx, tailwind-merge, class-variance-authority | 2.1.1, 3.7.3, 0.7.1 | MIT, MIT, Apache 2.0 | Variantes des composants |
 | Inter, JetBrains Mono (Fontsource) | 5.3.2, 5.3.1 | OFL 1.1 | Polices, servies par la console |

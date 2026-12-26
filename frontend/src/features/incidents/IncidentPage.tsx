@@ -1,21 +1,17 @@
 import { PriorityBadge, SeverityBadge, StatusBadge } from "../../components/badges";
 import { Gesture } from "../../components/Gesture";
 import { Answer, Facts, Page, Panel } from "../../components/layout";
-import { Table } from "../../components/ui/table";
 import { notify } from "../../components/ui/toast";
 import { Link } from "../../hooks/route";
 import { useSession } from "../../hooks/session";
 import { useApi } from "../../hooks/useApi";
 import { post, withQuery } from "../../services/api";
-import { moment, names, plural } from "../../services/format";
-import { PRIORITIES, SEVERITY_ORDER, subject, VERDICTS, word } from "../../services/labels";
+import { moment } from "../../services/format";
+import { PRIORITIES, subject, VERDICTS, word } from "../../services/labels";
 import type { IncidentFile } from "../../services/types";
-import { Techniques } from "../alerts/parts";
 import { LastEntries } from "./Entries";
-import { Origin } from "./Origin";
 import { Response } from "./Response";
-
-const RANKS: readonly string[] = SEVERITY_ORDER;
+import { Trail } from "./Trail";
 
 export default function IncidentPage({ wanted }: { wanted: string }) {
   const session = useSession();
@@ -153,43 +149,7 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
               {responses.map((response) => (
                 <Response key={response.number} response={response} waiting={open} done={file.reload} />
               ))}
-              <Panel title={plural(alerts.length, "alerte")} flush>
-                <Table
-                  label="Alertes de l'incident"
-                  rows={alerts.toReversed()}
-                  first={10}
-                  id={(row) => row.alert_id}
-                  empty="Aucune alerte."
-                  columns={[
-                    {
-                      title: "Alerte",
-                      wide: true,
-                      sort: (row) => row.rule_id,
-                      cell: (row) => (
-                        <>
-                          <Link href={`/alertes/${row.alert_id}`}>
-                            {row.rule_id} {row.rule_name}
-                          </Link>
-                          <span className="text-soft block">{row.evidence}</span>
-                        </>
-                      ),
-                    },
-                    {
-                      title: "Gravité",
-                      sort: (row) => RANKS.indexOf(row.severity),
-                      cell: (row) => <SeverityBadge value={row.severity} />,
-                    },
-                    {
-                      title: "Dernière fois",
-                      sort: (row) => Date.parse(row.last_seen),
-                      cell: (row) => moment(row.last_seen),
-                    },
-                    { title: "Ressources", cell: (row) => names(row.resources) },
-                    { title: "Techniques", cell: (row) => <Techniques ids={row.atlas_techniques} /> },
-                  ]}
-                />
-              </Panel>
-              <Origin incident={incident.number} />
+              <Trail incident={incident} alerts={alerts} entries={entries} />
               <Panel
                 title="Journal"
                 note="Le dernier geste d'abord. Rien n'y est modifié ni effacé, pas même par la console."

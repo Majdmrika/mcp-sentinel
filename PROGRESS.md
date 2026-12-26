@@ -6,7 +6,7 @@
 |---|---|---|
 | Treize documents | fait ; `API_DOCUMENTATION.md` est nouveau, un test vérifie qu'aucune adresse n'y manque | [README](README.md#documents) |
 | Schémas d'architecture | fait | [README](README.md#comment-ça-marche), [ARCHITECTURE §2](ARCHITECTURE.md) |
-| Captures d'écran | fait, sur les données du laboratoire | `docs/captures/` |
+| Captures d'écran | fait, sur les données du laboratoire ; refaites avec la nouvelle interface | `docs/captures/` |
 | Exemples SPL et d'alertes | fait, relevés sur une attaque rejouée | [DETECTION_RULES](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel) |
 | Scénarios d'attaque, résultats des tests | fait | [DETECTION_RULES](DETECTION_RULES.md#attaques-du-laboratoire-et-règles-attendues), [TESTING](TESTING.md) |
 | Vidéo de démonstration | fait | [docs/demonstration.mp4](docs/demonstration.mp4) |
@@ -249,3 +249,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Deuxième lot de l'audit demandé par l'utilisateur : alertes qui suivent une attaque qui dure, huit règles de plus, battements des services, débit de la passerelle, listes page par page ([détail](CHANGELOG.md)) |
 | 2026-12-26 | Refonte de l'interface demandée par l'utilisateur. Étape 1 sur 3 faite : nouveau cadre, thème, recherche, coupures visibles, essais dans un vrai navigateur ([détail](CHANGELOG.md)). Restent les nouveaux écrans (étape 2), puis l'enquête, les graphiques et de nouvelles captures (étape 3) : celles de `docs/captures` montrent encore l'ancienne interface |
 | 2026-12-26 | Étape 2 sur 3 de l'interface faite, à la demande de l'utilisateur : mise à jour en direct, priorité et attribution des incidents, état des services, essai d'une règle, comptes et sessions ([détail](CHANGELOG.md)). Reste l'étape 3 : enquête, graphiques et nouvelles captures |
+| 2026-12-26 | Étape 3 sur 3 de l'interface faite, à la demande de l'utilisateur : enquête, chronologie, graphe des appels, menaces par tactique, captures et vidéo refaites ([détail](CHANGELOG.md)) |

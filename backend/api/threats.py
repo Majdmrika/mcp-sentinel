@@ -24,15 +24,14 @@ async def techniques(
     engine: Engine,
     period: Annotated[Literal["24h", "7d", "30d", "all"], Query()] = "30d",
 ) -> dict[str, Any]:
-    """Techniques observées, de la plus fréquente à la plus rare, avec leur contexte."""
+    """Techniques observées, avec leur contexte, et leur répartition par tactique."""
+    recent = [] if period == "all" else [SplunkAlert.last_seen > func.now() - DURATIONS[period]]
     seen = select(
         func.unnest(SplunkAlert.atlas_techniques).label("technique_id"),
         SplunkAlert.alert_id,
         SplunkAlert.rule_id,
         SplunkAlert.last_seen,
-    )
-    if period != "all":
-        seen = seen.where(SplunkAlert.last_seen > func.now() - DURATIONS[period])
+    ).where(*recent)
     table = seen.subquery()
     query = (
         select(
@@ -46,11 +45,19 @@ async def techniques(
     )
     async with engine.connect() as connection:
         rows = (await connection.execute(query)).mappings().all()
+        together = (
+            await connection.execute(
+                select(SplunkAlert.atlas_techniques, func.count())
+                .where(*recent)
+                .group_by(SplunkAlert.atlas_techniques)
+            )
+        ).all()
     catalogue: Catalogue = request.app.state.catalogue
     today: date = datetime.now(UTC).date()
     return {
         "techniques": [
             dict(row) | {"context": catalogue.describe(row["technique_id"], today)} for row in rows
         ],
+        "tactics": catalogue.by_tactic([(found, count) for found, count in together]),
         "catalogue": catalogue.edition(today),
     }

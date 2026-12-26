@@ -9,6 +9,8 @@ import { withQuery } from "../../services/api";
 import { day, moment, plural } from "../../services/format";
 import { MATURITIES, word } from "../../services/labels";
 import type { Period, Threats } from "../../services/types";
+import { AttackGrid } from "./AttackGrid";
+import { Tactics } from "./Tactics";
 
 export default function ThreatsPage() {
   const [period, setPeriod] = useState<Period | "all">("30d");
@@ -30,7 +32,7 @@ export default function ThreatsPage() {
       }
     >
       <Answer of={threats}>
-        {({ techniques, catalogue }) => (
+        {({ techniques, tactics, catalogue }) => (
           <>
             <p className={cn(CARD, "px-4 py-3")}>
               {catalogue ? (
@@ -44,6 +46,8 @@ export default function ThreatsPage() {
                 "Le catalogue MITRE ATLAS est illisible : aucun contexte n'est affiché."
               )}
             </p>
+            {tactics.length > 0 && <Tactics tactics={tactics} />}
+            <AttackGrid period={period} />
             {techniques.length === 0 && <Empty>Aucune technique observée sur cette période.</Empty>}
             <div className="grid gap-5 lg:grid-cols-2">
               {techniques.map(({ technique_id, alerts, last_seen, rules, context }) => (

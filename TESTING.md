@@ -15,11 +15,47 @@
 | Comparaison avec NeMo Guardrails | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh guardrails` | 5 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | 2 à 4 min |
 | Interface : style, types, tests unitaires, construction | `npm --prefix frontend run check` | 10 s |
-| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 1 min 10 s |
+| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 1 à 2 min |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Interface, troisième étape (2026-12-26)
+
+Même méthode qu'à la deuxième : une pile jetable relit 561 alertes et 3 027 appels dans le vrai Splunk, sans rien y écrire.
+
+| Contrôle | Résultat |
+|---|---|
+| Chiffres à l'écran comparés à la base et aux événements bruts de Splunk : types d'attaque, tactiques, liens du graphe, sessions par lien, total des appels, alertes et appels d'un agent, ordre des 500 derniers appels | 9 séries sur 9 identiques |
+| Somme des liens du graphe | égale au nombre d'appels : 3 027 pour tous les agents, 201 pour un seul |
+| Du graphe à la session, puis à ses appels | réussi |
+| Console surveillée pendant ces essais, à la recherche de tout arrêt de plus de 0,1 s | 0,3 s au plus, une fois démarrée ; 3 à 11 s avant correction |
+| Alerte que personne ne suit, incident ouvert, note, rapport | réussi, retrouvé dans la base |
+| Une réponse refusée, une autre approuvée et exécutée | réussi, retrouvé dans la base |
+| Comptes en lecture et d'analyste | les droits de chacun, sur dix pages ; le serveur applique les mêmes sans l'écran |
+| 16 adresses : accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement de 390 à 2560 px | réussi |
+| Chronologie et graphe à la souris et au clavier, sous la politique de sécurité du navigateur | réussi |
+| Dessin qui échoue, Splunk muet | une phrase le remplace, le reste de la page demeure |
+| Premier écran sous 200 Ko de JavaScript compressé | 195 Ko ; les graphiques, 181 Ko, ne se chargent qu'avec la chronologie |
+
+Au total : 53 essais en simulant le serveur, 29 sur la vraie console, 40 tests unitaires de l'interface, 1 024 tests unitaires et de sécurité et 252 tests d'intégration du serveur.
+
+**Avec 50 000 alertes fictives de plus dans la base jetable**, mesure médiane sur trois :
+
+| Lecture | Durée |
+|---|---|
+| Types d'attaque au fil du temps, 30 jours | 0,08 s |
+| Renseignement, 30 jours ou tout | 0,2 s |
+| Enquête sur 30 jours, sans filtre | 0,8 à 2,3 s, dont Splunk |
+| Enquête sur un agent, 7 jours | 0,4 s |
+| Recherche d'un texte, page 900 triée par gravité | 1,1 à 1,4 s d'ordinaire, comme à l'étape 2 ; jusqu'à 3,2 s quand le PC travaille |
+
+**Un vrai blocage, trouvé derrière un essai qui échouait une fois sur deux.** La note écrite dans une fenêtre tardait parfois à paraître dans l'autre. L'essai n'y était pour rien : la première note enregistrée après un démarrage chargeait les détecteurs de secrets, et la console ne répondait plus à personne pendant ce temps. Ils se chargent maintenant au démarrage, et un test le vérifie.
+
+Autres défauts corrigés : un dessin qui échouait emportait toute la fiche d'un incident ; un refus cachait les appels autorisés de la même minute, d'où une hauteur par décision ; le tableau des alertes débordait de 13 pixels à 1440.
+
+**Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, et Splunk arrêté devant la vraie console (simulé, pour ne pas toucher à la pile en service).
 
 ## Interface, deuxième étape (2026-12-26)
 

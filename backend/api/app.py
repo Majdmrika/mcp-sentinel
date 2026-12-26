@@ -17,6 +17,7 @@ from backend.api import (
     events,
     health,
     incidents,
+    investigation,
     monitoring,
     overview,
     policies,
@@ -40,7 +41,7 @@ from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
 from backend.services.changes import Changes, following
 from backend.services.governance import GovernanceError
 from backend.services.heartbeat import beating
-from backend.services.incidents import IncidentError, load_criteria
+from backend.services.incidents import IncidentError, load_criteria, without_secrets
 
 ROUTERS = (
     health,
@@ -51,6 +52,7 @@ ROUTERS = (
     monitoring,
     threats,
     incidents,
+    investigation,
     policies,
     splunk,
     reports,
@@ -130,6 +132,9 @@ def create_app(
     app.state.catalogue = load_catalogue()
     app.state.catalog = load_catalog(settings.catalog_file)
     app.state.inventory = load_inventory(settings.tools_file)
+    # Les détecteurs mettent plusieurs secondes à se charger : à la première note enregistrée,
+    # la console ne répondrait plus à personne.
+    without_secrets("démarrage")
 
     app.add_middleware(BrowserProtection)
     # Un site web malveillant peut viser un service local par DNS rebinding :

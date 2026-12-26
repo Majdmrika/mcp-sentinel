@@ -5,6 +5,7 @@ de bord : une même question a donc la même réponse partout. Un filtre n'est j
 contrôle : sa forme est vérifiée, et aucun caractère qui a un sens en SPL n'est accepté.
 """
 
+import asyncio
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -23,8 +24,10 @@ from backend.services.paging import Word
 
 PAGE_SIZE = 50
 MAX_PAGES = 200
-# Appels montrés dans un incident. Au-delà, l'explorateur d'événements prend le relais.
-MAX_CALLS = 200
+# Appels montrés dans une enquête. Au-delà, l'explorateur d'événements prend le relais.
+MAX_CALLS = 500
+# Liens entre un agent, un outil et une ressource : un graphe plus chargé ne se lit plus.
+MAX_LINKS = 200
 
 Period = Literal["24h", "7d", "30d"]
 DURATIONS: dict[str, timedelta] = {
@@ -32,6 +35,7 @@ DURATIONS: dict[str, timedelta] = {
     "7d": timedelta(days=7),
     "30d": timedelta(days=30),
 }
+DECISIONS = "(index=mcp_gateway OR index=mcp_security) event_type=mcp_tool_decision"
 # Largeur d'une barre du graphique, pour en avoir une trentaine au plus.
 SPANS: dict[str, str] = {"24h": "1h", "7d": "6h", "30d": "1d"}
 
@@ -191,8 +195,7 @@ async def decisions_of(
     margin = timedelta(hours=1)
     names = ",".join(f'"{event}"' for event in wanted)
     rows = await splunk.rows(
-        "(index=mcp_gateway OR index=mcp_security) event_type=mcp_tool_decision"
-        f" event_id IN ({names}) | dedup event_id | table event_id decision",
+        f"{DECISIONS} event_id IN ({names}) | dedup event_id | table event_id decision",
         _epoch(min(alert["first_seen"] for alert in alerts) - margin),
         _epoch(max(alert["last_seen"] for alert in alerts) + margin),
         limit=len(wanted),
@@ -208,13 +211,43 @@ async def decisions_of(
     return counted
 
 
-async def calls_behind(
-    splunk: SplunkSearch, alerts: Iterable[RowMapping | Mapping[str, Any]]
-) -> tuple[list[dict[str, Any]], int]:
-    """Derniers appels des sessions que ces alertes désignent, dans l'ordre, et leur vrai total."""
+class CallFilter(BaseModel):
+    """Appels sur lesquels porte une enquête libre. Sans filtre : toute la passerelle."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    period: Period = "24h"
+    agent: Word | None = None
+    user: Word | None = None
+    tool: Word | None = None
+    session: UUID | None = None
+
+    def scope(self) -> "Scope":
+        fields = {
+            "agent_id": self.agent,
+            "user_id": self.user,
+            "tool_name": self.tool,
+            "session_id": self.session,
+        }
+        terms = [f'{name}="{value}"' for name, value in fields.items() if value is not None]
+        # Un filtre peut ne rien désigner : c'est alors une liste vide, pas une erreur.
+        return Scope(" ".join([f"{DECISIONS} `mcp_scope`", *terms]), f"-{self.period}", "now")
+
+
+@dataclass(frozen=True, slots=True)
+class Scope:
+    """Des appels d'outils à relire : recherche et bornes de temps."""
+
+    spl: str
+    earliest: str
+    latest: str
+
+
+def behind(alerts: Iterable[RowMapping | Mapping[str, Any]]) -> Scope | None:
+    """Appels des sessions que ces alertes désignent, une heure de part et d'autre."""
     alerts = [alert for alert in alerts if alert["sessions"] or alert["event_ids"]]
     if not alerts:
-        return [], 0
+        return None
     named = {
         "session_id": {str(session) for alert in alerts for session in alert["sessions"]},
         "event_id": {str(event) for alert in alerts for event in alert["event_ids"]},
@@ -224,6 +257,50 @@ async def calls_behind(
         for field, names in named.items()
         if names
     )
+    margin = timedelta(hours=1)
+    return Scope(
+        f"{DECISIONS} ({wanted})",
+        _epoch(min(alert["first_seen"] for alert in alerts) - margin),
+        _epoch(max(alert["last_seen"] for alert in alerts) + margin),
+    )
+
+
+async def trace(splunk: SplunkSearch, scope: Scope | None) -> dict[str, Any]:
+    """Derniers appels, dans l'ordre, avec leur vrai total, et tous les liens entre eux."""
+    if scope is None:
+        return {"calls": [], "total": 0, "limit": MAX_CALLS, "links": [], "links_total": 0}
+    (calls, total), (links, links_total) = await asyncio.gather(
+        _calls(splunk, scope), _links(splunk, scope)
+    )
+    return {
+        "calls": calls,
+        "total": total,
+        "limit": MAX_CALLS,
+        "links": links,
+        "links_total": links_total,
+    }
+
+
+async def _links(splunk: SplunkSearch, scope: Scope) -> tuple[list[dict[str, Any]], int]:
+    """Quel agent a demandé quoi, avec quel outil, et ce que la passerelle a décidé."""
+    names = ("agent_id", "tool_name", "resource", "decision")
+    # Sans valeur, « stats by » écarterait l'appel : un tiret le garde dans le compte.
+    rows = await splunk.rows(
+        f'{scope.spl} | dedup event_id | fillnull value="-" {" ".join(names)}'
+        " | stats count as calls dc(session_id) as sessions max(risk_score) as risk"
+        f" by {' '.join(names)} | eventstats count as total | sort {MAX_LINKS} - calls",
+        scope.earliest,
+        scope.latest,
+    )
+    links = [
+        {name: None if row[name] == "-" else row[name] for name in names}
+        | _numbers(row, "calls", "sessions", "risk")
+        for row in rows
+    ]
+    return links, int(rows[0]["total"]) if rows else 0
+
+
+async def _calls(splunk: SplunkSearch, scope: Scope) -> tuple[list[dict[str, Any]], int]:
     fields = (
         "event_id",
         "timestamp",
@@ -236,13 +313,11 @@ async def calls_behind(
         "reason",
         "risk_score",
     )
-    margin = timedelta(hours=1)
     rows = await splunk.rows(
-        "(index=mcp_gateway OR index=mcp_security) event_type=mcp_tool_decision"
-        f" ({wanted}) | dedup event_id | eventstats count as total | sort 0 - _time"
+        f"{scope.spl} | dedup event_id | eventstats count as total | sort 0 - _time"
         f" | head {MAX_CALLS} | reverse | table total {' '.join(fields)}",
-        _epoch(min(alert["first_seen"] for alert in alerts) - margin),
-        _epoch(max(alert["last_seen"] for alert in alerts) + margin),
+        scope.earliest,
+        scope.latest,
     )
     calls = [{name: row.get(name) for name in fields} for row in rows]
     for call in calls:

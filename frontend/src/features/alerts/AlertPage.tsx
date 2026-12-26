@@ -65,13 +65,13 @@ export default function AlertPage({ wanted }: { wanted: string }) {
             </Panel>
             <Panel
               title="Sessions concernées"
-              note="Ouvre, dans l'explorateur, tout ce que l'agent a fait pendant la session."
+              note="Ouvre l'enquête sur la session : chronologie, liens et appels."
             >
               {row.sessions.length === 0 && <p>Aucune session connue.</p>}
               <ul className="grid gap-1 font-mono text-xs sm:grid-cols-2">
                 {row.sessions.map((id) => (
                   <li key={id}>
-                    <Link href={withQuery("/evenements", { session: id, period: "30d" })}>
+                    <Link href={withQuery("/enquete", { session: id, period: "30d" })}>
                       {id}
                     </Link>
                   </li>

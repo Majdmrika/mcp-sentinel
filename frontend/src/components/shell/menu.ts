@@ -6,6 +6,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ListTree,
+  Microscope,
   Siren,
   UsersRound,
   Waypoints,
@@ -35,6 +36,7 @@ export const MENU: readonly { group: string; pages: readonly Entry[] }[] = [
   {
     group: "Enquêter",
     pages: [
+      { href: "/enquete", name: "Enquête", icon: Microscope },
       { href: "/evenements", name: "Événements", icon: ListTree },
       { href: "/menaces", name: "Renseignement", icon: BookOpen },
     ],

@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from backend.api.security import Analyst, Engine, Splunk, Viewer, author
 from backend.services import activity, incidents, responses
-from backend.services.activity import MAX_CALLS
 from backend.services.incidents import IncidentFilter, Priority, Verdict
 from backend.services.paging import MAX_PAGES
 
@@ -99,8 +98,7 @@ async def calls(_: Viewer, engine: Engine, splunk: Splunk, number: Number) -> di
     """Appels des sessions en cause, relus dans Splunk : ce qui s'est passé autour des alertes."""
     async with engine.connect() as connection:
         file = await incidents.read(connection, number)
-    found, total = await activity.calls_behind(splunk, file.alerts)
-    return {"calls": found, "total": total, "limit": MAX_CALLS}
+    return await activity.trace(splunk, activity.behind(file.alerts))
 
 
 @router.post("/incidents", status_code=status.HTTP_201_CREATED)

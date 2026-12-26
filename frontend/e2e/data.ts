@@ -5,11 +5,14 @@ import type {
   AlertPage,
   AlertsPoint,
   Approval,
+  AttackGrid,
   Calls,
   EventPage,
+  Flow,
   FollowedAlert,
   HistoryPoint,
   IncidentFile,
+  Investigation,
   Listed,
   ListedIncident,
   ListedResponse,
@@ -133,6 +136,19 @@ const context = {
 
 const usage = { calls: 40, refused: 12, sessions: 3, peak_risk: 80, last_seen: at(50) };
 
+/** Quinze documents visés : plus que le graphe n'en nomme un par un. */
+const links: Flow[] = AGENTS.flatMap((agent_id, index) =>
+  Array.from({ length: 15 }, (_, number) => ({
+    agent_id,
+    tool_name: number % 4 === 0 ? "search_documents" : "read_public_file",
+    resource: number % 4 === 0 ? null : `public/${"sous-dossier/".repeat(index)}fiche-${number}.md`,
+    decision: (["deny", "allow", "require_approval"] as const)[number % 3] ?? "deny",
+    calls: 1 + number * (index + 1),
+    sessions: 1 + (number % 4),
+    risk: number * 6,
+  })),
+);
+
 type Answers = {
   "/overview": Overview;
   "/overview/activity": Activity;
@@ -140,9 +156,11 @@ type Answers = {
   "/alerts/decisions": Record<string, { deny: number; allow: number }>;
   "/alerts/1": FollowedAlert;
   "/alerts/timeline": AlertsPoint[];
+  "/alerts/attacks": AttackGrid;
   "/incidents": Listed<"incidents", ListedIncident>;
   "/incidents/7": IncidentFile;
   "/incidents/7/calls": Calls;
+  "/investigation": Investigation;
   "/people": string[];
   "/responses": Listed<"responses", ListedResponse>;
   "/notifications": Listed<"messages", Notification>;
@@ -202,6 +220,13 @@ export const ANSWERS: Answers = {
     medium: hour % 6,
     low: hour % 2,
   })),
+  "/alerts/attacks": {
+    times: Array.from({ length: 24 }, (_, hour) => at(hour * 60)),
+    attacks: ["unauthorized_tool", "indirect_prompt_injection", null].map((attack, row) => ({
+      attack,
+      counts: Array.from({ length: 24 }, (_, hour) => ((hour + 3) * (row + 2)) % 40),
+    })),
+  },
   "/incidents": {
     incidents: Array.from({ length: 25 }, (_, index) => incident(index + 1)),
     total: 62,
@@ -248,6 +273,28 @@ export const ANSWERS: Answers = {
     })),
     total: 252,
     limit: 200,
+    links,
+    links_total: links.length,
+  },
+  "/investigation": {
+    calls: Array.from({ length: 60 }, (_, index) => ({
+      event_id: id(4000 + index),
+      timestamp: at(index * 9),
+      agent_id: AGENTS[index % AGENTS.length] ?? "agent-rh",
+      user_id: "lou.durand",
+      session_id: id(900 + (index % 3)),
+      tool_name: "read_public_file",
+      resource: "public/guide-accueil.md",
+      decision: (["allow", "deny", "require_approval"] as const)[index % 3] ?? "allow",
+      reason: "permitted",
+      risk_score: index,
+    })),
+    total: 60,
+    limit: 500,
+    links,
+    links_total: links.length,
+    alerts: alerts.slice(0, 12),
+    alerts_total: 12,
   },
   "/people": ["camille", "essai-admin", "essai-analyst"],
   "/responses": {
@@ -351,6 +398,14 @@ export const ANSWERS: Answers = {
       rules: ["MCP-001", "MCP-002"],
       context: { ...context, technique_id, tactics: [...context.tactics], cases: [...context.cases], mitigations: [...context.mitigations] },
     })),
+    tactics: ["Reconnaissance", "Initial Access", "Execution", "Privilege Escalation"].map(
+      (name, index) => ({
+        name,
+        known: 18 - index,
+        techniques: index < 2 ? [] : ["AML.T0051", "AML.T0053"],
+        alerts: index < 2 ? 0 : 21 - index,
+      }),
+    ),
     catalogue: {
       source: "MITRE ATLAS",
       version: "2026.12",

@@ -1,6 +1,8 @@
 """Console sans base de données : mots de passe, recherches SPL, protections du navigateur."""
 
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import get_args
@@ -231,3 +233,17 @@ def test_a_huge_request_is_refused_before_it_is_read(client: TestClient) -> None
         empty = client.delete("/api/session", headers={"Origin": ORIGIN})
     assert answer.status_code == hidden.status_code == 413
     assert empty.status_code == 204
+
+
+def test_the_first_note_does_not_wait_for_the_detectors() -> None:
+    """Les charger prend plusieurs secondes, pendant lesquelles la console ne répond à personne."""
+    program = (
+        "import sys\n"
+        "from backend.core.config import Settings\n"
+        "from tests.console import console\n"
+        "console(Settings(database_password='mot-de-passe-de-test'))\n"
+        "sys.exit('backend.security_engine.sensitive_data' not in sys.modules)\n"
+    )
+    # Un processus neuf : les autres tests ont déjà chargé les détecteurs dans celui-ci.
+    done = subprocess.run([sys.executable, "-c", program], check=False, capture_output=True)  # noqa: S603
+    assert done.returncode == 0, done.stderr.decode()

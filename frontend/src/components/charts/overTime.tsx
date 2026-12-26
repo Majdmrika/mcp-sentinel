@@ -20,6 +20,10 @@ const ALERT_SERIES: Series<AlertsPoint>[] = SEVERITY_ORDER.map((severity) => ({
   value: (point) => point[severity],
 }));
 
+/** Date courte sous un axe : l'heure sur un jour, la date au-delà. */
+export const tick = (period: Period) => (time: string) =>
+  (period === "24h" ? HOUR : DATE).format(new Date(time));
+
 /** Colonnes d'une période : l'heure sur un jour, la date au-delà. */
 export function OverTime<Point extends { time: string }>({
   period,
@@ -42,7 +46,7 @@ export function OverTime<Point extends { time: string }>({
       label={label}
       points={points}
       series={series}
-      tick={(time) => (period === "24h" ? HOUR : DATE).format(new Date(time))}
+      tick={tick(period)}
       detail={moment}
     />
   );

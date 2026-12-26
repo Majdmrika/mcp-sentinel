@@ -149,7 +149,8 @@ export function Columns<Point extends { time: string }>({
   );
 }
 
-function Numbers({ children }: { children: ReactNode }) {
+/** Les chiffres d'un dessin, pour qui ne le voit pas ou veut les copier. */
+export function Numbers({ children }: { children: ReactNode }) {
   return (
     <details className="mt-3 print:hidden">
       <summary className="text-soft cursor-pointer py-1 text-xs">Voir les chiffres</summary>

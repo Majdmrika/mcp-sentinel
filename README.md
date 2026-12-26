@@ -4,7 +4,7 @@ Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP
 
 > **État : construit, testé et documenté.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où vingt-trois règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
-![Vue d'ensemble de la console : incidents à traiter, état de la passerelle, décisions des dernières 24 heures](docs/captures/vue-ensemble.png)
+![Vue d'ensemble de la console : incidents à traiter, état des services, incidents les plus urgents, décisions des dernières 24 heures](docs/captures/vue-ensemble.png)
 
 [Vidéo de démonstration](docs/demonstration.mp4) (sans son).
 
@@ -86,9 +86,10 @@ memory=8GB
 | Vue d'ensemble | Voir ce qui attend quelqu'un, et ce que la passerelle a décidé |
 | Alertes de sécurité | Trier les alertes de Splunk, remonter à la session, ouvrir un incident |
 | Incidents | Prendre en charge, annoter, clore ; approuver ou refuser une réponse |
+| Enquête | Suivre un agent, une personne, un outil ou une session : chronologie, liens, appels et alertes |
 | Événements | Chercher dans Splunk sans écrire de SPL, puis ouvrir la même recherche dans Splunk |
 | Agents et serveurs MCP | Comparer les droits déclarés à l'activité réelle |
-| Renseignement | Lire ce que MITRE ATLAS dit des techniques rencontrées |
+| Renseignement | Voir quelles tactiques et quels types d'attaque reviennent, et ce que MITRE ATLAS en dit |
 | Règles d'accès | Relire et approuver les règles, répondre aux agents, lever une quarantaine |
 | Intégration Splunk | Vérifier la liaison, les index et les vingt-trois règles |
 | Rapports | Mesures du SOC, exports CSV, rapport d'incident à imprimer ou enregistrer en PDF |
@@ -107,7 +108,15 @@ Règles et seuils de détection : [DETECTION_RULES.md](DETECTION_RULES.md).
 
 ![Liste des alertes de sécurité, avec leur gravité, l'agent, l'outil et la décision](docs/captures/alertes.png)
 
-![Un incident et la réponse proposée, en attente d'un accord humain](docs/captures/incident.png)
+![Un incident : la réponse proposée attend un accord humain, la chronologie aligne alertes, appels et journal](docs/captures/incident.png)
+
+![Enquête sur un agent : chronologie de ses alertes et de ses appels, puis graphe des outils et des documents demandés](docs/captures/enquete.png)
+
+![Renseignement : alertes réparties sur les tactiques de MITRE ATLAS et types d'attaque au fil du temps](docs/captures/renseignement.png)
+
+Autres pages : [événements](docs/captures/evenements.png), [agents et serveurs MCP](docs/captures/surveillance.png), [règles d'accès](docs/captures/regles-acces.png), [intégration Splunk](docs/captures/integration-splunk.png), [rapports](docs/captures/rapports.png), [thème clair](docs/captures/enquete-claire.png), [téléphone](docs/captures/telephone.png).
+
+Ces captures viennent d'une pile d'essai qui relit les vraies alertes du laboratoire. Elle n'envoie rien à Splunk : c'est pourquoi la console y signale l'envoi comme arrêté.
 
 ## Laboratoire
 
