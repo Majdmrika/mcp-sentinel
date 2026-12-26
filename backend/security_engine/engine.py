@@ -16,7 +16,12 @@ from backend.security_engine import (
 )
 from backend.security_engine.findings import Call, Finding
 from backend.security_engine.sensitive_data import Kind
-from backend.security_engine.texts import rewrite, rewrite_text, strings
+from backend.security_engine.texts import (
+    rewrite,
+    rewrite_text,
+    strings,
+    without_useless_characters,
+)
 
 EXPECTED_DATA_CONFIDENCE = 0.4
 
@@ -155,11 +160,13 @@ class _Observations:
                 if passage.confidence >= prompt_injection.REMOVAL_CONFIDENCE
             ]
             self.removed += len(removed)
-            text = prompt_injection.strip_invisible(prompt_injection.remove(text, removed))
+            text = prompt_injection.remove(text, removed)
         matches = sensitive_data.find(text) or sensitive_data.find_named(name, text)
         for match in matches:
             self.labels[match.kind].append(match.label)
-        return sensitive_data.mask(text, [item for item in matches if item.kind in self._masked])
+        clean = sensitive_data.mask(text, [item for item in matches if item.kind in self._masked])
+        # L'agent reçoit ce qui a été analysé, sans rien d'invisible.
+        return without_useless_characters(clean) if self._removes_passages else clean
 
     def findings(self) -> list[Finding]:
         """Constats pour une réponse."""

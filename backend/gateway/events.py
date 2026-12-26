@@ -59,6 +59,7 @@ class EventType(StrEnum):
     CONSOLE_LOGIN = "mcp_console_login"
     CONSOLE_LOGIN_FAILED = "mcp_console_login_failed"
     CONSOLE_ACCOUNT_CHANGED = "mcp_console_account_changed"
+    CONSOLE_REFUSED = "mcp_console_refused"
 
 
 class Assessment(NamedTuple):
@@ -125,6 +126,9 @@ class SecurityEvent(BaseModel):
     operator: str | None = None
     # Compte de la console, seulement s'il existe : un nom inconnu n'est jamais recopié.
     console_user: str | None = None
+    # Geste refusé par la console : méthode et route, et page web qui l'a demandé à sa place.
+    console_action: AgentText | None = None
+    request_origin: AgentText | None = None
 
     # Quoi.
     mcp_server: str | None = None

@@ -5,7 +5,9 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
+from sqlalchemy.ext.asyncio import AsyncEngine
 
+from backend.api import refusals
 from backend.api.security import COOKIE, Engine, Viewer
 from backend.gateway.events import EventType, SecurityEvent
 from backend.gateway.journal import append
@@ -49,18 +51,23 @@ async def current(request: Request, person: Viewer) -> Session:
     return _session(request, person)
 
 
-def slow_down(request: Request, name: str) -> None:
+async def slow_down(request: Request, engine: AsyncEngine, name: str) -> None:
     """Freine les essais de mot de passe, pour un compte et en tout."""
     attempts = request.app.state.attempts
-    if not (
-        attempts.accept(("compte", name.casefold()), MAX_ATTEMPTS_PER_ACCOUNT)
-        and attempts.accept("tous", MAX_ATTEMPTS)
-    ):
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "trop d'essais : attendre une minute",
-            headers={"Retry-After": "60"},
-        )
+    account = None
+    if attempts.accept(("compte", name.casefold()), MAX_ATTEMPTS_PER_ACCOUNT):
+        if attempts.accept("tous", MAX_ATTEMPTS):
+            return
+    # Le nom vient de l'appelant : la base n'est pas interrogée à chaque essai refusé.
+    elif attempts.accept("noms cherchés", MAX_ATTEMPTS):
+        async with engine.connect() as connection:
+            account = await accounts.known_name(connection, name)
+    await refusals.record(request, refusals.ATTEMPTS, account)
+    raise HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "trop d'essais : attendre une minute",
+        headers={"Retry-After": "60"},
+    )
 
 
 @router.post("")
@@ -68,7 +75,7 @@ async def sign_in(
     request: Request, response: Response, engine: Engine, credentials: Credentials
 ) -> Session:
     """Ouvre une session. Le jeton reste dans un cookie que les scripts ne peuvent pas lire."""
-    slow_down(request, credentials.name)
+    await slow_down(request, engine, credentials.name)
     async with engine.connect() as connection:
         attempt = await accounts.verify(
             connection, credentials.name, credentials.password.get_secret_value()

@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Path, Request, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from backend.api import refusals
 from backend.api.security import Admin, Analyst, Engine, Policies, Viewer, author
 from backend.api.session import slow_down
 from backend.gateway import approvals
@@ -72,10 +73,11 @@ async def approve(
     request: Request, person: Admin, engine: Engine, policies: Policies, body: PolicyApproval
 ) -> None:
     """Approuve la version en service, désignée par l'empreinte de ce qui a été lu."""
-    slow_down(request, person.name)
+    await slow_down(request, engine, person.name)
     async with engine.connect() as connection:
         attempt = await accounts.verify(connection, person.name, body.password.get_secret_value())
     if attempt.person is None:
+        await refusals.record(request, refusals.PASSWORD, person.name)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "mot de passe incorrect")
     await governance.approve_policy(
         engine,

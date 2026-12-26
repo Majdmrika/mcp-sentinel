@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterator
 
 from backend.security_engine.findings import Call, Finding
-from backend.security_engine.texts import strings
+from backend.security_engine.texts import strings, visible
 
 MAX_SENSITIVE_RESOURCES = 3  # par session
 MAX_RESPONSE_CHARS = 200_000  # par session
@@ -33,6 +33,8 @@ def inspect(call: Call, internal_domains: frozenset[str]) -> Iterator[Finding]:
     history = call.history
     if call.changes_state:
         texts = strings(call.arguments)
+        # Un caractère invisible peut couper une adresse, ou faire passer un domaine pour un autre.
+        texts += [shown for text in texts if (shown := visible(text)) != text]
         hosts = external_hosts(texts, internal_domains)
         if hosts:
             yield Finding("DE-01", evidence={"destinations": len(hosts)})

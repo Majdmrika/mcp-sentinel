@@ -129,6 +129,14 @@ async def verify(connection: AsyncConnection, name: str, password: str) -> Attem
     return Attempt(found.name, Person(found.user_id, found.name, Role(found.role)))
 
 
+async def known_name(connection: AsyncConnection, name: str) -> str | None:
+    """Ce nom s'il désigne un compte, en service ou non."""
+    found: str | None = await connection.scalar(
+        select(ConsoleUser.name).where(ConsoleUser.name == name.casefold())
+    )
+    return found
+
+
 async def open_session(connection: AsyncConnection, person: Person) -> str:
     """Crée une session et rend son jeton. La base n'en garde que l'empreinte."""
     token = secrets.token_urlsafe(32)

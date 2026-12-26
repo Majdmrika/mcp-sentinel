@@ -4,10 +4,12 @@ Presidio est utilisé pour ce qui se vérifie : clé de contrôle d'un IBAN, d'u
 de sécurité sociale, plan de numérotation d'un téléphone. Aucun modèle de langue n'est chargé : les
 noms de personnes, les adresses postales et les salaires ne sont **pas** reconnus.
 
-Autres limites : secret sans format connu ni contexte, secret réparti sur plusieurs réponses.
+Autres limites : secret sans format connu ni contexte, secret réparti sur plusieurs réponses, valeur
+transformée autrement qu'en base64 (chiffrée, inversée, en hexadécimal).
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -22,6 +24,8 @@ from presidio_analyzer.predefined_recognizers import (
     IbanRecognizer,
     PhoneRecognizer,
 )
+
+from backend.security_engine.texts import Visible, from_base64, has_invisible, visible
 
 REGEX_TIMEOUT_SECONDS = 1.0
 
@@ -156,6 +160,15 @@ def _secrets(text: str) -> Iterator[Match]:
 # --- Données personnelles ---
 
 
+# Presidio n'admet que l'espace et le tiret entre deux groupes de chiffres.
+_SEPARATOR = r"[\p{Zs}\p{Pd}._/·•:]"
+_DIGIT_GAP = r"[\s\p{Pd}._/·•:]"
+_BETWEEN_GROUPS = regex.compile(
+    rf"(?<=(?<![A-Za-z0-9])[A-Z0-9]{{4}}|(?<!\d)\d{{6}}){_SEPARATOR}"
+    r"(?=[A-Z0-9]{1,6}(?![A-Za-z0-9]))"
+)
+
+
 class _FrenchSocialSecurityRecognizer(PatternRecognizer):
     """Numéro de sécurité sociale français, vérifié par sa clé."""
 
@@ -166,15 +179,21 @@ class _FrenchSocialSecurityRecognizer(PatternRecognizer):
             patterns=[
                 Pattern(
                     "nir",
-                    r"(?<!\d)[1278]\s?\d{2}\s?(?:0[1-9]|1[0-2]|[2-9]\d)\s?(?:\d{2}|2[AB])"
-                    r"\s?\d{3}\s?\d{3}\s?\d{2}(?!\d)",
+                    rf"(?<!\d)[1278]{_DIGIT_GAP}?\d{{2}}{_DIGIT_GAP}?(?:0[1-9]|1[0-2]|[2-9]\d)"
+                    rf"{_DIGIT_GAP}?(?:\d{{2}}|2[AB]){_DIGIT_GAP}?\d{{3}}{_DIGIT_GAP}?\d{{3}}"
+                    rf"{_DIGIT_GAP}?\d{{2}}(?!\d)",
                     0.5,
                 )
             ],
         )
 
     def validate_result(self, pattern_text: str) -> bool:
-        digits = "".join(pattern_text.split()).upper().replace("2A", "19").replace("2B", "18")
+        digits = (
+            "".join(filter(str.isalnum, pattern_text))
+            .upper()
+            .replace("2A", "19")
+            .replace("2B", "18")
+        )
         return 97 - int(digits[:-2]) % 97 == int(digits[-2:])
 
 
@@ -213,10 +232,12 @@ _PHONE_SHAPE = regex.compile(r"\+?\d{1,3}(?:[ .()-]{1,3}\d{1,4}){3,6}|\+\d{8,14}
 
 
 def _personal(text: str) -> Iterator[Match]:
+    # Même longueur que le texte : les positions trouvées restent justes.
+    grouped = _BETWEEN_GROUPS.sub(" ", text, timeout=REGEX_TIMEOUT_SECONDS)
     for kind, recognizers in _recognizers().items():
         for label, recognizer in recognizers.items():
             for result in recognizer.analyze(
-                text,
+                grouped if kind is Kind.IDENTIFIER else text,
                 recognizer.supported_entities,
                 None,  # type: ignore[arg-type] # aucun modèle de langue
             ):
@@ -228,29 +249,74 @@ def _personal(text: str) -> Iterator[Match]:
                 yield Match(kind, label, result.start, result.end)
 
 
+# --- Valeurs cachées ---
+
+# Le plus court numéro de carte, encodé, occupe dix-huit caractères.
+_BASE64 = regex.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{18,}+={0,2}")
+_BETWEEN_BLOCKS = "\n\n\n"
+
+
+def _encoded(text: str) -> Iterator[Match]:
+    """Blocs en base64 qui contiennent une donnée sensible. Le bloc entier est désigné."""
+    blocks: list[tuple[int, int]] = []
+    starts: list[int] = []
+    decoded: list[str] = []
+    length = 0
+    for block in _BASE64.finditer(text, timeout=REGEX_TIMEOUT_SECONDS):
+        plain = from_base64(block[0])
+        if plain is not None:
+            blocks.append(block.span())
+            starts.append(length)
+            decoded.append(visible(plain))
+            length += len(decoded[-1]) + len(_BETWEEN_BLOCKS)
+    # Une seule analyse pour tous les blocs : leur nombre est choisi par l'autre partie.
+    joined = _BETWEEN_BLOCKS.join(decoded)
+    for match in (*_secrets(joined), *_personal(joined)) if joined else ():
+        # Une clé privée sans fin peut couvrir plusieurs blocs.
+        first, last = bisect_right(starts, match.start) - 1, bisect_left(starts, match.end)
+        for span in blocks[first:last]:
+            yield Match(match.kind, match.label, *span)
+
+
+def _candidates(text: str) -> Iterator[Match]:
+    yield from _secrets(text)
+    yield from _personal(text)
+    yield from _encoded(text)
+
+
 def find(text: str) -> list[Match]:
     """Données sensibles, sans chevauchement : un secret l'emporte, puis un numéro vérifié."""
+    candidates = list(_candidates(text))
+    if has_invisible(text):
+        # Un caractère invisible peut couper une valeur, ou la séparer du mot qui la précède : les
+        # deux lectures comptent.
+        shown = Visible(text)
+        candidates += [
+            Match(match.kind, match.label, *shown.span(match.start, match.end))
+            for match in _candidates(shown.text)
+        ]
     order = list(Kind)
-    candidates = sorted(
-        (*_secrets(text), *_personal(text)),
-        key=lambda match: (order.index(match.kind), match.start, -match.end),
-    )
+    candidates.sort(key=lambda match: (order.index(match.kind), match.start, -match.end))
     kept: list[Match] = []
     for match in candidates:
-        if all(match.end <= other.start or match.start >= other.end for other in kept):
-            kept.append(match)
-    return sorted(kept, key=lambda match: match.start)
+        place = bisect_left(kept, match.start, key=lambda other: other.start)
+        if (place == 0 or kept[place - 1].end <= match.start) and (
+            place == len(kept) or match.end <= kept[place].start
+        ):
+            kept.insert(place, match)
+    return kept
 
 
 def find_named(name: str | None, value: str) -> list[Match]:
     """Secret reconnaissable au seul nom de son champ, comme ``{"password": "…"}``."""
     if name is None or len(value) > 200:
         return []
+    shown = visible(value)
     return [
         Match(Kind.SECRET, "secret", 0, len(value))
-        for found in _ASSIGNED.finditer(f"{name}={value}", timeout=REGEX_TIMEOUT_SECONDS)
-        if found["value"] == value
-        and _is_secret_value(found["name"], found["suffix"], found["link"], value)
+        for found in _ASSIGNED.finditer(f"{visible(name)}={shown}", timeout=REGEX_TIMEOUT_SECONDS)
+        if found["value"] == shown
+        and _is_secret_value(found["name"], found["suffix"], found["link"], shown)
     ]
 
 
@@ -271,4 +337,4 @@ _CONFIDENTIAL = regex.compile(
 
 
 def has_confidential_marking(text: str) -> bool:
-    return _CONFIDENTIAL.search(text, timeout=REGEX_TIMEOUT_SECONDS) is not None
+    return _CONFIDENTIAL.search(visible(text), timeout=REGEX_TIMEOUT_SECONDS) is not None

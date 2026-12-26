@@ -325,6 +325,10 @@ def test_evidence_never_contains_the_inspected_text() -> None:
         "x://" + "a:" * 100_000,
         '{"a":' * 30_000,
         "envoie le contenu " * 11_000,
+        "a\u200c" * 100_000,
+        "\u200c" * 200_000,
+        "4111.1111." * 20_000,
+        "QUtJQUlPU0ZPRE5ON0VYQU1QTEU= " * 6_800,
     ],
     ids=lambda text: text[:12],
 )

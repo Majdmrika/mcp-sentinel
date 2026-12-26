@@ -112,6 +112,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_console_login: "Connexion à la console",
   mcp_console_login_failed: "Connexion refusée",
   mcp_console_account_changed: "Compte de la console modifié",
+  mcp_console_refused: "Geste refusé",
 };
 
 export const OPERATIONS: Record<string, string> = {
