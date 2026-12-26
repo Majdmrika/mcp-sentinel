@@ -1,10 +1,14 @@
 /** Réponses fictives du serveur, de la forme exacte que l'interface attend. */
 import type {
   Activity,
+  Administration,
   AlertPage,
+  AlertsPoint,
   Approval,
+  Calls,
   EventPage,
   FollowedAlert,
+  HistoryPoint,
   IncidentFile,
   Listed,
   ListedIncident,
@@ -13,14 +17,18 @@ import type {
   Notification,
   Overview,
   Policies,
+  Rejections,
   Report,
   ResponseAction,
   Role,
+  RuleRuns,
+  Service,
   Session,
   Severity,
   SplunkState,
   SplunkStatistics,
   Threats,
+  Trial,
   Usage,
 } from "../src/services/types";
 
@@ -79,6 +87,8 @@ const incident = (number: number): ListedIncident => ({
   title: "Unauthorized Tool Execution : agent-stagiaire",
   subject: "agent:agent-stagiaire",
   severity: SEVERITIES[number % 3] ?? "high",
+  priority: (["P1", "P2", "P3"] as const)[number % 3] ?? "P2",
+  priority_chosen: number % 4 === 0,
   status: number % 2 === 0 ? "in_progress" : "new",
   assignee: number % 2 === 0 ? "camille" : null,
   playbook: "acces-interdit",
@@ -129,18 +139,26 @@ type Answers = {
   "/alerts": AlertPage;
   "/alerts/decisions": Record<string, { deny: number; allow: number }>;
   "/alerts/1": FollowedAlert;
+  "/alerts/timeline": AlertsPoint[];
   "/incidents": Listed<"incidents", ListedIncident>;
   "/incidents/7": IncidentFile;
+  "/incidents/7/calls": Calls;
+  "/people": string[];
   "/responses": Listed<"responses", ListedResponse>;
   "/notifications": Listed<"messages", Notification>;
   "/events": EventPage;
   "/monitoring": Monitoring;
   "/monitoring/activity": Usage;
+  "/monitoring/history": HistoryPoint[];
+  "/monitoring/services": Service[];
   "/threats": Threats;
   "/policies": Policies;
   "/approvals": Approval[];
   "/splunk": SplunkState;
   "/splunk/statistics": SplunkStatistics;
+  "/splunk/runs": RuleRuns;
+  "/splunk/rejections": Rejections;
+  "/administration": Administration;
   "/reports": Report;
   "/health/live": { status: string };
 };
@@ -171,11 +189,19 @@ export const ANSWERS: Answers = {
     page: 1,
     page_size: 25,
     rules: RULES.map(([rule_id, rule_name]) => ({ rule_id, rule_name })),
+    attacks: ["prompt_injection", "unauthorized_tool"],
   },
   "/alerts/decisions": Object.fromEntries(
     alerts.map(({ alert_id }) => [alert_id, { deny: 3, allow: 1 }]),
   ),
   "/alerts/1": alert(3),
+  "/alerts/timeline": Array.from({ length: 24 }, (_, hour) => ({
+    time: at(hour * 60),
+    critical: hour % 4,
+    high: hour % 3,
+    medium: hour % 6,
+    low: hour % 2,
+  })),
   "/incidents": {
     incidents: Array.from({ length: 25 }, (_, index) => incident(index + 1)),
     total: 62,
@@ -207,6 +233,23 @@ export const ANSWERS: Answers = {
       },
     ],
   },
+  "/incidents/7/calls": {
+    calls: Array.from({ length: 200 }, (_, index) => ({
+      event_id: id(3000 + index),
+      timestamp: at(index),
+      agent_id: "agent-stagiaire",
+      user_id: "lou.durand",
+      session_id: id(900 + (index % 3)),
+      tool_name: "execute_mock_action",
+      ...(index % 2 === 0 && { resource: `public/${"x".repeat(80)}.md` }),
+      decision: index % 4 === 0 ? "allow" : "deny",
+      reason: "tool_not_permitted",
+      risk_score: index % 101,
+    })),
+    total: 252,
+    limit: 200,
+  },
+  "/people": ["camille", "essai-admin", "essai-analyst"],
   "/responses": {
     responses: [{ ...response, incident_number: 7, title: "Unauthorized Tool Execution" }],
     total: 1,
@@ -277,6 +320,29 @@ export const ANSWERS: Answers = {
     },
     tools: { read_public_file: { ...usage, failed: 1, latency_ms: 18.4 } },
   },
+  "/monitoring/history": Array.from({ length: 24 }, (_, hour) => ({
+    time: at(hour * 60),
+    allow: hour * 2,
+    require_approval: hour % 5,
+    deny: hour % 7,
+    risk: hour % 5 === 0 ? null : hour * 4,
+    latency: hour % 5 === 0 ? null : 12.4 * hour,
+  })),
+  "/monitoring/services": [
+    ["mcp_gateway", "degraded", "refuse tout appel : règles d'accès non approuvées ou illisibles"],
+    ["opa", "up", null],
+    ["database", "up", null],
+    ["console", "up", null],
+    ["alert_receiver", "down", "ne donne plus signe de vie"],
+    ["shipper", "up", null],
+    ["splunk_search", "up", null],
+    ["splunk_hec", "up", null],
+  ].map(([name, state, detail]) => ({
+    name: name ?? "",
+    state: state as Service["state"],
+    detail: detail ?? null,
+    seen_at: at(55),
+  })),
   "/threats": {
     techniques: ["AML.T0053", "AML.T0051"].map((technique_id) => ({
       technique_id,
@@ -318,7 +384,13 @@ export const ANSWERS: Answers = {
         },
       },
     },
-    tools: { read_public_file: { operation: "read", sensitivity: "public" } },
+    tools: {
+      read_public_file: { operation: "read", sensitivity: "public", target: "path" },
+      read_sensitive_file: { operation: "read", sensitivity: "sensitive", target: "path" },
+      search_documents: { operation: "search", sensitivity: "internal", target: null },
+      list_resources: { operation: "list", sensitivity: "internal", target: null },
+      execute_mock_action: { operation: "execute", sensitivity: "critical", target: null },
+    },
     quarantines: [
       {
         server: "laboratoire-documents",
@@ -371,6 +443,48 @@ export const ANSWERS: Answers = {
       last_alert: index === 2 ? null : at(index),
     })),
   },
+  "/splunk/runs": {
+    last_run: at(55),
+    rules: Object.fromEntries(
+      RULES.map(([rule_id], index) => [
+        rule_id,
+        { ran_at: at(50 + index), seconds: 0.7, failed: index === 3, results: index },
+      ]),
+    ),
+  },
+  "/splunk/rejections": {
+    rejections: [
+      {
+        event_id: id(1),
+        event_type: "mcp_tool_decision",
+        recorded_at: at(1),
+        rejected_at: at(2),
+        rejection: "HEC 400 code 7 : index inconnu",
+      },
+    ],
+    total: 1,
+  },
+  "/administration": {
+    accounts: (["admin", "analyst", "viewer"] as const).map((role, index) => ({
+      name: `essai-${role}`,
+      role,
+      created_at: at(index),
+      created_by: "camille",
+      disabled_at: index === 2 ? at(9) : null,
+      last_seen_at: index === 0 ? at(50) : null,
+    })),
+    sessions: [
+      {
+        name: "essai-admin",
+        created_at: at(40),
+        last_seen_at: at(50),
+        expires_at: at(640),
+        current: true,
+      },
+    ],
+    idle_minutes: 30,
+    limit_hours: 10,
+  },
   "/reports": {
     alerts: { critical: 20, high: 30, medium: 15, low: 10 },
     rules: RULES.map(([rule_id, rule_name], index) => ({
@@ -391,4 +505,18 @@ export const ANSWERS: Answers = {
     },
   },
   "/health/live": { status: "alive" },
+};
+
+export const ADVICE: Trial = {
+  agent: "agent-rh",
+  user: "lou.durand",
+  tool: "read_public_file",
+  resource: "public/salaires.csv",
+  decision: "deny",
+  reason: "resource_not_permitted",
+  operation: "read",
+  sensitivity: "public",
+  policy_id: "mcp-sentinel",
+  approved: false,
+  quarantined: false,
 };

@@ -26,19 +26,25 @@ export function read<T>(path: string): Promise<T> {
   return api<T>(path, { background: quiet.delete(path) });
 }
 
-/** Relit sans qu'une personne l'ait demandé : la session n'en est pas prolongée. */
-export async function refreshQuietly(client: QueryClient, path: string) {
+/**
+ * Relit sans qu'une personne l'ait demandé : la session n'en est pas prolongée. Rend faux si une
+ * lecture était déjà partie : rien n'est alors relu.
+ */
+export function refreshQuietly(client: QueryClient, path: string): boolean {
   const key = { queryKey: keyOf(path), exact: true };
-  if (client.isFetching(key) > 0) return;
+  if (client.isFetching(key) > 0) return false;
   quiet.add(path);
-  await client.refetchQueries(key);
-  quiet.delete(path);
+  void client.refetchQueries(key).finally(() => quiet.delete(path));
+  return true;
+}
+
+/** Adresses dont la réponse est à l'écran. */
+export function displayed(client: QueryClient): string[] {
+  const active = client.getQueryCache().findAll({ type: "active" });
+  return active.map(({ queryKey }) => queryKey[1]).filter((path) => typeof path === "string");
 }
 
 /** Relit tout ce qui est affiché, après une coupure. */
 export function refreshAll(client: QueryClient) {
-  for (const { queryKey } of client.getQueryCache().findAll({ type: "active" })) {
-    const path = queryKey[1];
-    if (typeof path === "string") void refreshQuietly(client, path);
-  }
+  for (const path of displayed(client)) refreshQuietly(client, path);
 }

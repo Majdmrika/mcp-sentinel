@@ -7,11 +7,20 @@ import {
   LayoutDashboard,
   ListTree,
   Siren,
+  UsersRound,
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
 
-type Entry = { href: string; name: string; icon: LucideIcon };
+import type { Role } from "../../services/types";
+
+type Entry = {
+  href: string;
+  name: string;
+  icon: LucideIcon;
+  /** Rôle sans lequel la page serait refusée. */
+  role?: Role;
+};
 
 /** Pages de la console, rangées selon ce qu'un analyste vient faire. */
 export const MENU: readonly { group: string; pages: readonly Entry[] }[] = [
@@ -42,6 +51,7 @@ export const MENU: readonly { group: string; pages: readonly Entry[] }[] = [
     pages: [
       { href: "/splunk", name: "Intégration Splunk", icon: Database },
       { href: "/rapports", name: "Rapports", icon: FileText },
+      { href: "/administration", name: "Comptes et sessions", icon: UsersRound, role: "admin" },
     ],
   },
 ];

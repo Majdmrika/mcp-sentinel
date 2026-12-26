@@ -9,19 +9,22 @@ import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import RowMapping
 
 from backend.core.verdicts import Decision
 from backend.gateway.events import EventType, Severity
 from backend.integrations.splunk.events import INDEXES
 from backend.integrations.splunk.search import SplunkSearch
+from backend.services.paging import Word
 
 PAGE_SIZE = 50
 MAX_PAGES = 200
+# Appels montrés dans un incident. Au-delà, l'explorateur d'événements prend le relais.
+MAX_CALLS = 200
 
 Period = Literal["24h", "7d", "30d"]
 DURATIONS: dict[str, timedelta] = {
@@ -31,9 +34,6 @@ DURATIONS: dict[str, timedelta] = {
 }
 # Largeur d'une barre du graphique, pour en avoir une trentaine au plus.
 SPANS: dict[str, str] = {"24h": "1h", "7d": "6h", "30d": "1d"}
-
-# Lettres, chiffres et quelques signes : ni guillemet, ni barre, ni accent grave, ni crochet, ni *.
-Word = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[\w.:/@' -]{1,120}$")]
 
 
 class EventFilter(BaseModel):
@@ -152,6 +152,34 @@ async def tools(splunk: SplunkSearch, period: Period) -> dict[str, dict[str, Any
     }
 
 
+async def behaviour(
+    splunk: SplunkSearch, period: Period, agent: str | None = None, tool: str | None = None
+) -> list[dict[str, Any]]:
+    """Décisions, score le plus haut et délai du serveur au fil du temps, barre par barre."""
+    who = "".join(
+        f' {field}="{value}"'
+        for field, value in (("agent_id", agent), ("tool_name", tool))
+        if value
+    )
+    decided = 'event_type="mcp_tool_decision" AND decision='
+    counts = " ".join(f'count(eval({decided}"{item}")) as {item}' for item in Decision)
+    rows = await splunk.rows(
+        f"`mcp_activity`{' | search' + who if who else ''}"
+        ' | eval delai=if(event_type="mcp_tool_execution",latency_ms,null())'
+        f" | timechart span={SPANS[period]} limit=0 {counts}"
+        " max(risk_score) as risk perc95(delai) as latency",
+        f"-{period}",
+    )
+    return [
+        {"time": row["_time"], **_numbers(row, *Decision)}
+        | {
+            name: round(float(row[name]), 1) if row.get(name) else None
+            for name in ("risk", "latency")
+        }
+        for row in rows
+    ]
+
+
 async def decisions_of(
     splunk: SplunkSearch, alerts: Iterable[RowMapping | Mapping[str, Any]]
 ) -> dict[UUID, dict[str, int]]:
@@ -178,6 +206,48 @@ async def decisions_of(
                 counts[decision] = counts.get(decision, 0) + 1
         counted[alert["alert_id"]] = counts
     return counted
+
+
+async def calls_behind(
+    splunk: SplunkSearch, alerts: Iterable[RowMapping | Mapping[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """Derniers appels des sessions que ces alertes désignent, dans l'ordre, et leur vrai total."""
+    alerts = [alert for alert in alerts if alert["sessions"] or alert["event_ids"]]
+    if not alerts:
+        return [], 0
+    named = {
+        "session_id": {str(session) for alert in alerts for session in alert["sessions"]},
+        "event_id": {str(event) for alert in alerts for event in alert["event_ids"]},
+    }
+    wanted = " OR ".join(
+        f"{field} IN ({','.join(f'"{name}"' for name in sorted(names))})"
+        for field, names in named.items()
+        if names
+    )
+    fields = (
+        "event_id",
+        "timestamp",
+        "agent_id",
+        "user_id",
+        "session_id",
+        "tool_name",
+        "resource",
+        "decision",
+        "reason",
+        "risk_score",
+    )
+    margin = timedelta(hours=1)
+    rows = await splunk.rows(
+        "(index=mcp_gateway OR index=mcp_security) event_type=mcp_tool_decision"
+        f" ({wanted}) | dedup event_id | eventstats count as total | sort 0 - _time"
+        f" | head {MAX_CALLS} | reverse | table total {' '.join(fields)}",
+        _epoch(min(alert["first_seen"] for alert in alerts) - margin),
+        _epoch(max(alert["last_seen"] for alert in alerts) + margin),
+    )
+    calls = [{name: row.get(name) for name in fields} for row in rows]
+    for call in calls:
+        call["risk_score"] = int(call["risk_score"]) if call["risk_score"] else None
+    return calls, int(rows[0]["total"]) if rows else 0
 
 
 async def indexes(splunk: SplunkSearch) -> list[dict[str, Any]]:

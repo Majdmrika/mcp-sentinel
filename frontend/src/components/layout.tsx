@@ -62,7 +62,8 @@ export function Panel({
         {actions}
         {note && <div className="text-soft w-full text-xs [&_a]:underline">{note}</div>}
       </header>
-      <div className={flush ? "overflow-x-auto" : "px-4 pb-4"}>{children}</div>
+      {/* « relative » : un texte réservé aux lecteurs d'écran défile avec le tableau. */}
+      <div className={flush ? "relative overflow-x-auto" : "px-4 pb-4"}>{children}</div>
     </section>
   );
 }

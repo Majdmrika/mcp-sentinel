@@ -22,6 +22,21 @@ export const STATUSES: Record<string, string> = {
   closed: "clos",
 };
 
+export const PRIORITIES: Record<string, string> = {
+  P1: "P1, immédiate",
+  P2: "P2, urgente",
+  P3: "P3, normale",
+  P4: "P4, basse",
+};
+
+/** Couleurs d'une gravité dans un graphique. */
+export const SEVERITY_COLORS = {
+  critical: "bg-critical",
+  high: "bg-high",
+  medium: "bg-medium",
+  low: "bg-low",
+} as const;
+
 export const VERDICTS: Record<string, string> = {
   confirmed: "attaque confirmée",
   false_positive: "fausse alerte",
@@ -36,6 +51,8 @@ export const ENTRY_ACTIONS: Record<string, string> = {
   noted: "Note",
   closed: "Clos",
   reopened: "Rouvert",
+  assigned: "Attribué",
+  prioritized: "Priorité choisie",
   enriched: "Contexte ajouté",
   notified: "Analyste prévenu",
   proposed: "Réponse proposée",
@@ -100,6 +117,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_tool_list_changed: "Liste d'outils modifiée",
   mcp_policy_changed: "Règles modifiées",
   mcp_policy_approved: "Règles approuvées",
+  mcp_policy_tried: "Règle essayée",
   mcp_approval_requested: "Approbation demandée",
   mcp_approval_granted: "Approbation accordée",
   mcp_approval_refused: "Approbation refusée",
@@ -144,6 +162,17 @@ export const GATEWAY_CHECKS: Record<string, string> = {
   database: "Base de données",
   policy: "Règles d'accès approuvées",
   tools: "Serveur MCP du laboratoire",
+};
+
+export const SERVICES: Record<string, string> = {
+  mcp_gateway: "Passerelle MCP",
+  opa: "Moteur de règles",
+  database: "Base de données",
+  console: "Console",
+  alert_receiver: "Réception des alertes",
+  shipper: "Envoi vers Splunk",
+  splunk_search: "Recherche Splunk",
+  splunk_hec: "Réception Splunk (HEC)",
 };
 
 export const MATURITIES: Record<string, string> = {

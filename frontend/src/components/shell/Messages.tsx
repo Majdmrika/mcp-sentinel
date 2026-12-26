@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { Bell } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Link } from "../../hooks/route";
 import { useSession } from "../../hooks/session";
@@ -11,6 +11,7 @@ import type { Listed, Notification } from "../../services/types";
 import { SeverityBadge } from "../badges";
 import { Empty, Problem } from "../layout";
 import { Button, buttonClass } from "../ui/button";
+import { announce } from "../ui/toast";
 
 /** Messages que l'automatisation adresse aux analystes. */
 export function Messages() {
@@ -21,6 +22,20 @@ export function Messages() {
   const { messages = [], total = 0 } = data ?? {};
   const last = messages[0];
   const first = messages.at(-1);
+
+  // Les messages déjà là à l'ouverture ne sont pas des nouvelles.
+  const known = useRef<number>(undefined);
+  useEffect(() => {
+    if (!data) return;
+    const before = known.current;
+    known.current = Math.max(before ?? 0, data.messages[0]?.notification_id ?? 0);
+    if (before === undefined) return;
+    const fresh = data.messages.filter(({ notification_id }) => notification_id > before);
+    const [newest] = fresh;
+    if (!newest) return;
+    if (fresh.length === 1) announce(newest.message, `/incidents/${newest.incident_number}`);
+    else announce(`${number(fresh.length)} nouveaux messages d'incident`, "/incidents");
+  }, [data]);
 
   async function markRead() {
     if (!last || !first) return;

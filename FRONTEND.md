@@ -9,7 +9,7 @@ Console de MCP Sentinel : une application React servie par l'API, sur <http://12
 | `design/` | Couleurs, polices, thème, menu large ou réduit |
 | `components/ui/` | Bouton, fenêtre, liste, champ, tableau, message, infobulle. Ne connaissent rien au projet |
 | `components/` | Page, panneau, attente, erreur, badges, geste d'analyste, graphiques |
-| `components/shell/` | Cadre commun : menu, recherche, messages, compte, coupure |
+| `components/shell/` | Cadre commun : menu et compteurs, recherche, messages, compte, direct, coupure |
 | `features/<domaine>/` | Une page par fichier `…Page.tsx`, et ce qui ne sert qu'à elle |
 | `hooks/` | Adresse et filtres, session, lecture de l'API |
 | `services/` | Appels à l'API, types des réponses, mots affichés, dates et nombres |
@@ -23,7 +23,7 @@ Console de MCP Sentinel : une application React servie par l'API, sur <http://12
 - **Un geste demande une fenêtre et un motif.** Rien ne part au premier clic. Le serveur contrôle le rôle : cacher un bouton est un confort, pas une protection.
 - **La couleur n'est jamais seule.** Une gravité est une jauge, une décision est un signe, et le mot est toujours écrit.
 - **Aucun secret dans le navigateur.** L'interface ne parle qu'à l'API de la console. Elle ne reçoit ni jeton HEC ni identifiant Splunk.
-- **Un tableau ne se trie que s'il contient toutes ses lignes.** Trier une page parmi d'autres ferait croire à un classement qui n'existe pas.
+- **Un tri porte sur toutes les lignes.** Un tableau complet se trie dans le navigateur. Une liste lue page par page est triée par le serveur (`onOrder`) : trier la seule page affichée ferait croire à un classement qui n'existe pas.
 
 ## Politique du navigateur
 
@@ -42,9 +42,19 @@ Les essais lisent cette politique dans le fichier Python et échouent à la prem
 | Situation | Ce qui se passe |
 |---|---|
 | Changement de filtre ou de page | L'ancienne réponse reste affichée jusqu'à la nouvelle |
-| Relecture automatique | Signalée au serveur : elle ne prolonge pas la session |
+| Relecture automatique ou annoncée | Signalée au serveur : elle ne prolonge pas la session |
 | La console ne répond plus | Un bandeau donne l'heure de la dernière réponse. Un essai toutes les 5 s, puis tout est relu |
 | Déconnexion ou session finie | Tout ce qui avait été lu est effacé de la mémoire |
+
+### Mise à jour en direct
+
+Le serveur annonce ce qui change par `/api/stream` ([format](API_DOCUMENTATION.md#annonces-en-direct)). Une annonce ne porte qu'un nom, comme `incidents` : l'écran relit alors les adresses que ce nom concerne, et chaque lecture repasse par les contrôles de l'API.
+
+- La liste `CONCERNED` de `services/live.ts` relie chaque nom à ses adresses. Un test échoue si le serveur annonce un nom qui n'y est pas.
+- Une rafale d'annonces ne provoque qu'une relecture, une demi-seconde plus tard.
+- Un onglet caché ferme son flux : le navigateur n'accorde que six connexions à la console.
+- Après une coupure, tout ce qui est affiché est relu.
+- Les chiffres lus dans Splunk gardent leur rythme de 30 à 60 secondes : un événement y arrive quelques secondes après la base, et une règle de détection y passe toutes les 5 ou 15 minutes.
 
 ## Apparence
 

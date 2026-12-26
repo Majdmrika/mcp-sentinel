@@ -9,10 +9,14 @@ test("un geste se fait dans une fenêtre, au clavier, et rend la main", async ({
   await page.keyboard.press("Enter");
   const window = page.getByRole("dialog", { name: "Ajouter une note" });
   await expect(window.getByLabel("Observation")).toBeVisible();
+  const inside = () => window.evaluate((box) => box.contains(document.activeElement));
+  await expect.poll(inside).toBe(true);
 
   // Le clavier ne sort pas de la fenêtre.
-  for (let press = 0; press < 8; press += 1) await page.keyboard.press("Tab");
-  expect(await window.evaluate((box) => box.contains(document.activeElement))).toBe(true);
+  for (let press = 0; press < 8; press += 1) {
+    await page.keyboard.press("Tab");
+    await expect.poll(inside).toBe(true);
+  }
 
   // Un clic à côté ne perd pas ce qui est écrit, Échap ferme.
   await window.getByLabel("Observation").fill("Observation en cours");
@@ -60,7 +64,7 @@ test("un compte en lecture ne voit aucun geste", async ({ app, page }) => {
     await app.open(path);
     await expect(
       page.getByRole("button", {
-        name: /Approuver|Refuser|Autoriser|Clore|note|charge|quarantaine|Ouvrir un incident/,
+        name: /Approuver|Refuser|Autoriser|Clore|note|charge|quarantaine|Ouvrir un incident|Confier|Changer la priorité|Demander l'avis/,
       }),
     ).toHaveCount(0);
   }

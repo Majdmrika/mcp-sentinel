@@ -1,4 +1,4 @@
-import { SeverityBadge, StatusBadge } from "../../components/badges";
+import { PriorityBadge, SeverityBadge, StatusBadge } from "../../components/badges";
 import { Gesture } from "../../components/Gesture";
 import { Answer, Facts, Page, Panel } from "../../components/layout";
 import { Table } from "../../components/ui/table";
@@ -8,16 +8,18 @@ import { useSession } from "../../hooks/session";
 import { useApi } from "../../hooks/useApi";
 import { post, withQuery } from "../../services/api";
 import { moment, names, plural } from "../../services/format";
-import { SEVERITY_ORDER, subject, VERDICTS, word } from "../../services/labels";
+import { PRIORITIES, SEVERITY_ORDER, subject, VERDICTS, word } from "../../services/labels";
 import type { IncidentFile } from "../../services/types";
 import { Techniques } from "../alerts/parts";
-import { Entries } from "./Entries";
+import { LastEntries } from "./Entries";
+import { Origin } from "./Origin";
 import { Response } from "./Response";
 
 const RANKS: readonly string[] = SEVERITY_ORDER;
 
 export default function IncidentPage({ wanted }: { wanted: string }) {
   const session = useSession();
+  const people = useApi<string[]>(session.may("analyst") ? "/people" : null);
   const file = useApi<IncidentFile>(`/incidents/${encodeURIComponent(wanted)}`, 30);
   function done(text: string) {
     notify(text);
@@ -37,6 +39,9 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
               >
                 <Facts
                   items={{
+                    "Priorité": (
+                      <PriorityBadge value={incident.priority} chosen={incident.priority_chosen} />
+                    ),
                     "Gravité": <SeverityBadge value={incident.severity} />,
                     "Statut": <StatusBadge value={incident.status} />,
                     "Suivi par": incident.assignee ?? "personne",
@@ -67,6 +72,42 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
                         inputs={[]}
                         submit={() => post(`${path}/take`)}
                         done={() => done("Vous suivez cet incident.")}
+                      />
+                    )}
+                    {open && (
+                      <Gesture
+                        label="Confier à quelqu'un"
+                        explain="L'incident passe en cours, au nom de cette personne. Le journal garde qui l'a confié."
+                        confirm="Confier l'incident"
+                        inputs={[
+                          {
+                            name: "assignee",
+                            label: "Analyste",
+                            kind: "select",
+                            options: (people.data ?? [])
+                              .filter((name) => name !== incident.assignee)
+                              .map((name) => [name, name] as const),
+                          },
+                        ]}
+                        submit={({ assignee }) => post(`${path}/assign`, { assignee })}
+                        done={() => done("Incident confié.")}
+                      />
+                    )}
+                    {open && (
+                      <Gesture
+                        label="Changer la priorité"
+                        explain="Votre choix remplace la priorité tirée de la gravité, même si une alerte plus grave arrive ensuite."
+                        confirm="Choisir cette priorité"
+                        inputs={[
+                          {
+                            name: "priority",
+                            label: "Priorité",
+                            kind: "select",
+                            options: Object.entries(PRIORITIES),
+                          },
+                        ]}
+                        submit={({ priority }) => post(`${path}/priority`, { priority })}
+                        done={() => done("Priorité choisie.")}
                       />
                     )}
                     {open && (
@@ -115,7 +156,8 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
               <Panel title={plural(alerts.length, "alerte")} flush>
                 <Table
                   label="Alertes de l'incident"
-                  rows={alerts}
+                  rows={alerts.toReversed()}
+                  first={10}
                   id={(row) => row.alert_id}
                   empty="Aucune alerte."
                   columns={[
@@ -147,9 +189,10 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
                   ]}
                 />
               </Panel>
+              <Origin incident={incident.number} />
               <Panel
                 title="Journal"
-                note="Rien n'y est modifié ni effacé, pas même par la console."
+                note="Le dernier geste d'abord. Rien n'y est modifié ni effacé, pas même par la console."
                 actions={
                   incident.subject.startsWith("agent:") && (
                     <Link
@@ -163,7 +206,7 @@ export default function IncidentPage({ wanted }: { wanted: string }) {
                   )
                 }
               >
-                <Entries entries={entries} />
+                <LastEntries entries={entries} />
               </Panel>
               {related.length > 0 && (
                 <Panel

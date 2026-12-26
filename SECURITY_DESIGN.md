@@ -242,6 +242,9 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 | Session empruntée pour changer les règles d'accès | Mot de passe demandé à nouveau. Une erreur est un événement de gravité haute |
 | Geste d'une personne sur l'action de son propre agent | Refusé, comme en ligne de commande, si le compte porte le nom de l'utilisateur de l'agent |
 | Demande démesurée | 64 Ko au plus, taille annoncée obligatoire |
+| Annonces en direct écoutées sans droit, ou trop de flux ouverts | Session exigée et contrôlée tant que le flux dure ; il se ferme avec elle et ne la prolonge pas. Il ne donne que des noms, jamais un contenu. Quatre flux au plus par personne |
+| Essai d'une règle pris pour un droit | Réservé à l'administration. OPA donne un avis, aucun outil n'est appelé, et l'essai est inscrit au journal avec son auteur |
+| Comptes et sessions affichés à l'écran | Réservés à l'administration, en lecture seule. Ni empreinte de mot de passe, ni jeton de session n'est envoyé |
 
 **Limites :**
 

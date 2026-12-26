@@ -168,6 +168,10 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-58 | La passerelle reste un processus unique | Ses quotas et ses compteurs sont en mémoire : plusieurs processus les compteraient chacun de leur côté, et les limites seraient plus larges qu'annoncé |
 | ADR-59 | Interface sur Base UI, TanStack Query et TanStack Table, sans changer la politique du navigateur | Fenêtres, listes et menus accessibles au clavier sont longs à écrire juste. Ces bibliothèques ont été essayées sous la politique stricte avant d'être retenues : aucune infraction. Toujours pas de React Router : l'historique du navigateur suffit |
 | ADR-60 | L'interface est essayée dans un vrai navigateur, avec la politique lue dans le code du serveur | Un test unitaire ne voit ni un débordement, ni un contraste trop faible, ni un script bloqué |
+| ADR-61 | Mise à jour en direct par SSE et `NOTIFY` de PostgreSQL, sans WebSocket ni file de messages | La console n'a rien à recevoir du navigateur par ce canal. PostgreSQL voit toutes les écritures, d'où qu'elles viennent, et n'annonce qu'une transaction réussie. Aucun service de plus à surveiller |
+| ADR-62 | Une annonce porte un nom, jamais un contenu | Chaque lecture repasse par les contrôles de l'API : le flux ne peut rien révéler à qui n'y a pas droit |
+| ADR-63 | La priorité d'un incident est vide en base tant que personne ne la choisit | Elle suit alors la gravité, même si l'attaque s'aggrave. Un choix humain n'est jamais écrasé |
+| ADR-64 | L'essai d'une règle interroge OPA sans passer par la passerelle | Aucun chemin ne mène à un outil : ni accord, ni quota, ni appel. L'essai porte son propre type d'événement, et aucune règle de détection ne le prend pour une attaque |
 
 ## 5. Sessions et corrélation
 

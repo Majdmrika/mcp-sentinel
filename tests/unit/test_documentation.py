@@ -8,6 +8,7 @@ from fastapi.routing import APIRoute
 
 from backend.api import security
 from backend.api.app import ROUTERS
+from backend.services import changes
 from backend.services.accounts import Role
 
 ROOT = Path(__file__).parents[2]
@@ -21,7 +22,9 @@ def _role(route: APIRoute) -> str:
         check = get_args(wanted)[1].dependency
         if any(found.call is check for found in route.dependant.dependencies):
             return f"`{role}`"
-    if any(found.call is security.signed_in for found in route.dependant.dependencies):
+    # Le flux d'annonces exige lui aussi une session, mais sans la prolonger.
+    sessions = (security.signed_in, security.watcher)
+    if any(found.call in sessions for found in route.dependant.dependencies):
         return f"`{Role.VIEWER}`"
     return "aucun"
 
@@ -60,3 +63,12 @@ def test_no_local_link_is_dead() -> None:
             ):
                 dead.append(f"{document.name} -> {link}")
     assert dead == []
+
+
+def test_the_interface_follows_every_announced_change() -> None:
+    """Une annonce que le navigateur ignorerait laisserait un écran périmé sans le dire."""
+    announced = set(re.findall(r"[a-z]+(?=[|]|$)", changes.KNOWN.pattern.split("|incident:")[0]))
+    script = (ROOT / "frontend/src/services/live.ts").read_text(encoding="utf-8")
+    table = script.split("CONCERNED", 1)[1].split("};", 1)[0]
+    assert announced == set(re.findall(r"^  (\w+): /", table, re.MULTILINE))
+    assert f'"{changes.EVERYTHING}"' in script

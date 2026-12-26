@@ -1,14 +1,18 @@
 """API de la console, et interface construite. Le navigateur ne parle à aucun autre service."""
 
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
+import asyncpg  # type: ignore[import-untyped]
 import httpx2
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.api import (
+    administration,
     alerts,
     events,
     health,
@@ -19,6 +23,7 @@ from backend.api import (
     reports,
     session,
     splunk,
+    stream,
     threats,
 )
 from backend.api.config import ConsoleSettings, load_console_settings
@@ -32,6 +37,7 @@ from backend.integrations.splunk.config import ConsoleSplunkSettings
 from backend.integrations.splunk.reader import SplunkUnavailableError
 from backend.integrations.splunk.search import SplunkSearch
 from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
+from backend.services.changes import Changes, following
 from backend.services.governance import GovernanceError
 from backend.services.heartbeat import beating
 from backend.services.incidents import IncidentError, load_criteria
@@ -48,8 +54,12 @@ ROUTERS = (
     policies,
     splunk,
     reports,
+    administration,
+    stream,
 )
 GATEWAY_TIMEOUT_SECONDS = 3.0
+
+logger = logging.getLogger(__name__)
 
 
 def _answer(
@@ -59,6 +69,17 @@ def _answer(
         return JSONResponse({"detail": message(error)}, status_code=code)
 
     return handler
+
+
+async def _without_database(_: Request, error: Exception) -> Response:
+    """Base arrêtée, en train de démarrer, ou liaison coupée. Toute autre erreur en reste une."""
+    of_a_file = isinstance(error, OSError) and error.filename is not None
+    if of_a_file or (isinstance(error, DBAPIError) and not error.connection_invalidated):
+        raise error
+    logger.error("PostgreSQL ne répond pas : %s", type(error).__name__)
+    return JSONResponse(
+        {"detail": "PostgreSQL ne répond pas"}, status_code=status.HTTP_503_SERVICE_UNAVAILABLE
+    )
 
 
 def create_app(
@@ -83,6 +104,7 @@ def create_app(
             async with (
                 SplunkSearch(splunk_config, transport) as search,
                 beating(app.state.engine, "console", config.environment),
+                following(app.state.changes, app.state.engine),
             ):
                 app.state.splunk = search
                 yield
@@ -101,6 +123,9 @@ def create_app(
     )
     app.state.settings = settings
     app.state.attempts = SlidingWindow()
+    app.state.changes = Changes()
+    # Flux ouverts par chaque personne.
+    app.state.streams = {}
     app.state.criteria = load_criteria()
     app.state.catalogue = load_catalogue()
     app.state.catalog = load_catalog(settings.catalog_file)
@@ -120,6 +145,13 @@ def create_app(
         PolicyUnavailableError,
         _answer(status.HTTP_503_SERVICE_UNAVAILABLE, lambda e: f"OPA ne répond pas : {e}"),
     )
+    for lost in (
+        OSError,
+        asyncpg.CannotConnectNowError,
+        asyncpg.PostgresConnectionError,
+        DBAPIError,
+    ):
+        app.add_exception_handler(lost, _without_database)
     for module in ROUTERS:
         app.include_router(module.router)
     _serve_interface(app, settings)

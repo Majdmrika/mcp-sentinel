@@ -3,13 +3,24 @@
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from sqlalchemy import RowMapping, Select, func, select
+from pydantic import StringConstraints
+from sqlalchemy import ColumnElement, RowMapping, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 PAGE_SIZE = 25
 MAX_PAGES = 1000
+
+# Filtre tapé par une personne : lettres, chiffres et quelques signes. Ni guillemet, ni barre, ni
+# accent grave, ni crochet, ni * : aucun n'a de sens dans une recherche, en SPL comme en SQL.
+Word = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[\w.:/@' -]{1,120}$")]
+Order = Literal["asc", "desc"]
+
+
+def ordered(column: ColumnElement[Any], order: Order) -> ColumnElement[Any]:
+    """Tri demandé. Une valeur absente vient toujours en dernier."""
+    return (column.asc() if order == "asc" else column.desc()).nulls_last()
 
 
 @dataclass(frozen=True, slots=True)

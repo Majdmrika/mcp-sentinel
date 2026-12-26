@@ -1,23 +1,30 @@
 import { FlaskConical, Menu as Burger, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "../../design/cn";
 import { useWide } from "../../design/wide";
 import { Link } from "../../hooks/route";
+import { follow } from "../../services/live";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Tooltip } from "../ui/tooltip";
 import { Account } from "./Account";
+import { Live } from "./Live";
 import { Mark } from "./Mark";
 import { Messages } from "./Messages";
 import { Navigation } from "./Navigation";
 import { Offline } from "./Offline";
 import { Search } from "./Search";
+import { useWaiting } from "./waiting";
 
 /** Cadre de toutes les pages : menu, recherche, messages, personne connectée. */
 export function Shell({ children }: { children: ReactNode }) {
   const [wide, setWide] = useWide();
   const [drawer, setDrawer] = useState(false);
+  const client = useQueryClient();
+  const waiting = useWaiting();
+  useEffect(() => follow(client), [client]);
   const folding = wide ? "Réduire le menu" : "Déplier le menu";
   return (
     <div className="flex min-h-screen">
@@ -45,7 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {wide && "MCP Sentinel"}
         </Link>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Navigation narrow={!wide} />
+          <Navigation narrow={!wide} waiting={waiting} />
         </div>
         <div className={cn("border-line border-t p-2.5", !wide && "flex justify-center")}>
           <Tooltip text={folding}>
@@ -60,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Mark />
           MCP Sentinel
         </div>
-        <Navigation onChoose={() => setDrawer(false)} />
+        <Navigation onChoose={() => setDrawer(false)} waiting={waiting} />
       </Dialog>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="border-line bg-surface sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b px-3 sm:px-6 print:hidden">
@@ -83,6 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </p>
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
+            <Live />
             <Search />
             <Messages />
             <Account />

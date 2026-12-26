@@ -89,7 +89,7 @@ Une demande qui modifie quelque chose doit porter l'en-tête `Origin` de la cons
 |---|---|
 | `viewer` | lire |
 | `analyst` | lire, traiter les incidents, répondre aux demandes d'accord |
-| `admin` | tout cela, approuver les règles d'accès et lever une quarantaine |
+| `admin` | tout cela, approuver les règles d'accès, en essayer une, lever une quarantaine et lire la liste des comptes |
 
 ### Adresses
 
@@ -104,17 +104,24 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `DELETE /api/session` | aucun | se déconnecter |
 | `GET /api/overview` | `viewer` | incidents, alertes, demandes en attente |
 | `GET /api/overview/activity` | `viewer` | décisions au fil du temps et motifs de refus |
-| `GET /api/alerts` | `viewer` | alertes ; filtres `period`, `severity`, `rule`, `agent`, `status`, `page` |
+| `GET /api/alerts` | `viewer` | alertes ; filtres `period`, `severity`, `rule`, `agent`, `user`, `attack`, `status`, `text`, `page` ; tri `sort` (`last_seen`, `first_seen`, `severity`, `rule`, `event_count`, `status`) et `order` (`asc`, `desc`) |
 | `GET /api/alerts/{alert_id}` | `viewer` | une alerte |
 | `GET /api/alerts/decisions` | `viewer` | décisions prises pour les appels à l'origine des alertes `alert` |
+| `GET /api/alerts/timeline` | `viewer` | alertes de chaque gravité au fil de `period` |
 | `GET /api/events` | `viewer` | événements ; filtres `period`, `event_type`, `decision`, `severity`, `agent`, `tool`, `session`, `correlation`, `text`, `page` |
 | `GET /api/monitoring` | `viewer` | agents, outils, quarantaines, jetons en service |
 | `GET /api/monitoring/activity` | `viewer` | activité par agent et par outil |
+| `GET /api/monitoring/history` | `viewer` | décisions, score de risque et délai au fil de `period` ; filtres `agent`, `tool` |
+| `GET /api/monitoring/services` | `viewer` | état de chaque service (`up`, `degraded`, `down`), son explication et son dernier signe de vie |
 | `GET /api/threats` | `viewer` | techniques MITRE ATLAS observées |
-| `GET /api/incidents` | `viewer` | incidents ouverts ; `state=closed` pour les clos, `state=all` pour tous |
+| `GET /api/incidents` | `viewer` | incidents ouverts ; `state=closed` pour les clos, `state=all` pour tous ; filtres `severity`, `priority`, `assignee` (`-` : personne), `text`, `page` ; tri `sort` (`number`, `severity`, `priority`, `status`, `assignee`, `alerts`, `last_alert_at`) et `order` |
 | `GET /api/incidents/{number}` | `viewer` | un incident et son histoire |
+| `GET /api/incidents/{number}/calls` | `viewer` | les 200 derniers appels des sessions en cause, relus dans Splunk, et leur vrai nombre |
+| `GET /api/people` | `viewer` | noms des personnes à qui un incident peut être confié |
 | `POST /api/incidents` | `analyst` | ouvrir un incident pour une alerte : `alert_key`, `reason` |
 | `POST /api/incidents/{number}/take` | `analyst` | le prendre en charge |
+| `POST /api/incidents/{number}/assign` | `analyst` | le confier à quelqu'un : `assignee` |
+| `POST /api/incidents/{number}/priority` | `analyst` | choisir sa priorité : `priority` (`P1` à `P4`) |
 | `POST /api/incidents/{number}/notes` | `analyst` | ajouter une observation : `text` |
 | `POST /api/incidents/{number}/close` | `analyst` | le clore : `verdict`, `summary` |
 | `POST /api/incidents/{number}/reopen` | `analyst` | le rouvrir : `reason` |
@@ -125,16 +132,35 @@ Description complète et à jour, générée par le code : `http://127.0.0.1:820
 | `POST /api/notifications/read` | `analyst` | marquer comme lus ceux qui sont affichés : `since` et `up_to`, du plus ancien au plus récent |
 | `GET /api/policies` | `viewer` | règles en service, droits de chaque agent, outils |
 | `POST /api/policies/approve` | `admin` | approuver les règles lues : `fingerprint`, `password`, `reason` |
+| `POST /api/policies/trial` | `admin` | avis des règles sur une demande imaginée, **sans rien exécuter** : `agent`, `user`, `tool`, `target` |
 | `GET /api/approvals` | `viewer` | actions d'agents qui attendent un humain |
 | `POST /api/approvals/{approval_id}` | `analyst` | répondre : `answer` (`granted`, `refused`), `reason` |
 | `POST /api/quarantines/{tool}/release` | `admin` | lever la quarantaine d'un outil : `reason` |
 | `GET /api/splunk` | `viewer` | état des liaisons avec Splunk |
 | `GET /api/splunk/statistics` | `viewer` | contenu des index, délais, règles chargées |
+| `GET /api/splunk/runs` | `viewer` | dernière exécution de chaque règle |
+| `GET /api/splunk/rejections` | `viewer` | les 20 derniers événements que Splunk a refusés, sans leur contenu |
 | `GET /api/reports` | `viewer` | bilan de la période |
 | `GET /api/reports/alerts.csv` | `viewer` | alertes, en CSV |
 | `GET /api/reports/incidents.csv` | `viewer` | incidents, en CSV |
+| `GET /api/administration` | `admin` | comptes et sessions ouvertes, sans aucun secret |
+| `GET /api/stream` | `viewer` | annonces en direct, décrites ci-dessous |
 
-`verdict` vaut `confirmed`, `false_positive`, `exercise` ou `inconclusive`. `period` vaut `24h`, `7d` ou `30d` ; `all` en plus pour les alertes et les menaces.
+`verdict` vaut `confirmed`, `false_positive`, `exercise` ou `inconclusive`. `period` vaut `24h`, `7d` ou `30d` ; `all` en plus pour les alertes et les menaces. La `priority` d'un incident suit sa gravité (`critical` donne `P1`, `high` donne `P2`…) tant que personne n'en choisit une ; `priority_chosen` le dit.
+
+### Annonces en direct
+
+`GET /api/stream`, avec l'en-tête `Accept: text/event-stream`, garde la réponse ouverte et envoie des [Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) :
+
+| Événement | Contenu | Que faire |
+|---|---|---|
+| `ready` | une liste vide | le flux est en place |
+| `change` | une liste de noms, comme `["alerts", "incident:34", "incidents"]` | relire les adresses concernées ; `everything` demande de tout relire |
+| `closed` | une liste vide | la session est finie : se reconnecter |
+
+Les noms sont `alerts`, `incidents`, `incident:NUMÉRO`, `responses`, `notifications`, `approvals`, `quarantines`, `policies`, `tokens`, `delivery` et `everything`. Aucun contenu ne passe par ce flux : chaque lecture vérifie les droits comme d'habitude. Un flux ouvert ne prolonge pas la session, et chacun peut en garder quatre à la fois.
+
+Il annonce ce qui change dans MCP Sentinel. Les règles de Splunk passent toutes les cinq minutes, une seule toutes les quinze : une attaque n'y apparaît donc pas à la seconde où elle a lieu, voir `last_run` dans `GET /api/splunk/runs`.
 
 ### Erreurs
 
@@ -144,11 +170,12 @@ Le corps est toujours `{"detail": …}`.
 |---|---|
 | 401 | pas de session, ou nom et mot de passe incorrects |
 | 403 | rôle insuffisant, ou origine inattendue |
+| 406 | le flux d'annonces a été demandé sans l'en-tête `Accept` prévu |
 | 409 | geste impossible dans l'état actuel, comme clore un incident déjà clos |
 | 413 | corps de plus de 64 Kio |
 | 422 | champ absent, inconnu ou mal formé |
-| 429 | trop d'essais de mot de passe : attendre une minute |
-| 503 | Splunk ou OPA ne répond pas |
+| 429 | trop d'essais de mot de passe ou de règle : attendre une minute ; ou trop de flux ouverts |
+| 503 | PostgreSQL, Splunk ou OPA ne répond pas |
 
 ## 3. Liaisons internes
 

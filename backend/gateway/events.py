@@ -45,6 +45,7 @@ class EventType(StrEnum):
     TOOL_LIST_CHANGED = "mcp_tool_list_changed"
     POLICY_CHANGED = "mcp_policy_changed"
     POLICY_APPROVED = "mcp_policy_approved"
+    POLICY_TRIED = "mcp_policy_tried"
     APPROVAL_REQUESTED = "mcp_approval_requested"
     APPROVAL_GRANTED = "mcp_approval_granted"
     APPROVAL_REFUSED = "mcp_approval_refused"
@@ -180,6 +181,10 @@ class SecurityEvent(BaseModel):
     threat: dict[str, Any] | None = None
     # État d'un incident après chaque geste : services/incidents.py.
     incident: dict[str, Any] | None = None
+
+    # Demande imaginée par un administrateur pour lire l'avis des règles. Ses champs sont à part :
+    # aucune recherche ne peut la prendre pour l'appel d'un agent.
+    trial: dict[str, Any] | None = None
 
     # Refus à la porte d'entrée.
     http_status: int | None = None

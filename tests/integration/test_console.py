@@ -122,7 +122,12 @@ async def test_nothing_is_readable_without_a_session(app: FastAPI) -> None:
 async def test_each_role_can_only_do_its_part(app: FastAPI, sign_in: SignIn) -> None:
     """Une route qui écrit, ajoutée sans rôle, ferait échouer ce test."""
     writing = [item for item in routes(app) if item[0] != "GET" and item[1] != "/api/session"]
-    admin_only = {"/api/policies/approve", "/api/quarantines/{tool}/release"}
+    admin_only = {
+        "/api/policies/approve",
+        "/api/policies/trial",
+        "/api/quarantines/{tool}/release",
+    }
+    read_by_admin = {"/api/administration"}
     viewer, analyst, admin = [await sign_in(role) for role in Role]
     assert admin_only < {path for _, path in writing}
     for method, path in writing:
@@ -132,7 +137,9 @@ async def test_each_role_can_only_do_its_part(app: FastAPI, sign_in: SignIn) -> 
         assert (await call(admin, method, path)).json() != refused, path
     for method, path in routes(app):
         if method == "GET":
-            assert (await call(viewer, method, path)).status_code != 403, path
+            for person in (viewer, analyst):
+                closed = (await call(person, method, path)).status_code == 403
+                assert closed is (path in read_by_admin), path
 
 
 async def test_session_lives_in_a_cookie_scripts_cannot_read(bench: Bench, app: FastAPI) -> None:

@@ -21,6 +21,8 @@ ACTIONS = {
     "noted": "note",
     "closed": "clos",
     "reopened": "rouvert",
+    "assigned": "attribué",
+    "prioritized": "priorité choisie",
     "enriched": "contexte ajouté",
     "notified": "analyste prévenu",
     "proposed": "réponse proposée",

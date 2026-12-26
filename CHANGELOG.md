@@ -2,6 +2,21 @@
 
 ## [Non publié]
 
+### Nouvelle interface, deuxième étape (2026-12-26)
+
+- **La console se met à jour d'elle-même.** Une alerte, un incident, une demande d'accord ou un message s'affiche en moins de deux secondes, sans recharger la page. Sans cette liaison, les pages se relisent toutes les 30 secondes, et la console le dit.
+- **Un incident a une priorité, de P1 à P4.** Elle suit sa gravité tant que personne n'en choisit une autre. Il peut aussi être confié à quelqu'un. Les deux gestes sont inscrits au journal et envoyés à Splunk.
+- La vue d'ensemble montre l'état des huit services, les incidents les plus urgents, les alertes au fil du temps et les derniers événements.
+- Alertes et incidents se trient et se filtrent sur toute la liste, pas seulement sur la page affichée. Les filtres sont dans l'adresse, qui se partage.
+- La fiche d'un incident montre les appels d'outils qui ont déclenché ses alertes, relus dans Splunk.
+- Agents et serveurs MCP : décisions, risque et temps de réponse au fil du temps, pour un agent ou un outil.
+- Règles d'accès : tableau de qui peut utiliser quoi, et essai d'une demande. OPA donne son avis, aucun outil n'est appelé, et l'essai est inscrit au journal.
+- Splunk : dernière exécution de chaque règle, et événements refusés avec leur motif.
+- Nouvelle page réservée à l'administration : comptes et sessions, en lecture seule.
+- Migration 0012 : priorité, deux index et annonces de changement. Aucune donnée n'est effacée.
+- **Corrigé : quand PostgreSQL ne répondait plus, la console parlait d'une erreur 500**, comme pour un défaut du programme. Elle dit maintenant ce qui manque, avec le code 503.
+- API : nouvelles adresses et nouveaux filtres, aucune réponse existante ne perd de champ ([API_DOCUMENTATION](API_DOCUMENTATION.md)).
+
 ### Nouvelle interface, première étape (2026-12-26)
 
 - Les pages de la console passent dans un nouveau cadre : menu rangé par usage et réductible, tiroir sur téléphone, recherche par `Ctrl` `K`, thème sombre ou clair au choix. Les adresses et l'API ne changent pas.

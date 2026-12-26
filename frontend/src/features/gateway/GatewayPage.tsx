@@ -11,6 +11,7 @@ import { moment, number } from "../../services/format";
 import { OPERATIONS, SENSITIVITIES, word } from "../../services/labels";
 import type { Monitoring, Period, Usage } from "../../services/types";
 import { GatewayState } from "./GatewayState";
+import { History } from "./History";
 
 export default function GatewayPage() {
   const [period, setPeriod] = useState<Period>("7d");
@@ -40,6 +41,11 @@ export default function GatewayPage() {
               {usage.error && (
                 <p role="alert">Activité non affichée : {usage.error.message}</p>
               )}
+              <History
+                period={period}
+                agents={[...agents.map(({ agent_id }) => agent_id), ...strangers]}
+                tools={[...tools.map(({ name }) => name), ...unknownTools]}
+              />
               <Panel
                 title="Agents"
                 flush

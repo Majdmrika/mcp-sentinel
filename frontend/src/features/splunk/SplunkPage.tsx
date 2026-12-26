@@ -9,9 +9,10 @@ import { Link } from "../../hooks/route";
 import { useSession } from "../../hooks/session";
 import { useApi } from "../../hooks/useApi";
 import { withQuery } from "../../services/api";
-import { day, duration, moment, number } from "../../services/format";
+import { day, duration, moment, number, plural } from "../../services/format";
 import { dashboardLink, searchLink } from "../../services/splunk";
-import type { SplunkState, SplunkStatistics } from "../../services/types";
+import { EVENT_TYPES, word } from "../../services/labels";
+import type { Rejections, RuleRuns, SplunkState, SplunkStatistics } from "../../services/types";
 
 const DELIVERY: Record<string, string> = {
   delivering: "les événements partent",
@@ -44,6 +45,8 @@ export default function SplunkPage() {
   const { splunk_web } = useSession();
   const state = useApi<SplunkState>("/splunk", 30);
   const statistics = useApi<SplunkStatistics>("/splunk/statistics", 60);
+  const runs = useApi<RuleRuns>("/splunk/runs", 30);
+  const refused = useApi<Rejections>("/splunk/rejections", 60);
   return (
     <Page
       title="Intégration Splunk"
@@ -90,6 +93,34 @@ export default function SplunkPage() {
             </p>
           </Panel>
         )}
+      </Answer>
+      <Answer of={refused}>
+        {({ rejections, total }) =>
+          total === 0 ? null : (
+            <Panel
+              title={plural(total, "événement refusé par Splunk", "événements refusés par Splunk")}
+              note={
+                total > rejections.length
+                  ? `Les ${rejections.length} derniers. Ils restent dans la base.`
+                  : "Ils restent dans la base."
+              }
+              flush
+            >
+              <Table
+                label="Événements refusés par Splunk"
+                rows={rejections}
+                id={(row) => row.event_id}
+                empty="Aucun."
+                columns={[
+                  { title: "Refusé", cell: (row) => moment(row.rejected_at) },
+                  { title: "Événement", cell: (row) => word(EVENT_TYPES, row.event_type) },
+                  { title: "Écrit", cell: (row) => moment(row.recorded_at) },
+                  { title: "Raison de Splunk", wide: true, cell: (row) => row.rejection ?? "–" },
+                ]}
+              />
+            </Panel>
+          )
+        }
       </Answer>
       <Answer of={statistics}>
         {({ indexes, per_day, delay, rules }) => (
@@ -145,7 +176,11 @@ export default function SplunkPage() {
                 />
               </Panel>
             </div>
-            <Panel title={`${rules.length} règles de détection`} flush>
+            <Panel
+              title={`${rules.length} règles de détection`}
+              note={runs.error && `Dernières exécutions non affichées : ${runs.error.message}`}
+              flush
+            >
               <Table
                 label="Règles de détection"
                 rows={rules}
@@ -177,6 +212,11 @@ export default function SplunkPage() {
                     cell: (row) => <code className="text-xs">{row.schedule}</code>,
                   },
                   {
+                    title: "Dernière exécution",
+                    sort: (row) => runs.data?.rules[row.rule_id]?.ran_at,
+                    cell: (row) => <Run run={runs.data?.rules[row.rule_id]} />,
+                  },
+                  {
                     title: "Alertes",
                     numeric: true,
                     sort: (row) => row.alerts,
@@ -205,5 +245,23 @@ export default function SplunkPage() {
         </ul>
       </Panel>
     </Page>
+  );
+}
+
+function Run({ run }: { run: RuleRuns["rules"][string] | undefined }) {
+  if (!run) return "–";
+  return (
+    <>
+      {moment(run.ran_at)}
+      <span className="block text-xs">
+        {run.failed ? (
+          <Sign tone="bad">en échec</Sign>
+        ) : (
+          <span className="text-soft">
+            {plural(run.results, "résultat")}, {duration(run.seconds)}
+          </span>
+        )}
+      </span>
+    </>
   );
 }

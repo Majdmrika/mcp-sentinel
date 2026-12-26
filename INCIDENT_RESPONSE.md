@@ -9,7 +9,8 @@ Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation
 | Une règle SPL lève une alerte | Splunk | L'alerte, relue par MCP Sentinel |
 | L'alerte est assez grave | MCP Sentinel | Un incident **nouveau** |
 | D'autres alertes visent le même agent | MCP Sentinel | Elles rejoignent l'incident ouvert, dont la gravité monte si besoin |
-| L'incident est pris en charge | un analyste | **En cours**, avec son nom |
+| L'incident est rangé | MCP Sentinel, puis un analyste s'il n'est pas d'accord | Une priorité : P1 (immédiate), P2 (urgente), P3 (normale) ou P4 (basse) |
+| L'incident est pris en charge, ou confié à quelqu'un | un analyste | **En cours**, avec le nom de la personne |
 | L'enquête avance | un analyste | Des observations |
 | L'incident est compris | un analyste | **Clos**, avec un verdict et une conclusion |
 

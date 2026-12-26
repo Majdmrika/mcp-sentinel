@@ -1,6 +1,7 @@
 """Chiffres du SOC, calculés sur les alertes et les incidents de PostgreSQL."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import RowMapping, Select, and_, func, select
@@ -19,6 +20,14 @@ from backend.database.models import (
 from backend.services.activity import DURATIONS, Period
 from backend.services.incidents import Action, Status
 
+# Mêmes largeurs que les graphiques tirés de Splunk (activity.SPANS).
+WIDTHS: dict[Period, timedelta] = {
+    "24h": timedelta(hours=1),
+    "7d": timedelta(hours=6),
+    "30d": timedelta(days=1),
+}
+SEVERITIES = ("critical", "high", "medium", "low")
+
 
 def _since(period: Period) -> Any:
     return func.now() - DURATIONS[period]
@@ -35,6 +44,27 @@ async def alerts_by_severity(connection: AsyncConnection, period: Period) -> dic
         .where(SplunkAlert.last_seen > _since(period))
         .group_by(SplunkAlert.severity),
     )
+
+
+async def alerts_over_time(connection: AsyncConnection, period: Period) -> list[dict[str, Any]]:
+    """Alertes de chaque gravité, barre par barre. Leur somme est celle d'``alerts_by_severity``."""
+    width = WIDTHS[period]
+    origin = datetime(2026, 1, 1, tzinfo=UTC)
+    now, start = func.now(), func.date_bin(width, _since(period), origin)
+    first, last = (await connection.execute(select(start, now))).one()
+    bar = func.date_bin(width, SplunkAlert.last_seen, origin)
+    counted = {
+        (at, severity): count
+        for at, severity, count in await connection.execute(
+            select(bar, SplunkAlert.severity, func.count())
+            .where(SplunkAlert.last_seen > _since(period))
+            .group_by(bar, SplunkAlert.severity)
+        )
+    }
+    # Une horloge en avance peut dater une alerte d'un peu plus tard que maintenant.
+    last = max([last, *(at for at, _ in counted)])
+    bars = [first + width * step for step in range((last - first) // width + 1)]
+    return [{"time": at} | {name: counted.get((at, name), 0) for name in SEVERITIES} for at in bars]
 
 
 async def waiting(connection: AsyncConnection) -> dict[str, int]:

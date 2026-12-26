@@ -63,6 +63,12 @@ class ToolBinding(_Strict):
             raise ValueError("« results » est obligatoire pour une recherche, et pour elle seule")
         return self
 
+    @property
+    def target(self) -> str | None:
+        """Argument qui nomme la ressource visée, si l'outil en vise une."""
+        template = _TEMPLATE.fullmatch(self.resource or "")
+        return template["argument"] if template else None
+
     def resolve(self, arguments: dict[str, Any]) -> str | None:
         """Ressource visée par l'appel. Lève ``ValueError`` si son nom n'est pas accepté."""
         if self.resource is None:

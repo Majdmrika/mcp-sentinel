@@ -26,7 +26,7 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
   useEffect(() => {
     if (path === null || every === undefined) return undefined;
     const refresh = () => {
-      if (document.visibilityState === "visible") void refreshQuietly(client, path);
+      if (document.visibilityState === "visible") refreshQuietly(client, path);
     };
     const timer = window.setInterval(refresh, every * 1000);
     document.addEventListener("visibilitychange", refresh);

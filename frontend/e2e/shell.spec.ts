@@ -121,7 +121,7 @@ test.describe("pannes", () => {
     await page.route("**/assets/ReportsPage*", (route) => route.abort());
     await page.getByRole("link", { name: "Rapports" }).click();
     await expect(page.getByRole("heading", { name: "Page indisponible" })).toBeVisible();
-    await page.getByRole("link", { name: "Incidents", exact: true }).click();
+    await page.getByRole("link", { name: /^Incidents/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Incidents" })).toBeVisible();
   });
 

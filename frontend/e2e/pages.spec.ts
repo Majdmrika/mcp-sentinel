@@ -18,6 +18,7 @@ const PAGES = [
   ["/regles", "Règles d'accès"],
   ["/splunk", "Intégration Splunk"],
   ["/rapports", "Rapports"],
+  ["/administration", "Comptes et sessions"],
   [`/rapports/incident/${NUMBER}`, `Rapport technique, incident ${NUMBER}`],
   ["/inconnue", "Page introuvable"],
 ] as const;
@@ -32,7 +33,14 @@ for (const [path, title] of PAGES) {
     for (const theme of ["dark", "light"]) {
       await page.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
       // Une couleur en transition fausserait la mesure du contraste.
-      await page.waitForTimeout(250);
+      await page.evaluate(() =>
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition)
+            .map((transition) => transition.finished),
+        ),
+      );
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();

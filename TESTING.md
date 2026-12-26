@@ -13,13 +13,49 @@
 | Délai de détection | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh delays` | 15 min, Splunk démarré |
 | Agent IA attaqué, sans puis avec MCP Sentinel | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh agent` | 12 min, Splunk démarré |
 | Comparaison avec NeMo Guardrails | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh guardrails` | 5 min, Splunk démarré |
-| Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
+| Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | 2 à 4 min |
 | Interface : style, types, tests unitaires, construction | `npm --prefix frontend run check` | 10 s |
-| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 45 s |
+| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 1 min 10 s |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Interface, deuxième étape (2026-12-26)
+
+La vraie console était une pile jetable : son propre PostgreSQL, sa propre passerelle, 561 alertes relues dans le vrai Splunk.
+
+| Contrôle | Résultat |
+|---|---|
+| Chiffres à l'écran comparés à la base et à Splunk, lu sans les macros du projet : alertes, incidents, réponses, messages, décisions, refus, sessions, appels par agent et par outil, événements par index | 16 séries sur 16 identiques |
+| Note écrite dans une fenêtre, vue dans une autre | 1,2 à 1,4 s, six mesures, sans recharger |
+| Priorité choisie, règle essayée, incident pris, noté et clos | réussi, retrouvé dans la base |
+| Console arrêtée puis relancée | bandeau immédiat, reprise seule en 6 s |
+| OPA arrêté | la vue d'ensemble nomme le service arrêté |
+| PostgreSQL arrêté | « PostgreSQL ne répond pas », puis reprise ; avant correction, une erreur 500 |
+| Compte en lecture | aucun bouton de geste sur huit pages ; le serveur répond 403 aux quatre gestes essayés sans l'écran |
+| Compte d'analyste | gestes d'incident permis ; essai d'une règle et page des comptes refusés (403) |
+| 15 adresses : accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement de 390 à 2560 px | réussi |
+| Annonces : rafale, coupure, reprise, onglet caché, fin de session | réussi, en simulant le serveur |
+
+Au total : 47 essais en simulant le serveur, 25 sur la vraie console, 34 tests unitaires de l'interface, 1 021 tests unitaires et de sécurité et 248 tests d'intégration du serveur.
+
+**Avec 50 000 alertes fictives ajoutées à la base jetable**, troisième mesure sur quatre :
+
+| Lecture | Durée |
+|---|---|
+| Vue d'ensemble, liste des alertes, tri, filtre par agent | moins de 0,2 s |
+| Alertes au fil du temps, 30 jours | 0,08 s |
+| Page 900 triée par gravité | 1,0 s |
+| Recherche d'un texte dans toutes les alertes | 1,2 s |
+| Lectures de Splunk (exécution des règles, historique, appels d'un incident) | 0,45 s environ |
+| Page Alertes, affichage complet | 0,9 s |
+
+Défauts trouvés ainsi et corrigés : le flux n'ouvrait jamais « En direct », car un navigateur ignore un événement sans contenu ; la page des règles débordait sur un téléphone avec les vrais droits ; la fiche d'un incident de 43 alertes faisait 17 000 pixels de haut.
+
+Un test existant a été adapté : il vérifie que chaque adresse est lisible par un compte en lecture, et deux nouvelles adresses sont réservées à l'administration.
+
+**Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, Splunk arrêté devant la vraie console (l'arrêter aurait touché votre pile ; ce cas est simulé).
 
 ## Interface, première étape (2026-12-26)
 

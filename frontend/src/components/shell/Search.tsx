@@ -3,7 +3,9 @@ import { FolderOpen, ListTree, Search as Loupe, Siren, type LucideIcon } from "l
 import { useEffect, useState } from "react";
 
 import { navigate } from "../../hooks/route";
+import { useSession } from "../../hooks/session";
 import { withQuery } from "../../services/api";
+import type { Role } from "../../services/types";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { MENU } from "./menu";
@@ -17,10 +19,10 @@ const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-export function targets(typed: string): Target[] {
+export function targets(typed: string, may: (role: Role) => boolean = () => true): Target[] {
   const wanted = typed.trim();
   const pages = MENU.flatMap(({ pages: found }) => found)
-    .filter(({ name }) => plain(name).includes(plain(wanted)))
+    .filter(({ name, role }) => (!role || may(role)) && plain(name).includes(plain(wanted)))
     .map(({ href, name, icon }) => ({ href, text: name, icon }));
   if (wanted === "") return pages;
   const number = /^\d{1,9}$/.test(wanted)
@@ -44,6 +46,7 @@ export function targets(typed: string): Target[] {
 
 /** Aller partout au clavier : Ctrl K, puis quelques lettres. */
 export function Search() {
+  const { may } = useSession();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
 
@@ -63,7 +66,7 @@ export function Search() {
     setTyped("");
   }
 
-  const found = targets(typed);
+  const found = targets(typed, may);
   return (
     <>
       <Button

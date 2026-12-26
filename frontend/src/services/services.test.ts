@@ -4,6 +4,7 @@ import { serve } from "../test-server";
 import { api, post, whenSignedOut, withQuery } from "./api";
 import { duration, names } from "./format";
 import { word } from "./labels";
+import { concerns } from "./live";
 import { searchLink } from "./splunk";
 
 describe("api", () => {
@@ -36,6 +37,25 @@ describe("api", () => {
   it("n'écrit que les filtres remplis dans une adresse", () => {
     expect(withQuery("/a", { b: "", c: undefined })).toBe("/a");
     expect(withQuery("/a", { b: "x y", page: 2 })).toBe("/a?b=x+y&page=2");
+  });
+});
+
+describe("annonces", () => {
+  it.each([
+    ["alerts", "/alerts?period=7d&page=1", true],
+    ["alerts", "/alerts/timeline?period=24h", true],
+    ["alerts", "/alerts/0b7c1a52-5a0e-4f3e-9a55-0f6a1f1f2d3c", true],
+    ["incidents", "/incidents?state=open", true],
+    ["incident:7", "/incidents/7", true],
+    ["incident:7", "/incidents/71", false],
+    ["notifications", "/incidents", false],
+    ["everything", "/events?period=24h", true],
+    ["inconnue", "/alerts", false],
+    // Lues dans Splunk, où un événement arrive après la base : elles suivent leur propre rythme.
+    ["alerts", "/alerts/decisions?alert=1", false],
+    ["incident:7", "/incidents/7/calls", false],
+  ])("« %s » relit %s : %s", (name, path, expected) => {
+    expect(concerns(name, path)).toBe(expected);
   });
 });
 

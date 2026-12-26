@@ -10,6 +10,15 @@ vi.stubGlobal("matchMedia", (query: string) => ({
   removeEventListener: () => {},
 }));
 
+// Absent de jsdom aussi. Muet : chaque essai qui suit le direct le remplace.
+vi.stubGlobal(
+  "EventSource",
+  class {
+    addEventListener() {}
+    close() {}
+  },
+);
+
 // Chaque page est un fichier à part : sur une machine chargée, le premier peut se faire attendre.
 configure({ asyncUtilTimeout: 5000 });
 

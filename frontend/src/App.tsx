@@ -29,6 +29,7 @@ const PAGES: [RegExp, PageOf][] = [
   [/^\/menaces$/, lazy(() => import("./features/threats/ThreatsPage"))],
   [/^\/regles$/, lazy(() => import("./features/policies/PoliciesPage"))],
   [/^\/splunk$/, lazy(() => import("./features/splunk/SplunkPage"))],
+  [/^\/administration$/, lazy(() => import("./features/administration/AdministrationPage"))],
   [/^\/rapports$/, lazy(() => import("./features/reports/ReportsPage"))],
   [/^\/rapports\/incident\/(\d+)$/, lazy(() => import("./features/reports/IncidentReportPage"))],
 ];

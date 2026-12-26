@@ -3,16 +3,27 @@ import { Answer, Page, Pages, Panel } from "../../components/layout";
 import { PeriodChoice } from "../../components/ui/choice";
 import { TextFilter } from "../../components/ui/field";
 import { Select } from "../../components/ui/select";
-import { Table } from "../../components/ui/table";
+import { ordering, Table } from "../../components/ui/table";
 import { Link, useFilters } from "../../hooks/route";
-import { useApi } from "../../hooks/useApi";
+import { useApi, type Loaded } from "../../hooks/useApi";
 import { withQuery } from "../../services/api";
 import { moment, plural } from "../../services/format";
-import { SEVERITIES, SEVERITY_ORDER, word } from "../../services/labels";
-import type { AlertDecisions, AlertPage, Period } from "../../services/types";
+import { ATTACKS, SEVERITIES, SEVERITY_ORDER, word } from "../../services/labels";
+import type { AlertDecisions, AlertPage, Period, RuleRuns } from "../../services/types";
 import { Decided, Follow } from "./parts";
 
-const FILTERS = ["period", "severity", "rule", "agent", "status"] as const;
+const FILTERS = [
+  "period",
+  "severity",
+  "attack",
+  "rule",
+  "status",
+  "agent",
+  "user",
+  "text",
+  "sort",
+  "order",
+] as const;
 const PERIODS = ["24h", "7d", "30d", "all"] as const;
 const STATUS_CHOICES = [
   ["new", "Incident nouveau"],
@@ -25,6 +36,7 @@ export default function AlertsPage() {
   const { values, page, change } = useFilters(FILTERS);
   const period = (values.period ?? "7d") as Period | "all";
   const list = useApi<AlertPage>(withQuery("/alerts", { ...values, period, page }), 30);
+  const runs = useApi<RuleRuns>("/splunk/runs", 30);
   const shown = list.data?.alerts ?? [];
   const decisions = useApi<AlertDecisions>(
     shown.length > 0
@@ -39,7 +51,7 @@ export default function AlertsPage() {
         <PeriodChoice value={period} onChange={(chosen) => change({ period: chosen })} among={PERIODS} />
       }
     >
-      <section aria-label="Filtres" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Filtres" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Select
           label="Gravité"
           all="Toutes"
@@ -48,8 +60,15 @@ export default function AlertsPage() {
           options={SEVERITY_ORDER.map((name) => [name, word(SEVERITIES, name)] as const)}
         />
         <Select
-          label="Type de menace"
+          label="Type d'attaque"
           all="Tous"
+          value={values.attack}
+          onChange={(attack) => change({ attack })}
+          options={(list.data?.attacks ?? []).map((code) => [code, word(ATTACKS, code)] as const)}
+        />
+        <Select
+          label="Règle"
+          all="Toutes"
           value={values.rule}
           onChange={(rule) => change({ rule })}
           options={(list.data?.rules ?? []).map(
@@ -68,15 +87,29 @@ export default function AlertsPage() {
           value={values.agent ?? ""}
           onChange={(agent) => change({ agent })}
         />
+        <TextFilter
+          label="Utilisateur"
+          value={values.user ?? ""}
+          onChange={(user) => change({ user })}
+        />
+        <div className="col-span-2">
+          <TextFilter
+            label="Texte"
+            value={values.text ?? ""}
+            onChange={(text) => change({ text })}
+            placeholder="règle, explication, outil ou document"
+          />
+        </div>
       </section>
       <Answer of={list}>
         {({ alerts, total, page: current, page_size }) => (
-          <Panel title={plural(total, "alerte")} flush>
+          <Panel title={plural(total, "alerte")} note={<LastRun runs={runs} />} flush>
             <Table
               label="Alertes"
               rows={alerts}
               id={(row) => row.alert_id}
               empty="Aucune alerte ne correspond à ces filtres."
+              {...ordering(values, change, "last_seen")}
               columns={[
                 {
                   title: "ID",
@@ -86,10 +119,15 @@ export default function AlertsPage() {
                     </Link>
                   ),
                 },
-                { title: "Date", cell: (row) => moment(row.last_seen) },
-                { title: "Gravité", cell: (row) => <SeverityBadge value={row.severity} /> },
+                { title: "Date", by: "last_seen", cell: (row) => moment(row.last_seen) },
+                {
+                  title: "Gravité",
+                  by: "severity",
+                  cell: (row) => <SeverityBadge value={row.severity} />,
+                },
                 {
                   title: "Type de menace",
+                  by: "rule",
                   wide: true,
                   cell: (row) => (
                     <>
@@ -109,7 +147,7 @@ export default function AlertsPage() {
                       <Decided counts={decisions.data?.[row.alert_id]} loading={decisions.loading} />
                     ),
                 },
-                { title: "Statut", cell: (row) => <Follow alert={row} /> },
+                { title: "Statut", by: "status", cell: (row) => <Follow alert={row} /> },
               ]}
             />
             <Pages
@@ -122,6 +160,14 @@ export default function AlertsPage() {
       </Answer>
     </Page>
   );
+}
+
+/** Une alerte n'est jamais plus récente que le dernier passage des règles : le dire évite d'attendre. */
+function LastRun({ runs }: { runs: Loaded<RuleRuns> }) {
+  if (runs.error) return "Dernier passage des règles inconnu : Splunk ne répond pas.";
+  if (!runs.data) return "Lecture du dernier passage des règles…";
+  if (!runs.data.last_run) return "Les règles ne sont pas encore passées dans Splunk.";
+  return `Dernier passage des règles dans Splunk : ${moment(runs.data.last_run)}.`;
 }
 
 /** Deux noms au plus, l'un sous l'autre : la page de l'alerte les donne tous. */

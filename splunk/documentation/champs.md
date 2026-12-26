@@ -31,6 +31,7 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `console_user` | Compte de la console concerné. Vide si le nom essayé n'existe pas | vérifié |
 | `console_action` | Geste refusé par la console : méthode et route, comme `POST /api/policies/approve`. Origine inattendue : l'adresse demandée, réduite à des caractères sûrs | vérifié, sauf si l'origine est inattendue |
 | `request_origin` | Page web qui a demandé ce geste à la place de la console | **non** |
+| `trial` | Demande imaginée par un administrateur pour lire l'avis des règles : `trial.agent`, `trial.user`, `trial.tool`, `trial.resource`, `trial.decision`, `trial.reason`. Aucun agent n'a rien demandé | vérifié |
 | `declared_client` | Nom que l'agent se donne | **non** |
 | `client_trace_id` | Identifiant de trace fourni par l'agent | **non** |
 
@@ -95,7 +96,7 @@ Dans `mcp_detection`, chaque constat devient un événement, avec trois champs p
 
 ## Incidents
 
-Dans `mcp_incidents`, un événement par geste : ouverture, alerte ajoutée, prise en charge, note, clôture,
+Dans `mcp_incidents`, un événement par geste : ouverture, alerte ajoutée, prise en charge, attribution, priorité, note, clôture,
 réouverture, et ce que fait l'automatisation. Chacun porte l'état de l'incident après ce geste. Le plus grand `incident.revision` donne donc l'état
 actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
 
@@ -107,9 +108,10 @@ actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
 |---|---|
 | `incident.id`, `incident.number` | Identifiant, et numéro utilisé par les commandes |
 | `incident.revision` | Rang du geste depuis l'ouverture |
-| `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `noted`, `closed` ou `reopened` ; pour l'automatisation, `enriched`, `notified` ou `proposed` ; pour la réponse d'un humain, `executed` ou `declined`. Et qui l'a fait |
+| `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `assigned`, `prioritized`, `noted`, `closed` ou `reopened` ; pour l'automatisation, `enriched`, `notified` ou `proposed` ; pour la réponse d'un humain, `executed` ou `declined`. Et qui l'a fait |
 | `incident.title`, `incident.subject` | Titre, et ce que l'incident désigne : `agent:`, `server:`, `account:` (compte de la console) ou `rule:` |
 | `incident.status`, `incident.severity`, `incident.assignee` | `new`, `in_progress` ou `closed` ; gravité la plus haute de ses alertes ; analyste |
+| `incident.priority` | `P1` à `P4` : choisie par un humain, sinon tirée de la gravité |
 | `incident.verdict` | `confirmed`, `false_positive`, `exercise` ou `inconclusive`, une fois clos |
 | `incident.playbook` | Fiche de réponse : `incident_response/playbooks/` |
 | `incident.opened_at`, `incident.closed_at` | Dates d'ouverture et de clôture |

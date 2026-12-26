@@ -36,4 +36,4 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1
 USER 10001
 EXPOSE 8100 8200
-CMD ["uvicorn", "--factory", "backend.api.app:create_app", "--host", "0.0.0.0", "--port", "8200", "--no-server-header"]
+CMD ["uvicorn", "--factory", "backend.api.app:create_app", "--host", "0.0.0.0", "--port", "8200", "--no-server-header", "--timeout-graceful-shutdown", "3"]

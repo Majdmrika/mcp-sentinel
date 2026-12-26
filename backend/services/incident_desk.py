@@ -193,6 +193,8 @@ def _file(file: File) -> str:
         f"Incident {incident['number']} : {incident['title']}",
         f"  Gravité {SEVERITIES[incident['severity']]}, {STATUSES[incident['status']]},"
         f" suivi par {incident['assignee'] or 'personne'}",
+        f"  Priorité {incident['priority']}"
+        f"{', choisie par un humain' if incident['priority_chosen'] else ', selon la gravité'}",
         f"  Ouvert le {_when(incident['opened_at'])} par {incident['opened_by']}"
         f", dernière alerte le {_when(incident['last_alert_at'])} (UTC)",
     ]

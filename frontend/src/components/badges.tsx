@@ -1,9 +1,17 @@
-import { Ban, Check, CircleAlert, CircleCheck, Hourglass, type LucideIcon } from "lucide-react";
+import {
+  Ban,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Hourglass,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../design/cn";
 import { DECISIONS, SEVERITIES, STATUSES, word } from "../services/labels";
-import type { Decision, IncidentStatus, Severity } from "../services/types";
+import type { Decision, IncidentStatus, Priority, Severity } from "../services/types";
 
 /**
  * Une gravité est une jauge, une décision est un signe : les deux ne se confondent pas, même avec
@@ -67,6 +75,23 @@ export function DecisionBadge({ value, count }: { value: Decision; count?: numbe
   );
 }
 
+/** Ordre de traitement. « choisie » : une personne l'a fixée, elle ne suit plus la gravité. */
+export function PriorityBadge({ value, chosen }: { value: Priority; chosen: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span
+        className={cn(
+          "rounded border px-1 font-mono text-xs font-medium",
+          value === "P1" ? "border-critical bg-critical/12" : "border-strong",
+        )}
+      >
+        {value}
+      </span>
+      {chosen && <span className="text-soft text-xs">choisie</span>}
+    </span>
+  );
+}
+
 export function StatusBadge({ value }: { value: IncidentStatus }) {
   const style =
     value === "new"
@@ -85,6 +110,7 @@ const TONES = {
   good: [CircleCheck, "text-good"],
   bad: [CircleAlert, "text-critical"],
   wait: [Hourglass, "text-approval"],
+  weak: [TriangleAlert, "text-medium"],
 } as const;
 
 /** État d'une chose : bon, mauvais, ou en attente d'une personne. */

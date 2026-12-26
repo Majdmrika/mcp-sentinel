@@ -8,9 +8,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query, Request, status
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from backend.api.security import Analyst, Engine, Viewer, author
-from backend.services import incidents, responses
-from backend.services.incidents import State, Verdict
+from backend.api.security import Analyst, Engine, Splunk, Viewer, author
+from backend.services import activity, incidents, responses
+from backend.services.activity import MAX_CALLS
+from backend.services.incidents import IncidentFilter, Priority, Verdict
 from backend.services.paging import MAX_PAGES
 
 router = APIRouter(prefix="/api", tags=["incidents"])
@@ -42,6 +43,15 @@ class Motive(_Body):
     reason: Text
 
 
+class Assignment(_Body):
+    # Un compte de la console ; le service vérifie qu'il est en service et peut traiter un incident.
+    assignee: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class Ranking(_Body):
+    priority: Priority
+
+
 class Reading(_Body):
     # Du plus ancien au plus récent des messages affichés.
     since: int
@@ -53,11 +63,18 @@ class Reading(_Body):
 
 @router.get("/incidents")
 async def listing(
-    _: Viewer, engine: Engine, state: State = "open", page: PageNumber = 1
+    _: Viewer, engine: Engine, wanted: Annotated[IncidentFilter, Query()]
 ) -> dict[str, Any]:
-    """Incidents ouverts, les plus graves d'abord ; ou les derniers clos ; ou tous."""
+    """Incidents ouverts, les plus urgents d'abord ; ou les derniers clos ; ou tous."""
     async with engine.connect() as connection:
-        return (await incidents.listing(connection, state, page)).public("incidents")
+        return (await incidents.search(connection, wanted)).public("incidents")
+
+
+@router.get("/people")
+async def people(_: Viewer, engine: Engine) -> list[str]:
+    """Personnes à qui un incident peut être confié. Leur nom seulement."""
+    async with engine.connect() as connection:
+        return await incidents.assignable(connection)
 
 
 @router.get("/incidents/{number}")
@@ -75,6 +92,15 @@ async def detail(_: Viewer, engine: Engine, number: Number) -> dict[str, Any]:
         "responses": [dict(row) for row in file.responses],
         "related": [dict(row) for row in file.related],
     }
+
+
+@router.get("/incidents/{number}/calls")
+async def calls(_: Viewer, engine: Engine, splunk: Splunk, number: Number) -> dict[str, Any]:
+    """Appels des sessions en cause, relus dans Splunk : ce qui s'est passé autour des alertes."""
+    async with engine.connect() as connection:
+        file = await incidents.read(connection, number)
+    found, total = await activity.calls_behind(splunk, file.alerts)
+    return {"calls": found, "total": total, "limit": MAX_CALLS}
 
 
 @router.post("/incidents", status_code=status.HTTP_201_CREATED)
@@ -98,6 +124,24 @@ async def take(request: Request, person: Analyst, engine: Engine, number: Number
     """Prend l'incident en charge."""
     async with engine.begin() as connection:
         await incidents.take(connection, number, author(request, person))
+
+
+@router.post("/incidents/{number}/assign", status_code=status.HTTP_204_NO_CONTENT)
+async def assign(
+    request: Request, person: Analyst, engine: Engine, number: Number, body: Assignment
+) -> None:
+    """Confie l'incident à quelqu'un d'autre."""
+    async with engine.begin() as connection:
+        await incidents.assign(connection, number, author(request, person), body.assignee)
+
+
+@router.post("/incidents/{number}/priority", status_code=status.HTTP_204_NO_CONTENT)
+async def prioritize(
+    request: Request, person: Analyst, engine: Engine, number: Number, body: Ranking
+) -> None:
+    """Choisit la priorité, qui ne suivra plus la gravité."""
+    async with engine.begin() as connection:
+        await incidents.prioritize(connection, number, author(request, person), body.priority)
 
 
 @router.post("/incidents/{number}/notes", status_code=status.HTTP_204_NO_CONTENT)

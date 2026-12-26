@@ -9,8 +9,11 @@ import { post } from "../../services/api";
 import { moment } from "../../services/format";
 import { OPERATIONS, REASONS, SENSITIVITIES, word } from "../../services/labels";
 import type { Approval, Policies } from "../../services/types";
+import { Attempt } from "./Attempt";
+import { Matrix } from "./Matrix";
 
 export default function PoliciesPage() {
+  const { may } = useSession();
   const policies = useApi<Policies>("/policies", 30);
   const approvals = useApi<Approval[]>("/approvals", 10);
   function done(text: string) {
@@ -41,6 +44,8 @@ export default function PoliciesPage() {
             {current.quarantines.map((blocked) => (
               <Quarantine key={blocked.tool} blocked={blocked} done={done} />
             ))}
+            <Matrix rights={current.rights} tools={Object.keys(current.tools)} />
+            {may("admin") && <Attempt rights={current.rights} tools={current.tools} />}
             <Panel title="Droits de chaque agent" flush>
               <Table
                 label="Droits"
