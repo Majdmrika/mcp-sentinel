@@ -201,7 +201,7 @@ Validée le 2026-12-23.
 | 9. Gitleaks | fait | faux jeton bloqué, Linux et Windows |
 | 10. Documentation | fait | ce dossier |
 
-**Reste ouvert :** l'exécution de l'intégration continue exige un dépôt GitHub, qui n'existe pas encore.
+L'intégration continue attendait un dépôt GitHub : [première exécution réussie](https://github.com/Majdmrika/mcp-sentinel/actions/runs/51950643141) le 2026-12-26.
 
 ## Phase 0 – Analyse et préparation : `COMPLETED`
 

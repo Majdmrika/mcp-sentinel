@@ -34,6 +34,7 @@ Tous les tests ont été rejoués sur la version finale.
 | Interface | 21 réussis |
 | Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
 | Secrets, sur tout l'historique Git | aucun |
+| Intégration continue sur GitHub | [première exécution réussie](https://github.com/Majdmrika/mcp-sentinel/actions/runs/51950643141) |
 | Installation depuis un clone neuf : préparation, tests, pile démarrée sans Splunk | tout est prêt, passerelle ouverte une fois les règles approuvées |
 
 Nouveaux tests : chaque adresse de la console est documentée avec son rôle, aucun lien local n'est mort, et la console ne montre plus « – » pour une décision qu'elle n'a pas encore lue dans Splunk.
@@ -430,6 +431,5 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel, vérifiée depu
 
 ## Non vérifié
 
-- **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
 - Changement de licence Splunk après l'essai.
 - Stabilité de WSL, Docker et Splunk sur plusieurs jours.
