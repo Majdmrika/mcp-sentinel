@@ -34,6 +34,7 @@ Tous les tests ont été rejoués sur la version finale.
 | Interface | 21 réussis |
 | Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
 | Secrets, sur tout l'historique Git | aucun |
+| Installation depuis un clone neuf : préparation, tests, pile démarrée sans Splunk | tout est prêt, passerelle ouverte une fois les règles approuvées |
 
 Nouveaux tests : chaque adresse de la console est documentée avec son rôle, aucun lien local n'est mort, et la console ne montre plus « – » pour une décision qu'elle n'a pas encore lue dans Splunk.
 

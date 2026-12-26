@@ -1,6 +1,8 @@
 # MCP Sentinel – Progression
 
-## Phase 12 – Documentation et publication : `TESTING`
+## Phase 12 – Documentation et publication : `IN_PROGRESS`
+
+Tout est fait sauf la publication, qui attend un accord.
 
 | Demande du cahier des charges | État | Où |
 |---|---|---|

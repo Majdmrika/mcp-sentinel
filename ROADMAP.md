@@ -17,9 +17,9 @@
 | 7 | Threat Intelligence | `COMPLETED` | 7 | 6 |
 | 8 | Incident Response | `COMPLETED` | 7 | 6 |
 | 9 | Automatisation | `COMPLETED` | 8 | 8 |
-| 10 | Interface React | `NOT_STARTED` | 8 | 6 au minimum ; 7 et 8 pour les pages CTI et incidents |
-| 11 | Validation finale | `NOT_STARTED` | 9 | toutes |
-| 12 | Documentation et publication | `NOT_STARTED` | 10 | 11 |
+| 10 | Interface React | `COMPLETED` | 8 | 6 au minimum ; 7 et 8 pour les pages CTI et incidents |
+| 11 | Validation finale | `COMPLETED` | 9 | toutes |
+| 12 | Documentation et publication | `IN_PROGRESS` : reste la publication | 10 | 11 |
 
 Le calendrier est celui du cahier des charges (§29), donné à titre indicatif.
 
