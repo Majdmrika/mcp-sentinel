@@ -1,7 +1,9 @@
 """Console sans base de données : mots de passe, recherches SPL, protections du navigateur."""
 
+import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import get_args
 from uuid import uuid4
 
 import httpx2
@@ -10,10 +12,13 @@ from pydantic import ValidationError
 from starlette.testclient import TestClient
 
 from backend.core.config import Settings
+from backend.core.verdicts import Decision, Operation, Reason, Sensitivity
+from backend.gateway.events import EventType
 from backend.integrations.splunk.config import ConsoleSplunkSettings
 from backend.integrations.splunk.reader import SplunkUnavailableError
 from backend.integrations.splunk.search import SplunkSearch
-from backend.services import accounts
+from backend.security_engine.findings import RULES
+from backend.services import accounts, labels
 from backend.services.accounts import Person, Role
 from backend.services.activity import EventFilter
 from tests.conftest import FAKE_PASSWORD, free_port
@@ -112,6 +117,33 @@ async def test_splunk_that_does_not_answer_is_reported() -> None:
 
 
 # --- Interface et navigateur ---
+
+LABELS = Path(__file__).parents[2] / "frontend" / "src" / "services" / "labels.ts"
+
+
+@pytest.mark.parametrize(
+    ("table", "codes"),
+    [
+        ("EVENT_TYPES", {*EventType, "mcp_detection"}),
+        ("DECISIONS", set(Decision)),
+        ("REASONS", set(Reason)),
+        ("SEVERITIES", set(labels.SEVERITIES)),
+        ("STATUSES", set(labels.STATUSES)),
+        ("VERDICTS", set(labels.VERDICTS)),
+        ("ENTRY_ACTIONS", set(labels.ACTIONS)),
+        ("RESPONSES", set(labels.RESPONSES)),
+        ("ROLES", set(Role)),
+        ("OPERATIONS", set(get_args(Operation))),
+        ("SENSITIVITIES", set(get_args(Sensitivity))),
+        ("ATTACKS", {rule.attack_type for rule in RULES.values()}),
+    ],
+)
+def test_the_interface_has_a_word_for_every_code(table: str, codes: set[str]) -> None:
+    """Un code ajouté au serveur sans mot français s'afficherait tel quel."""
+    found = re.search(rf"export const {table}\b.*?= \{{(.*?)\n\}}", LABELS.read_text("utf-8"), re.S)
+    assert found
+    words = set(re.findall(r'^  "?(\w+)"?:', found[1], re.M))
+    assert {str(code) for code in codes} - words == set()
 
 
 @pytest.fixture

@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from backend.api.security import COOKIE
+from backend.api.security import BACKGROUND, COOKIE
 from backend.core.config import Settings
 from backend.database.engine import build_engine
 from backend.gateway.admin import _parser, manage_users
@@ -167,6 +167,20 @@ async def test_forgotten_session_ends_by_itself(bench: Bench, sign_in: SignIn, c
     async with bench.owner.begin() as connection:
         await connection.execute(text(change))
     assert (await browser.get("/api/incidents")).status_code == 401
+
+
+async def test_a_screen_left_alone_does_not_keep_its_session_open(
+    bench: Bench, sign_in: SignIn
+) -> None:
+    browser = await sign_in(Role.VIEWER)
+    query = "SELECT now() - last_seen_at < interval '1 minute' FROM sentinel.console_sessions"
+    async with bench.owner.begin() as connection:
+        change = "UPDATE sentinel.console_sessions SET last_seen_at = now() - interval '20 minutes'"
+        await connection.execute(text(change))
+    alone = await browser.http.get("/api/notifications", headers={BACKGROUND: "1"})
+    assert (alone.status_code, await bench.rows(query)) == (200, [(False,)])
+    assert (await browser.get("/api/notifications")).status_code == 200
+    assert await bench.rows(query) == [(True,)]
 
 
 async def test_disabled_or_reset_account_is_out_at_once(bench: Bench, app: FastAPI) -> None:

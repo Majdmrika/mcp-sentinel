@@ -1,0 +1,148 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { App } from "./App";
+import { INCIDENT, serve, session } from "./test-server";
+
+const SIGNED_OUT = { status: 401, body: { detail: "connexion requise" } };
+
+beforeEach(() => window.history.replaceState(null, "", "/incidents/7"));
+
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+describe("connexion", () => {
+  it("ne montre rien avant la connexion, puis la page demandée", async () => {
+    const calls = serve({
+      "GET /api/session": SIGNED_OUT,
+      "POST /api/session": session("viewer"),
+      "GET /api/notifications": [],
+      "GET /api/incidents/7": INCIDENT,
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Nom du compte"), { target: { value: "lou" } });
+    fill("Mot de passe", "secret-de-test");
+    expect(calls.map(({ path }) => path)).toEqual(["/api/session"]);
+    fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+    expect(await screen.findByRole("heading", { name: "Incident 7" })).toBeVisible();
+    expect(window.location.pathname).toBe("/incidents/7");
+  });
+
+  it("efface le mot de passe refusé et dit pourquoi", async () => {
+    serve({
+      "GET /api/session": SIGNED_OUT,
+      "POST /api/session": { status: 401, body: { detail: "nom ou mot de passe incorrect" } },
+    });
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Nom du compte"), { target: { value: "lou" } });
+    fill("Mot de passe", "mauvais");
+    fireEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nom ou mot de passe incorrect.");
+    expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
+  });
+
+  it("redemande la connexion quand la session est finie", async () => {
+    serve({
+      "GET /api/session": session("viewer"),
+      "GET /api/notifications": [],
+      "GET /api/incidents/7": SIGNED_OUT,
+    });
+    render(<App />);
+    expect(await screen.findByText(/Votre session est finie/)).toBeVisible();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("distingue une panne d'une session absente", async () => {
+    serve({ "GET /api/session": { status: 503, body: { detail: "PostgreSQL ne répond pas" } } });
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("PostgreSQL ne répond pas.");
+    expect(screen.queryByLabelText("Mot de passe")).toBeNull();
+  });
+});
+
+describe("gestes d'un analyste", () => {
+  const answers = {
+    "GET /api/notifications": [],
+    "GET /api/incidents/7": INCIDENT,
+  };
+
+  it("cache les gestes à un compte en lecture", async () => {
+    serve({ ...answers, "GET /api/session": session("viewer") });
+    render(<App />);
+    expect(await screen.findByText("Attaque grave")).toBeVisible();
+    for (const name of ["Prendre en charge", "Clore", "Approuver", "Refuser"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("n'approuve une réponse qu'après un motif et une confirmation", async () => {
+    const calls = serve({
+      ...answers,
+      "GET /api/session": session("analyst"),
+      "POST /api/responses/2/approve": { outcome: "1 jeton(s) révoqué(s)" },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Approuver" }));
+    const form = screen.getByRole("form", { name: "Approuver" });
+    expect(form).toHaveTextContent("Un jeton révoqué ne peut pas être remis en service");
+    const confirm = within(form).getByRole("button", { name: "Révoquer les jetons" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText("Motif"), { target: { value: "Fuite confirmée" } });
+    expect(calls.filter(({ method }) => method === "POST")).toEqual([]);
+    fireEvent.click(confirm);
+    expect(await screen.findByText(/1 jeton\(s\) révoqué\(s\)/)).toBeVisible();
+    const sent = calls.filter(({ method }) => method === "POST");
+    expect(sent.map(({ path, body }) => [path, body])).toEqual([
+      ["/api/responses/2/approve", { reason: "Fuite confirmée" }],
+    ]);
+  });
+
+  it("garde le texte saisi quand le serveur refuse", async () => {
+    serve({
+      ...answers,
+      "GET /api/session": session("analyst"),
+      "POST /api/incidents/7/notes": { status: 409, body: { detail: "l'incident 7 est clos" } },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ajouter une note" }));
+    fill("Observation", "Longue observation");
+    fireEvent.click(
+      within(screen.getByRole("form")).getByRole("button", { name: "Ajouter une note" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("L'incident 7 est clos.");
+    expect(screen.getByLabelText("Observation")).toHaveValue("Longue observation");
+  });
+
+  it("montre un texte hostile comme du texte", async () => {
+    serve({ ...answers, "GET /api/session": session("viewer") });
+    const { container } = render(<App />);
+    expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeVisible();
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+describe("navigation", () => {
+  it("change de page sans recharger, et connaît la page en cours", async () => {
+    serve({
+      "GET /api/session": session("viewer"),
+      "GET /api/notifications": [],
+      "GET /api/incidents/7": INCIDENT,
+      "GET /api/reports": { status: 503, body: { detail: "PostgreSQL ne répond pas" } },
+      "GET /api/incidents": [],
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("link", { name: "Rapports" }));
+    expect(await screen.findByRole("heading", { name: "Rapports" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Rapports" })).toHaveAttribute("aria-current", "page");
+    // Une panne se voit : elle n'est pas remplacée par des zéros.
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("PostgreSQL"));
+  });
+
+  it("dit qu'une adresse n'existe pas", async () => {
+    window.history.replaceState(null, "", "/inconnue");
+    serve({ "GET /api/session": session("viewer"), "GET /api/notifications": [] });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeVisible();
+  });
+});

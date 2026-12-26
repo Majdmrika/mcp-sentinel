@@ -42,7 +42,8 @@ class EventFilter(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     period: Period = "24h"
-    event_type: EventType | None = None
+    # « mcp_detection » : signal du moteur de sécurité, que l'envoi vers Splunk détache de l'appel.
+    event_type: EventType | Literal["mcp_detection"] | None = None
     decision: Decision | None = None
     severity: Severity | None = None
     agent: Word | None = None
@@ -149,7 +150,7 @@ async def tools(splunk: SplunkSearch, period: Period) -> dict[str, dict[str, Any
 
 
 async def decisions_of(
-    splunk: SplunkSearch, alerts: Iterable[RowMapping]
+    splunk: SplunkSearch, alerts: Iterable[RowMapping | Mapping[str, Any]]
 ) -> dict[UUID, dict[str, int]]:
     """Ce que la passerelle a décidé pour les appels à l'origine de chaque alerte."""
     alerts = [alert for alert in alerts if alert["event_ids"]]

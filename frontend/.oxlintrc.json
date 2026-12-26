@@ -8,6 +8,8 @@
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/no-danger": "error",
+    // « cell » rend le contenu d'une case : c'est une fonction, pas un composant.
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
     "import/no-unassigned-import": "off"
   }
 }

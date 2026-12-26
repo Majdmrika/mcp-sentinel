@@ -146,22 +146,26 @@ async def open_session(connection: AsyncConnection, person: Person) -> str:
     return token
 
 
-async def person_of(connection: AsyncConnection, token: str) -> Person | None:
-    """Personne de cette session. ``None`` si elle est finie, inactive, ou le compte désactivé."""
-    found = (
-        await connection.execute(
-            update(ConsoleSession)
-            .where(
-                ConsoleSession.token_hash == _fingerprint(token),
-                ConsoleSession.expires_at > func.now(),
-                ConsoleSession.last_seen_at > func.now() - IDLE_LIMIT,
-                ConsoleSession.user_id == ConsoleUser.user_id,
-                ConsoleUser.disabled_at.is_(None),
-            )
-            .values(last_seen_at=func.now())
-            .returning(ConsoleUser.user_id, ConsoleUser.name, ConsoleUser.role)
-        )
-    ).one_or_none()
+async def person_of(
+    connection: AsyncConnection, token: str, *, background: bool = False
+) -> Person | None:
+    """Personne de cette session. ``None`` si elle est finie, inactive, ou le compte désactivé.
+
+    Une demande d'arrière-plan ne prolonge pas la session : un écran oublié finit par se fermer.
+    """
+    person = (ConsoleUser.user_id, ConsoleUser.name, ConsoleUser.role)
+    valid = (
+        ConsoleSession.token_hash == _fingerprint(token),
+        ConsoleSession.expires_at > func.now(),
+        ConsoleSession.last_seen_at > func.now() - IDLE_LIMIT,
+        ConsoleSession.user_id == ConsoleUser.user_id,
+        ConsoleUser.disabled_at.is_(None),
+    )
+    if background:
+        found = (await connection.execute(select(*person).where(*valid))).one_or_none()
+    else:
+        seen = update(ConsoleSession).where(*valid).values(last_seen_at=func.now())
+        found = (await connection.execute(seen.returning(*person))).one_or_none()
     return Person(found.user_id, found.name, Role(found.role)) if found else None
 
 

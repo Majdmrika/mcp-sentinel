@@ -6,6 +6,12 @@
 !backend/**
 !laboratory/**
 !policies/gateway/**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**
 !incident_response/criteria.yaml
 !incident_response/workflows/*.yaml
 !splunk/apps/mcp_sentinel/lookups/mcp_atlas.csv

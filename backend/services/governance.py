@@ -30,7 +30,8 @@ class GovernanceError(Exception):
 def printable(value: object) -> str:
     """Neutralise les caractères qui pourraient tromper l'humain ou commander son terminal."""
     return "".join(
-        char if char.isprintable() or char == "\n" else f"\\u{ord(char):04x}" for char in str(value)
+        char if char.isprintable() or char in "\n\t" else f"\\u{ord(char):04x}"
+        for char in str(value)
     )
 
 

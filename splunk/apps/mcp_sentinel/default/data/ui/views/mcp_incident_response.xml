@@ -252,7 +252,7 @@
   <row>
     <panel>
       <html>
-        <p>Les gestes se font en ligne de commande, en attendant l'interface de la Phase 10 : <code>wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents --help</code>, et de même <code>responses</code> et <code>notifications</code>. Les fiches de réponse sont dans <code>incident_response/playbooks</code>.</p>
+        <p>Les gestes se font dans la console, <code>http://127.0.0.1:8200/incidents</code>, ou en ligne de commande : <code>wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents --help</code>, et de même <code>responses</code> et <code>notifications</code>. Les fiches de réponse sont dans <code>incident_response/playbooks</code>.</p>
       </html>
     </panel>
   </row>

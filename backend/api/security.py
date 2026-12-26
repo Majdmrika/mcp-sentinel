@@ -16,6 +16,8 @@ from backend.services.accounts import Person, Role
 from backend.services.incidents import Author
 
 COOKIE = "mcp_sentinel_session"
+# Posé par l'interface sur les demandes qu'elle fait seule, sans geste de la personne.
+BACKGROUND = "MCP-Sentinel-Background"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 MAX_BODY_BYTES = 64 * 1024
 
@@ -103,7 +105,9 @@ Policies = Annotated[PolicyEngine, Depends(policies_of)]
 async def signed_in(request: Request, engine: Engine) -> Person:
     if token := request.cookies.get(COOKIE):
         async with engine.begin() as connection:
-            person = await accounts.person_of(connection, token)
+            person = await accounts.person_of(
+                connection, token, background=BACKGROUND in request.headers
+            )
         if person is not None:
             return person
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "connexion requise")
