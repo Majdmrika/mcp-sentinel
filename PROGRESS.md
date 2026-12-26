@@ -1,8 +1,8 @@
 # MCP Sentinel – Progression
 
-## Phase 7 – Threat Intelligence : `TESTING`
+## Phase 7 – Threat Intelligence : `COMPLETED`
 
-En attente de votre validation. Faite dans Splunk, sans OpenCTI, à votre demande ([ADR-39](ARCHITECTURE.md)).
+Validée le 2026-12-26. Faite dans Splunk, sans OpenCTI, à votre demande ([ADR-39](ARCHITECTURE.md)).
 
 | Tâche du cahier des charges | État | Où |
 |---|---|---|
@@ -14,7 +14,7 @@ En attente de votre validation. Faite dans Splunk, sans OpenCTI, à votre demand
 | 6. Enrichir les événements | fait : alertes, constats et enquête | `splunk/apps/mcp_sentinel/default/` |
 | 7. Documenter les sources | fait : source, version et dates dans chaque contexte | [SPLUNK_GUIDE](SPLUNK_GUIDE.md#le-contexte-mitre-atlas) |
 
-**Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-7-2026-12-26)) : chaque alerte des 16 attaques du laboratoire arrive dans Splunk avec le nom de sa technique, la source, la version et la date.
+**Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-7-2026-12-26)) : chaque nouvelle alerte des 16 attaques du laboratoire arrive dans Splunk avec le nom de sa technique, la source, la version et la date.
 
 **À faire par vous :**
 
@@ -162,3 +162,4 @@ Validée le 2026-12-22.
 | 2026-12-25 | Script de préparation essayé avec de vrais SSH et pare-feu, dans un conteneur : conforme. Prix de la sauvegarde trouvé. Recréation de la machine bloquée : l'espace client et l'API d'OVHcloud exigent la connexion du titulaire |
 | 2026-12-26 | Décision de l'utilisateur : ne rien payer et garder Splunk. Location abandonnée, OpenCTI retiré ; ses images ont été téléchargées pour un essai, jamais démarrées |
 | 2026-12-26 | Phase 7 faite dans Splunk avec MITRE ATLAS. Corrigé en route : une technique apparue après la réception de l'alerte n'était pas expliquée, et l'export PDF du nouveau tableau échouait. Les alertes reçues avant le catalogue n'ont pas de contexte enregistré, Splunk ne les signale pas deux fois ; les tableaux de bord les expliquent quand même |
+| 2026-12-26 | Phase 7 validée par l'utilisateur. Phase 8 non commencée : elle attend le choix du suivi des incidents ([R-01](RISKS.md)) |
