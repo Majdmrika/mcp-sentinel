@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { App } from "./App";
-import { INCIDENT, serve, session } from "./test-server";
+import { ALERT, INCIDENT, serve, session } from "./test-server";
 
 const SIGNED_OUT = { status: 401, body: { detail: "connexion requise" } };
 
@@ -119,6 +119,25 @@ describe("gestes d'un analyste", () => {
     const { container } = render(<App />);
     expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeVisible();
     expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+describe("alertes", () => {
+  it("ne confond pas une décision pas encore lue dans Splunk avec une absence de décision", async () => {
+    window.history.replaceState(null, "", "/alertes");
+    let answer = () => {};
+    const splunk = new Promise<void>((resolve) => (answer = resolve));
+    serve({
+      "GET /api/session": session("viewer"),
+      "GET /api/notifications": [],
+      "GET /api/alerts": { alerts: [ALERT], total: 1, page_size: 50, rules: [] },
+      "GET /api/alerts/decisions": { body: { a1: { deny: 1 } }, after: splunk },
+    });
+    render(<App />);
+    expect(await screen.findByText("lecture…")).toBeVisible();
+    answer();
+    await waitFor(() => expect(screen.queryByText("lecture…")).toBeNull());
+    expect(within(screen.getByRole("table")).getByText(/refusé/)).toBeVisible();
   });
 });
 

@@ -122,7 +122,7 @@ export function AlertsPage() {
                     decisions.error ? (
                       <span className="text-soft">Splunk indisponible</span>
                     ) : (
-                      <Decided counts={decisions.data?.[row.alert_id]} />
+                      <Decided counts={decisions.data?.[row.alert_id]} loading={decisions.loading} />
                     ),
                 },
                 { title: "Statut", cell: (row) => <Follow alert={row} /> },
@@ -186,9 +186,16 @@ function Stacked({ values }: { values: string[] }) {
   );
 }
 
-function Decided({ counts }: { counts: AlertDecisions[string] | undefined }) {
+/** Lues dans Splunk après la page : « pas encore lu » ne doit pas se lire « aucune décision ». */
+function Decided({
+  counts,
+  loading,
+}: {
+  counts: AlertDecisions[string] | undefined;
+  loading: boolean;
+}) {
   const known = Object.entries(counts ?? {});
-  if (known.length === 0) return <span className="text-soft">–</span>;
+  if (known.length === 0) return <span className="text-soft">{loading ? "lecture…" : "–"}</span>;
   return (
     <span className="flex flex-col">
       {known.map(([decision, count]) => (
@@ -200,7 +207,7 @@ function Decided({ counts }: { counts: AlertDecisions[string] | undefined }) {
 
 function Follow({ alert }: { alert: FollowedAlert }) {
   if (alert.incident_number === null || alert.incident_status === null) {
-    return <span className="text-soft">sans incident</span>;
+    return <span className="text-soft block w-min whitespace-normal">sans incident</span>;
   }
   return (
     <span className="flex flex-col items-start gap-0.5">
@@ -233,7 +240,7 @@ export function AlertPageDetail({ id: wanted }: { id: string }) {
                   "Décisions": decisions.error ? (
                       decisions.error.message
                     ) : (
-                      <Decided counts={decisions.data?.[row.alert_id]} />
+                      <Decided counts={decisions.data?.[row.alert_id]} loading={decisions.loading} />
                     ),
                   "Première fois": moment(row.first_seen),
                   "Dernière fois": moment(row.last_seen),
