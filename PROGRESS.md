@@ -1,5 +1,23 @@
 # MCP Sentinel – Progression
 
+## Phase 11 – Tests et validation finale : `COMPLETED`
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1 à 3. Tests unitaires, d'intégration, de sécurité | fait | [TESTING](TESTING.md#résultats-de-la-phase-11-2026-12-26) |
+| 4. Scénarios d'attaque | fait : 16 scénarios, puis des sessions inédites | [VALIDATION §3](VALIDATION.md) |
+| 5 à 9. Passerelle, OPA, Splunk, règles, alertes | fait | [VALIDATION §2](VALIDATION.md) |
+| 10. TheHive | remplacé par les incidents de MCP Sentinel ([ADR-42](ARCHITECTURE.md)), vérifiés | [VALIDATION §2](VALIDATION.md) |
+| 11. Workflows | fait | [VALIDATION §2](VALIDATION.md) |
+| 12 et 13. Faux positifs, faux négatifs | mesurés | [VALIDATION §3](VALIDATION.md) |
+| 14 et 15. Délais de détection et de blocage | mesurés | [VALIDATION §4](VALIDATION.md) |
+| 16. Défauts | cinq trouvés, dont une fuite, tous corrigés | [VALIDATION §7](VALIDATION.md) |
+| Promptfoo, NeMo Guardrails | faits | [VALIDATION §5 et §6](VALIDATION.md) |
+
+**Critère : rapport de validation complet.** [VALIDATION.md](VALIDATION.md).
+
+**Reste une faiblesse connue :** 38 injections de prompt sur 61 ne sont pas repérées. Piste : un second avis par un modèle, pour les textes douteux.
+
 ## Phase 10 – Interface : `COMPLETED`
 
 | Tâche du cahier des charges | État | Où |
@@ -129,7 +147,7 @@ Validée le 2026-12-24.
 | 8. Tests | fait | `tests/unit/test_security_engine.py`, `tests/evaluation/` |
 | 9. Limites de détection | fait | [SECURITY_DESIGN §5](SECURITY_DESIGN.md#limites-de-détection), [TESTING](TESTING.md) |
 
-**Reste ouvert :** Promptfoo et NeMo Guardrails (Phase 11).
+**Reporté puis fait en Phase 11 :** Promptfoo et NeMo Guardrails.
 
 ## Phase 3 – Gateway : `COMPLETED`
 
@@ -223,3 +241,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | L'utilisateur autorise à enchaîner les phases 9 à 12 : « Je valide continue jusqu'à la fin de projet » |
 | 2026-12-26 | Phase 9 faite dans MCP Sentinel et Splunk, sans Shuffle, pour garder Splunk allumé sans dépense |
 | 2026-12-26 | Phase 10 faite : console web avec comptes et rôles, neuf pages sur les données du laboratoire |
+| 2026-12-26 | Phase 11 faite : mesures refaites par une commande, une fuite trouvée et corrigée, [rapport de validation](VALIDATION.md) |

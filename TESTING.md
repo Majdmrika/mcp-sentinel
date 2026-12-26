@@ -9,12 +9,32 @@
 | Qualité de la détection | `wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh` | 20 s |
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
 | Splunk : règles, droits, attaques, tableaux de bord | `wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh` | 4 min, Splunk démarré |
+| Fausses alertes, attaques manquées, délai de blocage | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh campaign` | 8 min, Splunk démarré |
+| Délai de détection | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh delays` | 15 min, Splunk démarré |
+| Agent IA attaqué, sans puis avec MCP Sentinel | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh agent` | 12 min, Splunk démarré |
+| Comparaison avec NeMo Guardrails | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh guardrails` | 5 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
 | Interface | `npm --prefix frontend run check` | 10 s |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Résultats de la Phase 11 (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Tests unitaires et de sécurité | 724 réussis |
+| Tests d'intégration | 213 réussis |
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, recherches de la console dans Splunk | 39 réussis |
+| De bout en bout : attaques, incidents, automatisation, tableaux de bord | 38 réussis |
+| Interface | 20 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : rapport de validation complet.** [VALIDATION.md](VALIDATION.md) donne les fausses alertes, les attaques manquées, les délais et les défauts corrigés.
+
+**La fuite par la recherche**, trouvée pendant cette phase, a ses tests : agent sans droit, personne sans droit, session exposée à un contenu piégé, résultat impossible à identifier, réponse mal formée, OPA en panne. ATT-03 la rejoue à travers toute la chaîne.
 
 ## Résultats de la Phase 10 (2026-12-26)
 

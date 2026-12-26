@@ -2,6 +2,15 @@
 
 ## [Non publié]
 
+### Phase 11 – Validation (2026-12-26)
+
+- [Rapport de validation](VALIDATION.md) : fausses alertes, attaques manquées, délais de blocage et de détection, agent IA attaqué avec et sans MCP Sentinel, comparaison avec NeMo Guardrails.
+- `scripts/validate.sh` refait ces mesures dans une pile jetable.
+- **Corrigé : une recherche pouvait rendre des extraits de documents que l'agent n'a pas le droit de lire.** Ses résultats sont désormais triés selon les droits de l'agent. Nouveaux champs `returned_resources` et `withheld_resources`.
+- Un nom de fichier avec une espace ou un accent reste refusé, sous un motif à part (`invalid_resource_name`), et ne lève plus d'alerte.
+- Le journal de la passerelle dit pourquoi elle refuse tout, par exemple des règles d'accès qui attendent un accord.
+- Une revendication de droits est reconnue sous plus de noms d'arguments, comme `approval_id` ou `bypass_policy`.
+
 ### Phase 10 – Interface (2026-12-26)
 
 - Console web sur `127.0.0.1:8200`, neuf pages alimentées par PostgreSQL et Splunk : alertes, incidents, événements, agents et serveurs, renseignement, règles d'accès, Splunk, rapports.

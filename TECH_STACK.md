@@ -39,14 +39,14 @@
 | pytest / mypy / ruff | 9.2.0 / 2.4.1 / 0.17.7 | avec `pytest-asyncio` 1.5.0 |
 | Presidio | 2.2.366 | Utilisé sans modèle de langue : clés de contrôle et formats seulement (ADR-27) |
 | PydanticAI (`slim`) | 2.81.0 | Agent de laboratoire |
-| NeMo Guardrails | 0.25.0 | Python 3.11 à 3.13 ; agent de laboratoire |
+| NeMo Guardrails | 0.25.0 | Comparaison seulement, dans son propre environnement Python ; statistiques d'utilisation coupées |
 | Open Policy Agent | 1.23.3, image `static` | Syntaxe Rego v1 (`if`, `contains`). 32 Mo de mémoire en service. Apache 2.0 |
 | PostgreSQL | 18.7 | La 19.0 est disponible ; la 18 est retenue par prudence |
 | Splunk Enterprise | image `splunk/splunk:10.6.2.5` | Installé, épinglé par empreinte. Repli : 10.4.6. Image compressée de 2,16 Go |
 | Ollama | 0.40.22 | Conteneur Docker. La carte graphique passe par `/dev/dxg`, sans NVIDIA Container Toolkit |
 | Modèle de l'agent | `granite4.1:3b` | 2,1 Go, Apache 2.0, outils et français pris en charge. Tient à 87 % sur la carte graphique |
 | Semgrep / Gitleaks | 1.189.0 / 8.30.1 | Semgrep en environnement isolé ; Windows natif encore en bêta |
-| Promptfoo | 0.128.0 | Compatible avec Node 24.22 |
+| Promptfoo | 0.128.0 | Image officielle, exécutée sans réseau ; juge les réponses de l'agent de démonstration |
 
 ### Interface
 

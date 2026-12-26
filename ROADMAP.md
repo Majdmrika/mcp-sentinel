@@ -58,7 +58,7 @@ Les tâches du cahier des charges s'appliquent. Ne figurent ici que les précisi
 ### Phase 4 – Security Engine
 
 - Sept modules, corpus étiqueté avec partie réservée, limites documentées.
-- Reporté en Phase 11 : Promptfoo, pour attaquer l'agent de démonstration ; NeMo Guardrails, en complément côté agent, à comparer au moteur.
+- Fait en Phase 11 : Promptfoo, pour juger l'agent de démonstration attaqué ; NeMo Guardrails, comparé au moteur.
 
 **Preuve :** tests positifs et négatifs par détecteur ; mesures reproductibles par une commande.
 
@@ -101,7 +101,8 @@ Démarches à votre charge au début de la phase : compte Splunk, acceptation du
 
 ### Phases 11 et 12
 
-- Rapport de validation avec mesures brutes ; analyse des secrets sur tout l'historique Git avant publication.
+- Phase 11 : [rapport de validation](VALIDATION.md), avec les défauts trouvés et corrigés.
+- Phase 12 : analyse des secrets sur tout l'historique Git avant publication.
 
 ## 3. Points d'arrêt
 

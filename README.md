@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 10 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 11 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -111,6 +111,16 @@ wsl -d Ubuntu-24.04 -- docker compose run --rm admin refuse --by VotreNom --reas
 
 L'accord vaut 15 minutes et une seule fois ; l'agent doit refaire exactement le même appel.
 
+### La passerelle est « unhealthy » ou refuse tout
+
+C'est voulu tant qu'une condition manque. Le journal dit laquelle :
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose logs gateway
+```
+
+Le plus souvent, les règles d'accès attendent votre accord : page « Règles d'accès » de la console. La passerelle s'ouvre dans les secondes qui suivent, sans redémarrage.
+
 ### Modifier les règles d'accès
 
 Droits : [policies/rego/mcp_sentinel/rights/data.yaml](policies/rego/mcp_sentinel/rights/data.yaml). Après une modification, la passerelle refuse tout jusqu'à votre approbation.
@@ -172,6 +182,7 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [ROADMAP.md](ROADMAP.md) | Phases et preuves attendues |
 | [RISKS.md](RISKS.md) | Registre des risques |
 | [TESTING.md](TESTING.md) | Tests et résultats |
+| [VALIDATION.md](VALIDATION.md) | Rapport de validation : ce qui est arrêté, ce qui passe, en combien de temps |
 | [CHANGELOG.md](CHANGELOG.md) | Changements |
 | [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md) | Installer, consulter et dépanner Splunk |
 | [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) | Traiter un incident, de l'alerte à la clôture |
