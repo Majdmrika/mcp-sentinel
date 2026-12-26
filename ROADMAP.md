@@ -15,7 +15,7 @@
 | 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 6 | Splunk SIEM | `COMPLETED` (validée le 2026-12-25) | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `COMPLETED` | 7 | 6 |
-| 8 | Incident Response | `TESTING` (à valider) | 7 | 6 |
+| 8 | Incident Response | `COMPLETED` | 7 | 6 |
 | 9 | Automatisation | `NOT_STARTED` | 8 | 8 |
 | 10 | Interface React | `NOT_STARTED` | 8 | 6 au minimum ; 7 et 8 pour les pages CTI et incidents |
 | 11 | Validation finale | `NOT_STARTED` | 9 | toutes |

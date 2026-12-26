@@ -1,8 +1,8 @@
 # MCP Sentinel – Progression
 
-## Phase 8 – Incident Response : `TESTING`
+## Phase 8 – Incident Response : `COMPLETED`
 
-En attente de votre validation. Faite dans MCP Sentinel et Splunk, sans TheHive ni Cortex, selon votre choix ([ADR-42](ARCHITECTURE.md)).
+Validée le 2026-12-26. Faite dans MCP Sentinel et Splunk, sans TheHive ni Cortex, selon votre choix ([ADR-42](ARCHITECTURE.md)).
 
 | Tâche du cahier des charges | État | Où |
 |---|---|---|
@@ -181,3 +181,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 7 validée par l'utilisateur. Phase 8 non commencée : elle attend le choix du suivi des incidents ([R-01](RISKS.md)) |
 | 2026-12-26 | Choix de l'utilisateur pour la Phase 8 : suivre les incidents dans MCP Sentinel et Splunk, sans TheHive ni Cortex |
 | 2026-12-26 | Phase 8 faite : incidents ouverts par les alertes graves, clos par une commande d'analyste |
+| 2026-12-26 | Phase 8 validée par l'utilisateur. Phase 9 non commencée : elle attend le choix de l'automatisation ([R-01](RISKS.md)) |
