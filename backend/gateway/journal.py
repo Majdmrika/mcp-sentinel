@@ -6,7 +6,8 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import case, func, insert, or_, select, text, update
+from sqlalchemy import Text, all_, case, cast, func, insert, or_, select, text, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -42,7 +43,7 @@ class Activity:
     risk_score: int = 0
     tool: str | None = None
     refused_target: str | None = None
-    sensitive_resource: str | None = None
+    sensitive_resources: frozenset[str] = frozenset()
     exposed: bool = False
 
 
@@ -178,11 +179,16 @@ def _changes(activity: Activity) -> dict[Any, Any]:
     for column, value in (
         (AgentSession.tools, activity.tool),
         (AgentSession.refused_targets, activity.refused_target),
-        (AgentSession.sensitive_resources, activity.sensitive_resource),
     ):
         if value is not None:
             unchanged = or_(column.contains([value]), func.cardinality(column) >= MAX_LISTED)
             changes[column] = case((unchanged, column), else_=func.array_append(column, value))
+    if activity.sensitive_resources:
+        column = AgentSession.sensitive_resources
+        read = func.unnest(cast(sorted(activity.sensitive_resources), ARRAY(Text))).column_valued()
+        added = func.array(select(read).where(read != all_(column)).scalar_subquery())
+        full = func.cardinality(column) >= MAX_LISTED
+        changes[column] = case((full, column), else_=func.array_cat(column, added))
     if activity.exposed:
         changes[AgentSession.exposed_at] = func.coalesce(AgentSession.exposed_at, func.now())
     return changes

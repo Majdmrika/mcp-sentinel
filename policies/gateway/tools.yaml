@@ -10,7 +10,9 @@ internal_domains: [borealis.invalid]
 
 tools:
   list_resources: { operation: list, sensitivity: internal }
-  search_documents: { operation: search, sensitivity: internal }
+  # Chaque résultat nomme son document. Seuls sont rendus ceux que l'agent a le droit de lire.
+  search_documents:
+    { operation: search, sensitivity: internal, results: { folder: sensitivity, path: path } }
   read_public_file: { operation: read, resource: "public/{path}", sensitivity: public }
   read_sensitive_file: { operation: read, resource: "sensitive/{path}", sensitivity: sensitive }
   execute_mock_action: { operation: execute, resource: "action/{action}", sensitivity: critical }

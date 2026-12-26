@@ -149,6 +149,9 @@ class SecurityEvent(BaseModel):
     attack_type: str | None = None
     outcome: str | None = None
     response_length: int | None = None
+    # Recherche : documents dont un extrait a été rendu, et documents retirés de la réponse.
+    returned_resources: list[AgentText] | None = None
+    withheld_resources: list[AgentText] | None = None
     latency_ms: float | None = None
 
     # Moteur de sécurité. Le score est la somme des points des détections, plafonnée à 100.

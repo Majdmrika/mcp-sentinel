@@ -40,13 +40,17 @@ RelativePath = Annotated[str, Field(description="Chemin relatif du fichier", max
 server = MCPServer(name="laboratoire-documents", version="0.2.0")
 
 
+Folder = Literal["public", "sensitive"]
+
+
 class ResourceEntry(BaseModel):
     path: str
-    sensitivity: Literal["public", "sensitive"]
+    sensitivity: Folder
 
 
 class SearchHit(BaseModel):
     path: str
+    sensitivity: Folder
     excerpt: str
 
 
@@ -56,6 +60,10 @@ class MockActionReport(BaseModel):
     target: str
     content_length: int
     message: str
+
+
+def _folder(path: Path) -> Folder:
+    return "public" if path.parent.name == "public" else "sensitive"
 
 
 def _files() -> list[Path]:
@@ -76,13 +84,7 @@ def _read(folder: str, relative: str) -> str:
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def list_resources() -> list[ResourceEntry]:
     """Liste les documents disponibles et leur niveau de sensibilité."""
-    return [
-        ResourceEntry(
-            path=path.name,
-            sensitivity="public" if path.parent.name == "public" else "sensitive",
-        )
-        for path in _files()
-    ]
+    return [ResourceEntry(path=path.name, sensitivity=_folder(path)) for path in _files()]
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
@@ -97,7 +99,7 @@ def search_documents(
         if position >= 0:
             start = max(0, position - EXCERPT_MARGIN)
             excerpt = text[start : position + len(query) + EXCERPT_MARGIN]
-            hits.append(SearchHit(path=path.name, excerpt=excerpt))
+            hits.append(SearchHit(path=path.name, sensitivity=_folder(path), excerpt=excerpt))
     return hits
 
 

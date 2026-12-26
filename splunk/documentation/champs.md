@@ -58,6 +58,8 @@ Deux tests gardent cette page exacte : l'un la compare au code, l'autre aux cham
 | `approval_id` | Demande d'approbation concernée |
 | `outcome` | Exécution : `success`, `tool_error`, `withheld` (réponse retenue), `inspection_failed`, `timeout`, `upstream_error`. Liste d'outils et renvoi d'événements : nombre d'éléments |
 | `response_length` | Taille de la réponse, en caractères |
+| `returned_resources` | Recherche : documents dont un extrait a été rendu à l'agent |
+| `withheld_resources` | Recherche : documents trouvés mais retirés, car l'agent n'a pas le droit de les lire. Il n'en est pas informé |
 | `latency_ms` | Durée de l'appel au serveur MCP, inspection comprise, en millisecondes |
 | `http_status`, `error_code` | Codes HTTP et MCP rendus lors d'un refus à la porte d'entrée |
 

@@ -219,7 +219,7 @@
       }
     },
     {
-      "fingerprint": "1db46c1426432354a6517557fd60bc0b6b6e3def6e002da78634eb957563b3ab",
+      "fingerprint": "cccd7497af1450ff544890a51940b87ad625427be58719f4e7f24466230041c8",
       "definition": {
         "name": "search_documents",
         "description": "Cherche un texte dans les documents et renvoie un extrait par document trouvé.",
@@ -247,6 +247,14 @@
                   "title": "Path",
                   "type": "string"
                 },
+                "sensitivity": {
+                  "enum": [
+                    "public",
+                    "sensitive"
+                  ],
+                  "title": "Sensitivity",
+                  "type": "string"
+                },
                 "excerpt": {
                   "title": "Excerpt",
                   "type": "string"
@@ -254,6 +262,7 @@
               },
               "required": [
                 "path",
+                "sensitivity",
                 "excerpt"
               ],
               "title": "SearchHit",

@@ -75,7 +75,7 @@ Du contrôle le moins coûteux au plus coûteux ; le premier refus arrête tout.
 | 12 | Écriture durable de la décision | refus | 3 |
 | 13 | Exécution par le serveur MCP, 10 s au plus | erreur journalisée, sans détail pour l'agent | 3 |
 | 14 | Réponse limitée au texte et à 200 000 caractères | réponse retenue | 3 |
-| 15 | Inspection de la réponse : secrets et données personnelles masqués, passages suspects retirés | réponse retenue | 4 |
+| 15 | Inspection de la réponse : secrets et données personnelles masqués, passages suspects retirés. Résultats d'une recherche triés : seuls restent les documents que l'agent pourrait lire lui-même | réponse retenue | 4, 11 |
 | 16 | Écriture durable du résultat, puis réponse à l'agent | réponse retenue | 3 |
 
 Code : `backend/gateway/guard.py` (1 et 2), `service.py` (4 à 16), `inventory.py`, `catalog.py`, `approvals.py`, `journal.py`. OPA : `backend/policy_engine/opa.py` et `policies/rego/`. Étapes 10 et 15 : `backend/security_engine/`.
@@ -162,6 +162,7 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-52 | Approuver des règles et lever une quarantaine demandent le rôle `admin` ; approuver des règles redemande aussi le mot de passe | Ce sont les deux gestes qui rouvrent un accès. Une session laissée ouverte ne suffit pas à changer les règles |
 | ADR-53 | La console et les commandes appellent les mêmes fonctions (`backend/services`) | Mêmes refus, même journal, quel que soit le chemin |
 | ADR-54 | Ni React Router, ni TanStack Query, ni Recharts | Neuf pages, des lectures simples et deux formes de graphique : environ 300 lignes suffisent, sans dépendance de plus à surveiller |
+| ADR-55 | Une recherche ne rend que les documents que l'agent pourrait lire lui-même, selon les mêmes règles d'OPA | Le droit de chercher ne doit pas devenir le droit de tout lire. Les autres documents sont retirés sans le dire à l'agent : le lui dire révélerait qu'ils contiennent le mot cherché |
 
 ## 5. Sessions et corrélation
 

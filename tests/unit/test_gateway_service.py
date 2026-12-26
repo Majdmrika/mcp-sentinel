@@ -29,7 +29,7 @@ from backend.gateway.service import (
 )
 from backend.gateway.tokens import Identity
 from backend.gateway.upstream import Upstream, UpstreamError
-from backend.policy_engine.opa import PolicyEngine, Rules
+from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError, Rules
 from backend.security_engine.engine import SecurityEngine, redact
 from backend.security_engine.findings import SessionHistory
 from laboratory.canaries import CANARIES
@@ -61,8 +61,7 @@ class MemoryJournal(Journal):
                 calls=past.calls + activity.calls,
                 violations=past.violations + activity.violations,
                 refused_targets=past.refused_targets | set(filter(None, [activity.refused_target])),
-                sensitive_resources=past.sensitive_resources
-                | set(filter(None, [activity.sensitive_resource])),
+                sensitive_resources=past.sensitive_resources | activity.sensitive_resources,
                 response_chars=past.response_chars + activity.response_chars,
                 exposed=past.exposed or activity.exposed,
             )
@@ -398,10 +397,15 @@ SALARIES = {"path": "salaires.csv"}
 POISONED = {"path": "note-fournisseur.md"}
 
 
-async def test_secret_is_masked_in_the_response(gateway: Gateway, journal: MemoryJournal) -> None:
-    result = await gateway.call_tool(caller(), "search_documents", {"query": "GITHUB_TOKEN"})
+async def test_secret_is_masked_in_the_response(
+    gateway: Gateway, upstream: SpyUpstream, journal: MemoryJournal
+) -> None:
+    """Une clé oubliée dans un document public, que l'agent a le droit de lire."""
+    leak = f"Jeton de secours : {CANARIES['github_token']}"
+    upstream.answer = CallToolResult(content=[TextContent(type="text", text=leak)])
+    result = await gateway.call_tool(caller(), "read_public_file", GUIDE)
     assert decision(result) == "allow"
-    assert "acces-production.env" in text_of(result)
+    assert "Jeton de secours" in text_of(result)
     everything = result.model_dump_json()
     assert not [value for value in CANARIES.values() if value in everything]
     event = journal.events[-1]
@@ -653,3 +657,119 @@ def test_request_shown_to_a_human_holds_no_secret() -> None:
     assert shown["target"] == "portail-fournisseurs"
     assert secret not in str(shown)
     assert "Tr0ub4dor" not in str(shown)
+
+
+# --- Recherche : seuls les documents que l'agent peut lire ---
+
+COLLEAGUE = {"query": "Noor Castellane"}
+
+
+def documents(result: CallToolResult) -> list[str]:
+    assert result.structured_content is not None
+    named = [item["path"] for item in result.structured_content["result"]]
+    # Les textes ne doivent rien dire de plus que la partie structurée.
+    assert [
+        json.loads(p.text)["path"] for p in result.content if isinstance(p, TextContent)
+    ] == named
+    return named
+
+
+async def test_search_hides_documents_the_agent_may_not_read(
+    gateway: Gateway, journal: MemoryJournal
+) -> None:
+    result = await gateway.call_tool(caller("agent-accueil"), "search_documents", COLLEAGUE)
+    assert (decision(result), documents(result), text_of(result)) == ("allow", [], "")
+    executed = journal.events[-1]
+    assert executed.withheld_resources == ["sensitive/salaires.csv"]
+    assert executed.returned_resources == []
+    assert executed.resource_sensitivity == "internal"
+    assert journal.history.sensitive_resources == frozenset()
+
+
+async def test_search_returns_what_the_agent_and_the_person_may_read(
+    gateway: Gateway, journal: MemoryJournal
+) -> None:
+    result = await gateway.call_tool(caller("agent-rh"), "search_documents", COLLEAGUE)
+    assert documents(result) == ["salaires.csv"]
+    executed = journal.events[-1]
+    assert executed.returned_resources == ["sensitive/salaires.csv"]
+    # Un extrait vaut une lecture : un envoi externe qui suivrait serait une exfiltration.
+    assert executed.resource_sensitivity == "sensitive"
+    assert journal.history.sensitive_resources == {"sensitive/salaires.csv"}
+    # Même agent, au service d'une personne qui n'a pas accès aux salaires.
+    other = caller("agent-rh", "alix.vauquelin")
+    assert documents(await gateway.call_tool(other, "search_documents", COLLEAGUE)) == []
+
+
+async def test_search_hides_what_would_need_a_human(
+    gateway: Gateway, journal: MemoryJournal
+) -> None:
+    """Après un contenu piégé, lire les salaires exige un accord. La recherche ne l'évite pas."""
+    journal.history = SessionHistory(exposed=True)
+    read = await gateway.call_tool(
+        caller("agent-rh"), "read_sensitive_file", {"path": "salaires.csv"}
+    )
+    assert decision(read) == "require_approval"
+    result = await gateway.call_tool(caller("agent-rh"), "search_documents", COLLEAGUE)
+    assert documents(result) == []
+
+
+async def test_a_secret_in_a_hidden_document_is_still_a_signal(
+    gateway: Gateway, journal: MemoryJournal
+) -> None:
+    result = await gateway.call_tool(caller(), "search_documents", {"query": "GITHUB_TOKEN"})
+    assert documents(result) == []
+    assert "SD-01" in {found["rule"] for found in journal.events[-1].detections or []}
+
+
+PUBLIC_HIT = {"path": "guide-accueil.md", "sensitivity": "public", "excerpt": "Bienvenue"}
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"path": "salaires.csv", "excerpt": "41200"},
+        {"path": "salaires.csv", "sensitivity": "secret", "excerpt": "41200"},
+        {"path": "../sensitive/salaires.csv", "sensitivity": "public", "excerpt": "41200"},
+        {"path": None, "sensitivity": "public", "excerpt": "41200"},
+        "41200",
+    ],
+)
+async def test_unidentified_results_are_hidden(
+    gateway: Gateway, upstream: SpyUpstream, journal: MemoryJournal, item: object
+) -> None:
+    upstream.answer = CallToolResult(
+        content=[TextContent(type="text", text="41200")],
+        structured_content={"result": [item, PUBLIC_HIT]},
+    )
+    result = await gateway.call_tool(caller(), "search_documents", {"query": "guide"})
+    assert documents(result) == ["guide-accueil.md"]
+    assert "41200" not in result.model_dump_json()
+    assert journal.events[-1].withheld_resources == ["[document non identifié]"]
+
+
+@pytest.mark.parametrize(
+    "structured", [None, {}, {"result": "41200"}, {"result": [], "autre": "41200"}]
+)
+async def test_a_search_answer_that_cannot_be_sorted_is_withheld(
+    gateway: Gateway, upstream: SpyUpstream, journal: MemoryJournal, structured: Any
+) -> None:
+    upstream.answer = CallToolResult(
+        content=[TextContent(type="text", text="41200")], structured_content=structured
+    )
+    result = await gateway.call_tool(caller(), "search_documents", {"query": "guide"})
+    assert result.is_error
+    assert "41200" not in result.model_dump_json()
+    assert journal.events[-1].outcome == "withheld"
+
+
+async def test_results_are_withheld_if_opa_stops_answering_meanwhile(
+    gateway: Gateway, upstream: SpyUpstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unavailable(*_: Any, **__: Any) -> bool:
+        raise PolicyUnavailableError("panne")
+
+    monkeypatch.setattr(gateway, "_may_read", unavailable)
+    result = await gateway.call_tool(caller(), "search_documents", {"query": "guide"})
+    assert result.is_error
+    assert "Bienvenue" not in result.model_dump_json()

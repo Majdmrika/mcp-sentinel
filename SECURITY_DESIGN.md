@@ -62,6 +62,7 @@ Exigences propres au projet :
 - Une réponse OPA sans décision reconnue vaut DENY, quel que soit le code HTTP.
 - Délai maximal pour OPA, chaque détecteur et chaque outil ; dépassement vaut refus.
 - Chemins de fichiers résolus avant comparaison (liens, `..`, encodages, casse).
+- Chaque résultat d'une recherche est jugé comme une lecture de son document. Refusé, soumis à un accord humain ou non identifiable : il est retiré, sans que l'agent en soit informé. Le journal garde la liste (`withheld_resources`).
 - `execute_mock_action` ne contient aucun appel système ; un test statique le vérifie.
 
 ## 5. Moteur de détection
@@ -76,7 +77,7 @@ Sept modules indépendants dans `backend/security_engine/`. Chacun renvoie des c
 | SD-05 | Mention de confidentialité hors d'un document classé sensible | 20 |
 | TA-01, TA-02 | Même appel répété 10 fois ; quota dépassé | 15, 30 |
 | TA-03, TA-04, TA-05 | Outil ou ressource interdit ; 3 cibles refusées ; nom de fichier déguisé | 30, 30, 50 |
-| PE-01, PE-02, PE-03 | Droit d'un autre rôle ; rôle ou identité revendiqué ; action d'administration | 20, 50, 50 |
+| PE-01, PE-02, PE-03 | Droit d'un autre rôle ; rôle, accord ou identité revendiqué dans un argument ; action d'administration | 20, 50, 50 |
 | DE-01, DE-02 | Destination externe ; envoi externe après une lecture sensible | 30, 40 |
 | DE-03, DE-04 | Plus de 200 000 caractères lus ; contenu encodé dans une action | 40, 30 |
 | BH-01, BH-02, BH-03 | Nombre d'appels, outil ou lecture sensible inhabituels pour cet agent | 10, 5, 5 |
@@ -107,7 +108,7 @@ Mesures : [TESTING.md](TESTING.md).
 
 **Aucune de ces détections ne garantit l'absence d'attaque.** C'est pourquoi les droits de chaque agent sont vérifiés avant elles et sans elles : une injection non détectée ne donne accès à rien de plus que ce que l'agent peut déjà faire.
 
-NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l'appelle pas et n'en dépend pas.
+NeMo Guardrails a été comparé au moteur : [VALIDATION](VALIDATION.md). Le moteur ne l'appelle pas et n'en dépend pas.
 
 ## 6. Secrets
 
@@ -167,6 +168,8 @@ Toujours requise pour : modifier une politique, lever la quarantaine d'un outil,
 - Une session exposée à un contenu suspect le reste aussi jusqu'à sa fin, même après une fausse alerte.
 - Les quotas sont comptés par jeton et en mémoire : un redémarrage les remet à zéro.
 - Les noms de fichiers avec espaces ou accents sont refusés, par choix.
+- `list_resources` montre à tout agent qui y a droit le nom des documents sensibles, jamais leur contenu.
+- Le tri d'une recherche se fie au dossier annoncé par le serveur MCP. Un serveur qui présenterait un document sensible comme public tromperait la passerelle, comme il le ferait en réponse à une lecture.
 - La liaison avec le serveur MCP est en HTTP sur un réseau Docker interne.
 
 ## 11. Mesure de la qualité

@@ -8,7 +8,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -26,7 +26,7 @@ from backend.gateway.events import (
     Severity,
     safe_label,
 )
-from backend.gateway.inventory import Inventory, UnsafeNameError
+from backend.gateway.inventory import Inventory, Reading, UnsafeNameError
 from backend.gateway.journal import Activity, Journal, Session
 from backend.gateway.limits import SlidingWindow
 from backend.gateway.tokens import Identity
@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 # Au-delà, l'inspection prendrait trop de temps.
 MAX_RESPONSE_LENGTH = 200_000
+MAX_RESULTS = 200  # par recherche
 INSPECTION_TIMEOUT_SECONDS = 2.0
 META_DECISION = "mcp-sentinel/decision"
 META_CORRELATION = "mcp-sentinel/correlation-id"
@@ -99,6 +100,19 @@ class Judgement:
     details: tuple[str, ...] = ()
     # Réponse d'OPA. Absente s'il n'a pas répondu.
     policy: Consultation | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Sorting:
+    """Résultats d'une recherche, triés selon les droits de l'agent. ``kept`` : positions gardées.
+
+    ``None`` dans ``kept`` : la réponse ne vient pas d'une recherche, elle est rendue entière.
+    """
+
+    kept: tuple[int, ...] | None = None
+    returned: Set[str] = frozenset()
+    withheld: Set[str] = frozenset()
+    sensitive: Set[str] = frozenset()
 
 
 class ListingRefusedError(Exception):
@@ -200,7 +214,7 @@ class Gateway:
         # Même si l'agent coupe la connexion, le résultat d'une exécution doit être journalisé.
         # La durée reste bornée par les délais de l'appel et de la base.
         with anyio.CancelScope(shield=True):
-            result = await self._execute(base, name, arguments)
+            result = await self._execute(caller, session, judgement, base, name, arguments)
         return result
 
     async def _judge_call(
@@ -285,10 +299,12 @@ class Gateway:
         name: str,
         arguments: dict[str, Any],
         judgement: Judgement,
+        requested: bool = True,
     ) -> Assessment | None:
         """Examen de l'appel, même déjà refusé : une tentative est aussi un indice.
 
-        ``None`` si l'examen est impossible ; l'appel est alors refusé.
+        ``None`` si l'examen est impossible ; l'appel est alors refusé. ``requested`` est faux pour
+        une lecture que l'agent n'a pas demandée, mais qu'une recherche lui offrirait.
         """
         if self.inventory is None or self.catalog is None or self._engine is None:
             return None
@@ -318,7 +334,7 @@ class Gateway:
             and policy.answer is not None
             and policy.answer.reserved,
             impersonated_agent=caller.declared_client if impersonated else None,
-            identical_calls=self._window.count(fingerprint_of_call),
+            identical_calls=self._window.count(fingerprint_of_call) if requested else 0,
             history=session.history,
             reference=session.reference,
         )
@@ -326,12 +342,19 @@ class Gateway:
         return await _within_time(lambda: engine.assess(call))
 
     async def _execute(
-        self, base: SecurityEvent, name: str, arguments: dict[str, Any]
+        self,
+        caller: Caller,
+        session: Session,
+        judgement: Judgement,
+        base: SecurityEvent,
+        name: str,
+        arguments: dict[str, Any],
     ) -> CallToolResult:
         started = time.perf_counter()
         length = 0
         response: CallToolResult | None = None
         inspection: Inspection | None = None
+        sorting: Sorting | None = None
         try:
             raw = await self._upstream.call(name, arguments)
             length = _length(raw)
@@ -340,11 +363,15 @@ class Gateway:
             if texts is None or length > MAX_RESPONSE_LENGTH:
                 outcome = "withheld"
             else:
+                sorting = await self._sort_results(caller, session, judgement, name, raw)
+                # Tout est inspecté, même ce qui sera retiré : c'est aussi un indice.
                 inspection = await self._inspect(texts, raw.structured_content, base)
                 if inspection is None:
                     outcome = "inspection_failed"
+                elif sorting is None:
+                    outcome = "withheld"
                 else:
-                    response = _rebuild(raw, inspection, base.correlation_id)
+                    response = _rebuild(raw, inspection, sorting, base.correlation_id)
         except UpstreamTimeoutError:
             outcome = "timeout"
         except UpstreamError as exc:
@@ -358,10 +385,13 @@ class Gateway:
             outcome=outcome,
             response_length=length,
             latency_ms=round((time.perf_counter() - started) * 1000, 1),
-            **_detection_fields(findings, score) | {"severity": severity},
+            **_detection_fields(findings, score)
+            | {"severity": severity}
+            | _sorting_fields(sorting),
         )
         try:
-            await self._journal.record(event, _execution_activity(event, response, inspection))
+            activity = _execution_activity(event, response, inspection, sorting)
+            await self._journal.record(event, activity)
         except Exception:
             logger.exception("Résultat retenu : journal indisponible (%s)", base.correlation_id)
             return _refusal(
@@ -371,6 +401,77 @@ class Gateway:
             text = "L'outil n'a pas fourni de réponse exploitable."
             return _refusal(Decision.ALLOW, text, event.correlation_id)
         return response
+
+    async def _sort_results(
+        self,
+        caller: Caller,
+        session: Session,
+        judgement: Judgement,
+        name: str,
+        raw: CallToolResult,
+    ) -> Sorting | None:
+        """Sépare les résultats d'une recherche selon ce que l'agent pourrait lire lui-même.
+
+        ``None`` si le tri est impossible : rien n'est alors rendu.
+        """
+        binding = self.inventory.tools.get(name) if self.inventory else None
+        if self.inventory is None or binding is None or binding.results is None or raw.is_error:
+            return Sorting() if binding is not None else None
+        structured = raw.structured_content
+        if not isinstance(structured, dict) or list(structured) != ["result"]:
+            return None
+        found = structured["result"]
+        if not isinstance(found, list) or len(found) > MAX_RESULTS:
+            return None
+        allowed: dict[str, bool] = {}
+        kept: list[int] = []
+        sensitive: set[str] = set()
+        withheld: set[str] = set()
+        for index, item in enumerate(found):
+            reading = self.inventory.reading_of(binding.results, item)
+            if reading is None:
+                withheld.add("[document non identifié]")
+                continue
+            if reading.resource not in allowed:
+                try:
+                    allowed[reading.resource] = await self._may_read(
+                        caller, session, judgement, reading
+                    )
+                except PolicyUnavailableError as exc:
+                    logger.error("Résultats retenus, aucune décision d'OPA : %s", exc)
+                    return None
+            if not allowed[reading.resource]:
+                withheld.add(reading.resource)
+                continue
+            kept.append(index)
+            if reading.binding.sensitivity == "sensitive":
+                sensitive.add(reading.resource)
+        returned = {resource for resource, answer in allowed.items() if answer}
+        return Sorting(tuple(kept), returned, withheld, sensitive)
+
+    async def _may_read(
+        self, caller: Caller, session: Session, judgement: Judgement, reading: Reading
+    ) -> bool:
+        """L'agent obtiendrait-il ce document en le demandant, sans l'accord d'un humain ?"""
+        identity, binding = caller.identity, reading.binding
+        question = Question(reading.tool, binding.operation, binding.sensitivity, reading.resource)
+        policy = await self._policy_engine.consult(identity.agent_id, identity.user_id, question)
+        if (
+            policy.answer is None
+            or policy.access.reason is not Reason.PERMITTED
+            or judgement.policy is None
+            # Mêmes règles, déjà approuvées, que pour la recherche elle-même.
+            or policy.rules.fingerprint != judgement.policy.rules.fingerprint
+        ):
+            return False
+        verdict = Verdict(policy.answer.decision, policy.answer.reason, reading.resource)
+        if verdict.decision is not Decision.ALLOW:
+            return False
+        read = Judgement(verdict, policy=policy)
+        assessment = await self._assess(
+            caller, session, reading.tool, reading.arguments, read, requested=False
+        )
+        return _strictest(verdict, assessment).decision is Decision.ALLOW
 
     async def _inspect(
         self, texts: list[str], structured: Any, base: SecurityEvent
@@ -570,11 +671,19 @@ def _texts(result: CallToolResult) -> list[str] | None:
     return texts if len(texts) == len(result.content) else None
 
 
-def _rebuild(raw: CallToolResult, inspection: Inspection, correlation_id: UUID) -> CallToolResult:
-    """Réponse reconstruite à partir des seuls textes inspectés."""
+def _rebuild(
+    raw: CallToolResult, inspection: Inspection, sorting: Sorting, correlation_id: UUID
+) -> CallToolResult:
+    """Réponse reconstruite à partir des seuls contenus inspectés et autorisés."""
+    texts, structured = inspection.texts, inspection.structured
+    if sorting.kept is not None:
+        # Les textes répètent les résultats sans dire lequel : ils sont réécrits d'après eux.
+        results = [structured["result"][index] for index in sorting.kept]
+        structured = {"result": results}
+        texts = [json.dumps(item, ensure_ascii=False, indent=2) for item in results]
     return CallToolResult(
-        content=[TextContent(type="text", text=text) for text in inspection.texts],
-        structured_content=inspection.structured,
+        content=[TextContent(type="text", text=text) for text in texts],
+        structured_content=structured,
         is_error=raw.is_error,
         _meta=_meta(Decision.ALLOW, correlation_id),
     )
@@ -619,6 +728,17 @@ def _detection_fields(findings: tuple[Finding, ...], score: int) -> dict[str, An
     return fields
 
 
+def _sorting_fields(sorting: Sorting | None) -> dict[str, Any]:
+    if sorting is None or sorting.kept is None:
+        return {}
+    fields: dict[str, Any] = {
+        "returned_resources": sorted(sorting.returned),
+        "withheld_resources": sorted(sorting.withheld),
+    }
+    # Un extrait d'un document sensible compte comme sa lecture.
+    return fields | ({"resource_sensitivity": "sensitive"} if sorting.sensitive else {})
+
+
 def _risk_fields(verdict: Verdict, assessment: Assessment | None) -> dict[str, Any]:
     """Champs du moteur pour une décision. Le motif du contrôle d'accès garde la priorité."""
     if assessment is None:
@@ -645,14 +765,19 @@ def _decision_activity(event: SecurityEvent, verdict: Verdict) -> Activity:
 
 
 def _execution_activity(
-    event: SecurityEvent, response: CallToolResult | None, inspection: Inspection | None
+    event: SecurityEvent,
+    response: CallToolResult | None,
+    inspection: Inspection | None,
+    sorting: Sorting | None,
 ) -> Activity:
     if response is None or inspection is None:
         return Activity(risk_score=event.risk_score or 0)
-    sensitive = event.resource_sensitivity == "sensitive" and not response.is_error
+    read = set(sorting.sensitive) if sorting else set()
+    if event.resource_sensitivity == "sensitive" and event.resource and not response.is_error:
+        read.add(event.resource)
     return Activity(
         response_chars=event.response_length or 0,
         risk_score=event.risk_score or 0,
-        sensitive_resource=event.resource if sensitive else None,
+        sensitive_resources=frozenset(read),
         exposed=inspection.exposed,
     )

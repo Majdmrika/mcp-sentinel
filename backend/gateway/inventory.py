@@ -3,11 +3,19 @@
 import logging
 import re
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 
 from backend.core.verdicts import Operation, Sensitivity
 
@@ -36,10 +44,24 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class Results(_Strict):
+    """Champs qui nomment, dans chaque résultat d'une recherche, le document dont il vient."""
+
+    folder: str = Field(pattern=r"^[a-z_]+$")
+    path: str = Field(pattern=r"^[a-z_]+$")
+
+
 class ToolBinding(_Strict):
     operation: Operation
     sensitivity: Sensitivity
     resource: str | None = Field(default=None, pattern=f"^{_TEMPLATE.pattern}$")
+    results: Results | None = None
+
+    @model_validator(mode="after")
+    def _results_of_a_search_are_identified(self) -> Self:
+        if (self.operation == "search") is not (self.results is not None):
+            raise ValueError("« results » est obligatoire pour une recherche, et pour elle seule")
+        return self
 
     def resolve(self, arguments: dict[str, Any]) -> str | None:
         """Ressource visée par l'appel. Lève ``ValueError`` si son nom n'est pas accepté."""
@@ -58,11 +80,38 @@ class ToolBinding(_Strict):
         return f"{template['folder']}/{value}"
 
 
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """Lecture d'un document, telle que l'agent la demanderait lui-même."""
+
+    tool: str
+    arguments: dict[str, Any]
+    binding: ToolBinding
+    resource: str
+
+
 class Inventory(_Strict):
     version: Literal[1]
     tools: dict[str, ToolBinding] = Field(min_length=1)
     # Tout autre domaine est une destination externe pour la détection d'exfiltration.
     internal_domains: tuple[Annotated[str, StringConstraints(pattern=r"^[a-z0-9.-]{3,253}$")], ...]
+
+    def reading_of(self, results: Results, found: object) -> Reading | None:
+        """Lecture équivalente à un résultat de recherche. ``None`` s'il n'est pas identifiable."""
+        if not isinstance(found, dict):
+            return None
+        for name, binding in self.tools.items():
+            template = _TEMPLATE.fullmatch(binding.resource or "")
+            if binding.operation != "read" or template is None:
+                continue
+            if template["folder"] == found.get(results.folder):
+                arguments = {template["argument"]: found.get(results.path)}
+                try:
+                    resource = binding.resolve(arguments)
+                except ValueError:
+                    return None
+                return Reading(name, arguments, binding, resource) if resource else None
+        return None
 
 
 def load_inventory(path: Path) -> Inventory | None:
