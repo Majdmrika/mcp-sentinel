@@ -664,7 +664,7 @@ async def test_tokens_are_issued_only_for_known_pairs(
 
 
 async def test_modified_rules_are_worthless_until_a_human_approves_them(
-    harness: Harness, tmp_path: Path
+    harness: Harness, caplog: pytest.LogCaptureFixture, tmp_path: Path
 ) -> None:
     folder = tmp_path / "regles"
     shutil.copytree(RULES_DIR, folder)
@@ -692,8 +692,11 @@ async def test_modified_rules_are_worthless_until_a_human_approves_them(
                     record = await client.call("read_sensitive_file", salaries)
                     assert record.decision == "deny"
                 async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
-                    ready = await http.get("/health/ready")
-                assert (ready.status_code, ready.json()["policy"]) == (503, False)
+                    ready = [await http.get("/health/ready") for _ in range(2)]
+                    assert (ready[0].status_code, ready[0].json()["policy"]) == (503, False)
+                    # Le journal dit pourquoi, une seule fois.
+                    assert caplog.text.count("PASSERELLE FERMÉE") == 1
+                    assert "règles d'accès non approuvées" in caplog.text
 
                 (alert,) = await harness.events("mcp_policy_changed")
                 assert (alert["severity"], alert["attack_type"]) == ("critical", "policy_tampering")
@@ -709,5 +712,8 @@ async def test_modified_rules_are_worthless_until_a_human_approves_them(
                 # Un humain approuve : ce sont désormais les règles voulues.
                 await attacked.approve_policy()
                 assert (await client.call("read_sensitive_file", salaries)).decision == "allow"
+                async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
+                    assert (await http.get("/health/ready")).status_code == 200
+                assert "Passerelle ouverte" in caplog.text
     await harness.approve_policy()
     assert len(await harness.events("mcp_policy_approved")) == 3

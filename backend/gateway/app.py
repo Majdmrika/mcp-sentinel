@@ -38,6 +38,13 @@ from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
 logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 256 * 1024
+# Ce qui ferme la passerelle, et ce qu'une personne peut y faire.
+CLOSED = {
+    "tools": "inventaire ou catalogue des outils absent ou invalide",
+    "policy": "règles d'accès non approuvées, ou OPA injoignable (les relire et les approuver : "
+    "console, page « Règles d'accès », ou « admin policy-status »)",
+    "database": "base de données injoignable",
+}
 
 Context = ServerRequestContext[Any, Request]
 
@@ -107,6 +114,19 @@ def create_app(
         transport_security=security,
     )
 
+    known: dict[str, bool] = {}
+
+    def announce(checks: dict[str, bool]) -> None:
+        """Dit au journal pourquoi tout est refusé, une fois par changement."""
+        if checks == known:
+            return
+        known.update(checks)
+        reasons = [CLOSED[name] for name, passed in checks.items() if not passed]
+        if reasons:
+            logger.warning("PASSERELLE FERMÉE, tout appel est refusé : %s.", " ; ".join(reasons))
+        else:
+            logger.warning("Passerelle ouverte : elle juge les appels.")
+
     async def live(_request: Request) -> Response:
         return JSONResponse({"status": "alive"})
 
@@ -129,6 +149,7 @@ def create_app(
             checks["database"] = True
         except (SQLAlchemyError, OSError, TimeoutError):
             checks["database"] = False
+        announce(checks)
         return JSONResponse(checks, status_code=200 if all(checks.values()) else 503)
 
     @asynccontextmanager
