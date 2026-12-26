@@ -154,6 +154,25 @@
   <row depends="$cle$">
     <panel>
       <table>
+        <title>Ce que MITRE ATLAS sait de : $alerte$ (un contexte, pas une preuve)</title>
+        <search>
+          <query>`mcp_alert_techniques`
+| search alert_key=$cle|s$
+| eval &quot;Parades recommandées&quot;=coalesce(mitigations,&quot;aucune publiée&quot;)
+| rename technique_id as Technique, technique_name as Nom, tactics as Tactiques, maturite as &quot;Maturité&quot;, incident_count as &quot;Incidents publiés&quot;
+| table Technique Nom Tactiques &quot;Maturité&quot; &quot;Incidents publiés&quot; &quot;Parades recommandées&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row depends="$cle$">
+    <panel>
+      <table>
         <title>Événements associés à : $alerte$</title>
         <search>
           <query>`mcp_events(&quot;event_id=*&quot;)`

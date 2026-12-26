@@ -11,15 +11,15 @@ import json
 import logging
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, BeforeValidator, Field, ValidationError, model_validator
-from sqlalchemy import Boolean, func, literal_column
+from sqlalchemy import Boolean, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -29,6 +29,7 @@ from backend.database.engine import build_engine
 from backend.database.models import SplunkAlert
 from backend.gateway.events import EventType, SecurityEvent, Severity
 from backend.gateway.journal import append
+from backend.integrations.atlas.catalogue import Catalogue
 from backend.integrations.splunk.config import load_receiver_settings
 from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
 
@@ -65,6 +66,7 @@ class Alert(BaseModel):
     mcp_server: Names = []
     session_id: Ids = []
     event_ids: Ids = []
+    atlas_techniques: Names = []
 
     @model_validator(mode="after")
     def _key_names_the_rule(self) -> Self:
@@ -77,14 +79,52 @@ def _only[T](values: list[T]) -> T | None:
     return values[0] if len(values) == 1 else None
 
 
-async def record(engine: AsyncEngine, alerts: Iterable[Alert], sid: str, environment: str) -> int:
+def load_catalogue() -> Catalogue:
+    try:
+        return Catalogue.load()
+    except (OSError, ValueError) as error:
+        # Une alerte sans contexte vaut mieux qu'une alerte perdue.
+        logger.error("Catalogue ATLAS illisible, alertes sans contexte : %s", type(error).__name__)
+        return Catalogue(None)
+
+
+def _contexts(
+    techniques: Iterable[str], catalogue: Catalogue, **alert: Any
+) -> Iterator[SecurityEvent]:
+    """Un événement par technique : ce que l'on en savait à ce moment-là, et d'où."""
+    for technique in dict.fromkeys(techniques):
+        context = catalogue.context(technique, datetime.now(UTC).date())
+        if context.status != "current":
+            logger.warning(
+                "Contexte incomplet pour l'alerte %s : %s", alert["alert_id"], context.status
+            )
+        yield SecurityEvent(
+            event_type=EventType.ALERT_ENRICHED,
+            threat=context.model_dump(mode="json", exclude_none=True),
+            **alert,
+        )
+
+
+async def record(
+    engine: AsyncEngine,
+    alerts: Iterable[Alert],
+    sid: str,
+    environment: str,
+    catalogue: Catalogue,
+) -> int:
     """Inscrit les alertes nouvelles, complète celles qui continuent. Rend le nombre de nouvelles.
 
-    Chaque alerte nouvelle est aussi journalisée : Splunk montre ainsi ce que Sentinel a reçu.
+    Chaque alerte nouvelle est aussi journalisée, puis chaque technique d'attaque la première fois
+    qu'elle y apparaît : Splunk montre ainsi ce que Sentinel a reçu et ce qu'il en savait.
     """
     new = 0
     async with engine.begin() as connection:
         for alert in alerts:
+            explained = await connection.scalar(
+                select(SplunkAlert.atlas_techniques)
+                .where(SplunkAlert.alert_key == alert.alert_key)
+                .with_for_update()
+            )
             row = insert(SplunkAlert).values(
                 alert_id=uuid4(),
                 alert_key=alert.alert_key,
@@ -100,11 +140,19 @@ async def record(engine: AsyncEngine, alerts: Iterable[Alert], sid: str, environ
                 servers=alert.mcp_server,
                 sessions=alert.session_id,
                 event_ids=alert.event_ids,
+                atlas_techniques=alert.atlas_techniques,
                 splunk_sid=sid,
             )
             continued = {
                 name: row.excluded[name]
-                for name in ("evidence", "last_seen", "event_count", "sessions", "event_ids")
+                for name in (
+                    "evidence",
+                    "last_seen",
+                    "event_count",
+                    "sessions",
+                    "event_ids",
+                    "atlas_techniques",
+                )
             }
             written = (
                 await connection.execute(
@@ -117,28 +165,36 @@ async def record(engine: AsyncEngine, alerts: Iterable[Alert], sid: str, environ
                     )
                 )
             ).one_or_none()
-            if written is None or not written.inserted:
+            if written is None:
                 continue
-            new += 1
-            await append(
-                connection,
-                SecurityEvent(
-                    event_type=EventType.ALERT_RECEIVED,
-                    severity=alert.severity,
-                    source_component="alert_receiver",
-                    environment=environment,
-                    alert_id=written.alert_id,
-                    alert_key=alert.alert_key,
-                    alert_status="new",
-                    rule_id=alert.rule_id,
-                    reason=alert.evidence,
-                    agent_id=_only(alert.agent_id),
-                    user_id=_only(alert.user_id),
-                    session_id=_only(alert.session_id),
-                    mcp_server=_only(alert.mcp_server),
-                    related_events=alert.event_ids or None,
-                ),
-            )
+            shared = {
+                "source_component": "alert_receiver",
+                "environment": environment,
+                "correlation_id": uuid4(),
+                "alert_id": written.alert_id,
+                "alert_key": alert.alert_key,
+                "rule_id": alert.rule_id,
+                "agent_id": _only(alert.agent_id),
+                "session_id": _only(alert.session_id),
+            }
+            if written.inserted:
+                new += 1
+                await append(
+                    connection,
+                    SecurityEvent(
+                        event_type=EventType.ALERT_RECEIVED,
+                        severity=alert.severity,
+                        alert_status="new",
+                        reason=alert.evidence,
+                        user_id=_only(alert.user_id),
+                        mcp_server=_only(alert.mcp_server),
+                        related_events=alert.event_ids or None,
+                        atlas_techniques=alert.atlas_techniques or None,
+                        **shared,
+                    ),
+                )
+            missing = [name for name in alert.atlas_techniques if name not in (explained or ())]
+            await append(connection, *_contexts(missing, catalogue, **shared))
     return new
 
 
@@ -151,11 +207,13 @@ class Receiver:
         engine: AsyncEngine,
         reader: SplunkReader,
         environment: str,
+        catalogue: Catalogue,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._engine = engine
         self._reader = reader
         self._environment = environment
+        self._catalogue = catalogue
         self._clock = clock
         self._signals: asyncio.Queue[str] = asyncio.Queue(MAX_WAITING)
         # Splunk envoie un signal par alerte : plusieurs portent le même identifiant.
@@ -189,7 +247,7 @@ class Receiver:
                 )
                 return "ignored"
             alerts = [Alert.model_validate(row) for row in rows]
-            new = await record(self._engine, alerts, sid, self._environment)
+            new = await record(self._engine, alerts, sid, self._environment, self._catalogue)
         except SplunkUnavailableError as error:
             logger.warning("Alerte non lue, nouvel essai au prochain rattrapage : %s", error)
             return "failed"
@@ -238,7 +296,7 @@ def create_app(receiver: Receiver | None = None) -> FastAPI:
         settings, splunk = load_receiver_settings()
         engine = build_engine(settings)
         async with SplunkReader(splunk) as reader:
-            app.state.receiver = Receiver(engine, reader, settings.environment)
+            app.state.receiver = Receiver(engine, reader, settings.environment, load_catalogue())
             task = asyncio.create_task(app.state.receiver.run())
             try:
                 yield

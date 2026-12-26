@@ -32,8 +32,8 @@ flowchart TB
     API["Backend FastAPI"]
     UI["Console React"]
     SPL["Splunk Enterprise"]
-    subgraph P79["Phases 7 à 9"]
-      CTI["OpenCTI"]
+    ATL["Catalogue MITRE ATLAS<br/>fichier du dépôt"]
+    subgraph P79["Phases 8 et 9"]
       HIVE["TheHive + Cortex"]
       SHUF["Shuffle"]
     end
@@ -48,14 +48,15 @@ flowchart TB
   REC -->|"REST 8089 : relecture du sid"| SPL
   REC --> PG
   API <--> PG
-  API <--> CTI
+  ATL --> REC
+  ATL -->|contexte des alertes| SPL
   API <--> HIVE
   SHUF <--> API
   BR --> UI --> API
   BR -->|"tableaux de bord, 8000"| SPL
 ```
 
-Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = OpenCTI ; 7 = TheHive, Cortex, Shuffle ; 8 = React et FastAPI.
+Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = catalogue MITRE ATLAS dans Splunk ; 7 = TheHive, Cortex, Shuffle ; 8 = React et FastAPI.
 
 ## 3. Traitement d'un appel d'outil
 
@@ -118,7 +119,7 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-06 | Security Engine = bibliothèque Python chargée par la passerelle ; OPA = service séparé | Un saut réseau de moins sur le chemin critique ; les politiques restent indépendantes du code |
 | ADR-07 | Boîte d'envoi transactionnelle dans PostgreSQL, accusés de réception HEC | Pas de perte si Splunk est arrêté ; pas de second système de file |
 | ADR-08 | `httpx2` à la place de `httpx` | Le SDK MCP v2 et PydanticAI dépendent déjà de `httpx2` ; éviter deux clients HTTP |
-| ADR-09 | Semgrep et `pycti` hors de l'environnement principal | Conflits de dépendances démontrés ([TECH_STACK §4](TECH_STACK.md#4-compatibilité-vérifiée)) |
+| ADR-09 | Semgrep hors de l'environnement principal | Conflit de dépendances démontré ([TECH_STACK §4](TECH_STACK.md#4-compatibilité-vérifiée)) |
 | ADR-10 | API REST Splunk appelée directement, sans `splunk-sdk` | `splunk-sdk` 3.0.2 exige Python ≥ 3.13 |
 | ADR-11 | Webhook Splunk traité comme un simple signal | La documentation ne décrit aucune signature ; le récepteur relit l'alerte par son `sid` via l'API REST |
 | ADR-12 | Tests fondés sur des simulateurs déterministes, l'agent LLM servant à la démonstration | Un modèle de langage n'est pas reproductible |
@@ -148,7 +149,9 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-36 | Rattrapage sur la liste des alertes déclenchées, et non sur la dernière exécution de chaque règle | Splunk efface les résultats des exécutions sans alerte ; un signal perdu serait resté perdu |
 | ADR-37 | Splunk sans DNS ni sortie Internet ; copie privée de la clé TLS faite par `splunk-prepare` | L'application n'a rien à envoyer à l'extérieur. Sa base interne refuse une clé qui ne lui appartient pas |
 | ADR-38 | Tests des règles dans le vrai Splunk, événements marqués `environment=test-…` | Une imitation de SPL n'aurait rien prouvé. Les tests ne modifient ni les alertes ni les tableaux de bord |
-| ADR-39 | OpenCTI, TheHive, Cortex et Shuffle sur une machine Linux louée, jointe par un tunnel SSH ouvert depuis le PC | Ils demandent environ 30 Go. Le socle reste sur le PC et n'accepte aucune connexion venue de cette machine |
+| ADR-39 | Phase 7 dans Splunk, avec MITRE ATLAS, sans OpenCTI | Demande de l'utilisateur : garder Splunk allumé et ne rien payer. Splunk et OpenCTI ne tiennent pas ensemble dans 16 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-8-et-9)). **Écart avec le cahier des charges**, qui prévoyait OpenCTI |
+| ADR-40 | Catalogue ATLAS dans le dépôt, fabriqué par `scripts/update-atlas.sh` | Aucun service n'a besoin d'Internet. L'empreinte de la publication est vérifiée, et Splunk et le récepteur lisent le même fichier |
+| ADR-41 | Contexte écrit à la réception de l'alerte, et relu dans le catalogue à l'affichage | Le premier prouve ce que l'on savait ce jour-là, le second profite des mises à jour |
 
 ## 5. Sessions et corrélation
 
@@ -187,7 +190,7 @@ Le schéma du cahier des charges (§11) est conservé et complété. Référence
 | `mcp_detection` | `mcp:security` | Un événement par constat de détecteur, relié à son appel |
 | `mcp_audit` | `mcp:policy` | Approbations, règles d'accès, jetons, quarantaines |
 | `mcp_incidents` | `mcp:incident` | Alertes reçues ; cycle de vie des incidents en Phase 8 |
-| `mcp_threat_intel` | `mcp:threat` | Enrichissements, source, date, expiration. Vide jusqu'à la Phase 7 |
+| `mcp_threat_intel` | `mcp:threat` | Contexte MITRE ATLAS de chaque alerte : source, version, date, péremption |
 
 Un événement va dans un seul des index `mcp_gateway`, `mcp_security`, `mcp_audit` et `mcp_incidents`. Le contenu et l'usage sont décrits dans [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md).
 
@@ -236,12 +239,11 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 | 9100 | Serveur MCP de laboratoire | 2 | **jamais** |
 | 8181 | OPA | 5 | non |
 | 5432 | PostgreSQL | 1 | non |
-| 8180 | OpenCTI | 7 | oui |
 | 9000 | TheHive | 8 | oui |
 | 9001 | Cortex | 8 | oui |
 | 3001, 3443, 5001 | Shuffle | 9 | oui |
 
-Conflits évités : OpenCTI passe sur 8180 ; le stockage objet d'OpenCTI (9000) et les Elasticsearch/OpenSearch (9200) d'OpenCTI, TheHive et Shuffle restent internes.
+Conflits évités : les Elasticsearch et OpenSearch (9200) de TheHive et de Shuffle restent internes.
 
 ## 9. Mémoire
 
@@ -250,14 +252,14 @@ Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Mesures en Phase 6, pendant les 
 | Profil Compose | Contenu | Mémoire |
 |---|---|---|
 | `core` et `siem` | Splunk 3,5 ; passerelle, backend et PostgreSQL 0,5 chacun ; laboratoire, expéditeur et récepteur 0,25 chacun ; OPA 0,125 | **≈ 5,9 Go** (plafond WSL : 8 Go) |
-| `cti` | OpenCTI, somme des minimums officiels par composant | **≈ 18 Go** (hôte officiel : 32 Go minimum) |
 | `ir` | TheHive + Cortex, profil officiel de test | **8 Go, 4 vCPU** |
 | `soar` | Shuffle | **4 Go minimum**, 8 Go conseillés |
 
 Conséquences :
 
 - **Phases 1 à 6 : réalisables sur cette machine**, en fermant Chrome pendant l'usage de Splunk (Chrome occupe 5,7 Go et il reste 2 Go libres au moment de l'audit).
-- **Phases 7 à 9 : sur une machine louée de 32 Go** (ADR-39). Comparaison dans [RISKS.md](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-7-à-9).
+- **Phase 7 : aucune mémoire de plus**, le contexte ATLAS est un fichier de 180 Ko lu par Splunk (ADR-39).
+- **Phases 8 et 9 : à décider**, elles ne tiennent pas à côté de Splunk ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-8-et-9)).
 
 ## 10. Stockage
 
@@ -270,11 +272,10 @@ Disque `C:` : 120,7 Go libres sur 455,9 (SSD NVMe). Hors chiffres officiels sign
 | PostgreSQL et outbox | 2 Go |
 | Ollama : image et modèle (3,5 Go compressés + 2,1 Go) | 8 Go |
 | **Sous-total phases 1 à 6** | **30 Go** |
-| OpenCTI (officiel) | 50 Go |
 | TheHive, Cortex, Shuffle | 20 Go |
-| **Total** | **100 Go** |
+| **Total** | **50 Go** |
 
-Le total laisserait environ 20 Go libres : suffisant mais étroit. Les données vivent dans des volumes nommés (ext4), jamais sur `/mnt/c`.
+Les données vivent dans des volumes nommés (ext4), jamais sur `/mnt/c`.
 
 ## 11. Ajustements proposés à l'arborescence
 

@@ -1,5 +1,28 @@
 # MCP Sentinel – Progression
 
+## Phase 7 – Threat Intelligence : `TESTING`
+
+En attente de votre validation. Faite dans Splunk, sans OpenCTI, à votre demande ([ADR-39](ARCHITECTURE.md)).
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1. Déployer OpenCTI | **retirée** : ne tient pas à côté de Splunk sur ce PC ([R-01](RISKS.md)) | – |
+| 2. Configurer les accès | fait : l'analyste lit le catalogue et l'index, sans pouvoir les modifier | `splunk/apps/` |
+| 3. Développer le connecteur | fait : catalogue vérifié, contexte joint à chaque alerte, erreurs signalées | `backend/integrations/atlas/`, `backend/integrations/splunk/alerts.py` |
+| 4. Intégrer MITRE ATLAS | fait : version 2026.11, 235 techniques | `scripts/update-atlas.sh` |
+| 5. Ajouter MISP si nécessaire | pas nécessaire : aucun échange d'indicateurs avec des tiers | – |
+| 6. Enrichir les événements | fait : alertes, constats et enquête | `splunk/apps/mcp_sentinel/default/` |
+| 7. Documenter les sources | fait : source, version et dates dans chaque contexte | [SPLUNK_GUIDE](SPLUNK_GUIDE.md#le-contexte-mitre-atlas) |
+
+**Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-7-2026-12-26)) : chaque alerte des 16 attaques du laboratoire arrive dans Splunk avec le nom de sa technique, la source, la version et la date.
+
+**À faire par vous :**
+
+- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
+- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
+- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
+- ouvrir le cinquième tableau de bord : son affichage est contrôlé par l'export PDF, ses clics par leurs recherches, pas à l'écran.
+
 ## Phase 6 – Splunk : `COMPLETED`
 
 Validée le 2026-12-25.
@@ -7,7 +30,7 @@ Validée le 2026-12-25.
 | Étape | État | Où |
 |---|---|---|
 | 6.1 Installation | fait : 2,4 Go utilisés, interface sur `127.0.0.1:8000` | `docker-compose.yml`, `infrastructure/splunk/` |
-| 6.2 Configuration de HEC | fait : HTTPS, jeton limité à six index. `mcp_threat_intel` reste vide jusqu'à la Phase 7 | `splunk/apps/` |
+| 6.2 Configuration de HEC | fait : HTTPS, jeton limité à six index | `splunk/apps/` |
 | 6.3 Connecteur Python | fait : accusés, reprises, événements refusés conservés | `backend/integrations/splunk/` |
 | 6.4 Règles SPL | fait : 15 règles, testées dans Splunk | `splunk/apps/mcp_sentinel/default/savedsearches.conf` |
 | 6.5 Alertes | fait : planifiées, sans doublon, transmises à MCP Sentinel | `backend/integrations/splunk/alerts.py` |
@@ -15,11 +38,6 @@ Validée le 2026-12-25.
 | 6.7 Validation | fait : 16 attaques, de l'appel à l'alerte | `tests/splunk/` |
 
 **Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-6-2026-12-24)) : chaque attaque du laboratoire est visible dans Splunk, détectée par une règle SPL et enregistrée comme alerte.
-
-**À faire par vous :**
-
-- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
-- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)).
 
 **Reste ouvert :** suivi des alertes (Phase 8), interface d'investigation (Phase 10), stabilité de Splunk sur plusieurs semaines.
 
@@ -142,3 +160,5 @@ Validée le 2026-12-22.
 | 2026-12-25 | OVHcloud choisi. Prix corrigés : disque et adresse IP sont facturés à part depuis octobre. Script de préparation et guide écrits, testés hors ligne |
 | 2026-12-25 | Première machine OVHcloud créée sans adresse IP publique, donc injoignable : à recréer. Guide réécrit avec les noms français du formulaire |
 | 2026-12-25 | Script de préparation essayé avec de vrais SSH et pare-feu, dans un conteneur : conforme. Prix de la sauvegarde trouvé. Recréation de la machine bloquée : l'espace client et l'API d'OVHcloud exigent la connexion du titulaire |
+| 2026-12-26 | Décision de l'utilisateur : ne rien payer et garder Splunk. Location abandonnée, OpenCTI retiré ; ses images ont été téléchargées pour un essai, jamais démarrées |
+| 2026-12-26 | Phase 7 faite dans Splunk avec MITRE ATLAS. Corrigé en route : une technique apparue après la réception de l'alerte n'était pas expliquée, et l'export PDF du nouveau tableau échouait. Les alertes reçues avant le catalogue n'ont pas de contexte enregistré, Splunk ne les signale pas deux fois ; les tableaux de bord les expliquent quand même |

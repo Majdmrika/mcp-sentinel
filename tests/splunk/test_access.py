@@ -1,6 +1,7 @@
 """Ce que chaque compte peut faire dans le vrai Splunk, et où les alertes ont le droit d'aller."""
 
 from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -8,6 +9,7 @@ from urllib.parse import quote
 import httpx2
 import pytest
 
+from backend.integrations.atlas.catalogue import Catalogue
 from backend.integrations.splunk.config import SplunkSettings
 from tests.splunk.dashboards import VIEWS, deployed, searches
 from tests.splunk.server import APP, Splunk, ToContainer
@@ -94,7 +96,13 @@ def test_tiles_show_zero_when_nothing_happened(splunk: Splunk, view: str) -> Non
     tokens = {"gravite": "*", "agent": "*"}
     for title, query in searches(deployed(splunk, view), tokens, "single"):
         (row,) = splunk.search(query, earliest_time="946684800", latest_time="946684860")
-        assert list(row.values()) == ["0"], title
+        if "inputlookup" in query:
+            # Âge du catalogue ATLAS : il ne dépend pas de la période choisie.
+            expires = Catalogue.load().context("AML.T0053", date.min).expires
+            assert expires is not None
+            assert abs(int(row["jours"]) - (expires - datetime.now(UTC).date()).days) <= 1
+        else:
+            assert list(row.values()) == ["0"], title
 
 
 def test_licence_use_is_watched(splunk: Splunk) -> None:

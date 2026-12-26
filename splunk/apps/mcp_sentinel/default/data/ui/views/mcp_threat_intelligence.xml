@@ -1,0 +1,179 @@
+<form version="1.1" theme="dark">
+  <label>5. Threat Intelligence</label>
+  <description>Ce que MITRE ATLAS sait des techniques reconnues dans les alertes. C'est un contexte pour comprendre, jamais une preuve de compromission. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <search id="contexte">
+    <query>`mcp_alert_techniques`
+| table _time alert_key gravite rule_name agent_id reason technique_id technique_name tactics maturite incident_count case_count</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Période</label>
+      <default>
+        <earliest>-7d@h</earliest>
+        <latest>now</latest>
+      </default>
+      <change>
+        <unset token="technique"/>
+      </change>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <single>
+        <title>Alertes expliquées par une technique</title>
+        <search base="contexte">
+          <query>stats dc(alert_key) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Techniques observées</title>
+        <search base="contexte">
+          <query>stats dc(technique_id) as total</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Contextes à vérifier</title>
+        <search>
+          <query>`mcp_threats`
+| where etat!=&quot;à jour&quot;
+| stats count</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Jours avant de renouveler le catalogue</title>
+        <search>
+          <query>| inputlookup mcp_atlas
+| stats min(expires) as expires
+| eval jours=floor((strptime(expires,&quot;%Y-%m-%d&quot;)-now())/86400)
+| table jours</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0,14]</option>
+        <option name="rangeColors">[&quot;0xdc3c3d&quot;,&quot;0xd28e05&quot;,&quot;0xefefef&quot;]</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Alertes par tactique : le but recherché par l'attaquant</title>
+        <search base="contexte">
+          <query>mvexpand tactics | stats dc(alert_key) as Alertes by tactics | sort - Alertes | rename tactics as Tactique</query>
+        </search>
+        <option name="height">300</option>
+        <option name="charting.chart">bar</option>
+        <option name="charting.axisTitleX.text"/>
+        <option name="charting.axisTitleY.text">Alertes</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.axisY.minimumNumber">0</option>
+        <option name="charting.seriesColors">[0x338ced]</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Techniques reconnues dans les alertes (cliquer pour les détails)</title>
+        <search base="contexte">
+          <query>stats dc(alert_key) as Alertes dc(agent_id) as Agents values(tactics) as Tactiques first(technique_name) as Nom first(maturite) as &quot;Maturité&quot; first(incident_count) as &quot;Incidents publiés&quot; by technique_id | sort - Alertes technique_id | rename technique_id as Technique | table Technique Nom Tactiques Alertes Agents &quot;Maturité&quot; &quot;Incidents publiés&quot;</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <drilldown>
+          <set token="technique">$row.Technique$</set>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+  <row depends="$technique$">
+    <panel>
+      <table>
+        <title>$technique$ : fiche MITRE ATLAS, en anglais (cliquer pour ouvrir la page officielle)</title>
+        <search>
+          <query>| makeresults
+| eval technique_id=$technique|s$
+| `mcp_atlas_context`
+| eval &quot;attack.mitre.org&quot;=coalesce(attack_id,&quot;aucune&quot;), &quot;Cas publiés les plus récents&quot;=coalesce(cases,&quot;aucun&quot;), &quot;Parades recommandées&quot;=coalesce(mitigations,&quot;aucune publiée&quot;)
+| rename technique_name as Nom, summary as Description, url as Fiche
+| table Nom Description &quot;Cas publiés les plus récents&quot; &quot;Parades recommandées&quot; &quot;attack.mitre.org&quot; Fiche</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <drilldown>
+          <link target="_blank">$row.Fiche|n$</link>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+  <row depends="$technique$">
+    <panel>
+      <table>
+        <title>Alertes portant la technique $technique$</title>
+        <search base="contexte">
+          <query>search technique_id=$technique|s$
+| sort 0 - _time
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;), &quot;Règle&quot;=rule_name
+| fillnull value=&quot;-&quot; agent_id
+| rename gravite as &quot;Gravité&quot;, agent_id as Agent, reason as Constat
+| table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat</query>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Contexte enregistré à la réception de chaque alerte, avec sa source</title>
+        <search>
+          <query>`mcp_threats`
+| sort 0 - _time technique_id
+| lookup mcp_rules rule_id OUTPUT rule_name
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;), Source=coalesce('threat.source'.&quot; &quot;.'threat.source_version',&quot;-&quot;), &quot;Valable jusqu'au&quot;=coalesce(strftime(strptime('threat.expires',&quot;%Y-%m-%d&quot;),&quot;%d/%m/%Y&quot;),&quot;-&quot;), Nom=coalesce('threat.technique_name',&quot;-&quot;)
+| rename rule_name as &quot;Règle&quot;, technique_id as Technique, etat as &quot;État&quot;
+| table Heure &quot;Règle&quot; Technique Nom &quot;État&quot; Source &quot;Valable jusqu'au&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+</form>

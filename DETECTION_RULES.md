@@ -24,7 +24,8 @@ l'arrêt du PC, est examiné au passage suivant.
 
 Toutes les règles rendent les mêmes champs : `rule_id`, `rule_name`, `severity`, `alert_key`, `agent_id`,
 `user_id`, `session_id`, `mcp_server`, `first_seen`, `last_seen`, `event_count`, `evidence` (le constat, en
-une phrase), `event_ids` (vingt événements au plus) et `atlas_techniques`.
+une phrase), `event_ids` (vingt événements au plus) et `atlas_techniques`, que le tableau de bord
+« Threat Intelligence » explique.
 
 ## Vue d'ensemble
 
@@ -187,6 +188,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
   malveillant, accès sensible, outil interdit, élévation de privilèges, secret, exfiltration, activité
   excessive, refus répétés.
 - **Seuil** : trois natures différentes, dont au moins un refus. Le constat les donne dans l'ordre.
+- **Techniques ATLAS** : la règle n'en a pas en propre, elle reprend celles relevées dans les événements réunis.
 - **À faire** : traiter en priorité. C'est souvent la vue d'ensemble d'alertes déjà levées par ailleurs.
 - **Ne voit pas** : une attaque répartie entre plusieurs agents.
 

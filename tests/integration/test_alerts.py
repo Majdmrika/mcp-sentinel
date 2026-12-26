@@ -21,6 +21,7 @@ from starlette.testclient import TestClient
 
 from backend.core.config import Settings
 from backend.database.engine import build_engine
+from backend.integrations.atlas.catalogue import Catalogue
 from backend.integrations.splunk.alerts import (
     CATCH_UP_SECONDS,
     MAX_SIGNAL_BYTES,
@@ -34,6 +35,7 @@ from backend.integrations.splunk.reader import SplunkReader
 RULE = "MCP-008 Repeated Policy Violations"
 SID = "scheduler__nobody__mcp_sentinel__RMD5abc_at_1798117800_42"
 PREFIX = "/servicesNS/nobody/mcp_sentinel"
+CATALOGUE = Catalogue.load()
 
 
 def alert(**changes: Any) -> dict[str, Any]:
@@ -91,8 +93,10 @@ class Bench:
         self.now = 0.0
         self.start()
 
-    def start(self) -> None:
-        self.receiver = Receiver(self.engine, self.reader, "test", clock=lambda: self.now)
+    def start(self, catalogue: Catalogue = CATALOGUE) -> None:
+        self.receiver = Receiver(
+            self.engine, self.reader, "test", catalogue, clock=lambda: self.now
+        )
 
     async def rows(self, sql: str) -> list[tuple[Any, ...]]:
         async with self.owner.connect() as connection:
@@ -146,6 +150,61 @@ async def test_alert_is_stored_and_reported_once(bench: Bench) -> None:
     assert event["related_events"] == [row["event_ids"]]
     # Deux sessions : l'événement n'en choisit pas une au hasard.
     assert "session_id" not in event
+
+
+async def test_new_alert_comes_with_what_is_known_of_its_techniques(bench: Bench) -> None:
+    techniques = ["AML.T0053", "AML.T0012", "AML.T0053"]
+    bench.splunk.add("a", alert(atlas_techniques=techniques))
+    bench.splunk.add("b", alert(atlas_techniques=techniques, last_seen="1798069999"))
+    for sid in "ab":
+        await bench.receiver.collect(sid)
+    received, *contexts = await bench.journal()
+    assert received["event_type"] == "mcp_alert_received"
+    # Une seule fois par technique, même si l'alerte continue.
+    assert [event["threat"]["technique_name"] for event in contexts] == [
+        "AI Agent Tool Invocation",
+        "Valid Accounts",
+    ]
+    for event in contexts:
+        assert event["event_type"] == "mcp_alert_enriched"
+        for name in ("alert_id", "alert_key", "rule_id", "agent_id", "correlation_id"):
+            assert event[name] == received[name]
+        assert event["threat"]["source"] == "MITRE ATLAS"
+        assert event["threat"]["expires"] > event["threat"]["retrieved"]
+
+
+async def test_continuing_alert_explains_only_what_is_new(bench: Bench) -> None:
+    later = {"last_seen": "1798069999"}
+    bench.splunk.add("a", alert(atlas_techniques="AML.T0053"))
+    bench.splunk.add("b", alert(atlas_techniques=["AML.T0053", "AML.T0086"], **later))
+    bench.splunk.add("c", alert(atlas_techniques=["AML.T0053", "AML.T0086"], **later))
+    for sid in "abc":
+        await bench.receiver.collect(sid)
+    received, *contexts = await bench.journal()
+    assert received["atlas_techniques"] == ["AML.T0053"]
+    explained = [event["threat"]["technique_id"] for event in contexts]
+    assert explained == ["AML.T0053", "AML.T0086"]
+    assert {event["alert_id"] for event in contexts} == {received["alert_id"]}
+
+
+@pytest.mark.parametrize(
+    ("catalogue", "technique", "status"),
+    [
+        (CATALOGUE, "AML.T9999", "unknown"),
+        (CATALOGUE, "n'importe quoi", "unknown"),
+        (Catalogue(None), "AML.T0053", "unavailable"),
+    ],
+)
+async def test_missing_context_never_costs_an_alert(
+    bench: Bench, catalogue: Catalogue, technique: str, status: str
+) -> None:
+    bench.start(catalogue)
+    bench.splunk.add(SID, alert(atlas_techniques=technique))
+    assert await bench.receiver.collect(SID) == "recorded"
+    stored = await bench.rows("SELECT atlas_techniques FROM sentinel.splunk_alerts")
+    assert stored == [([technique],)]
+    _, context = await bench.journal()
+    assert context["threat"] == {"status": status, "technique_id": technique}
 
 
 async def test_continuing_attack_updates_its_alert(bench: Bench) -> None:

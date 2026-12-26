@@ -8,13 +8,39 @@
 | Règles d'accès seules | `wsl -d Ubuntu-24.04 -- bash scripts/test-policies.sh` | 2 s |
 | Qualité de la détection | `wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh` | 20 s |
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
-| Splunk : règles, droits, attaques, tableaux de bord | `wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh` | 2 min, Splunk démarré |
+| Splunk : règles, droits, attaques, tableaux de bord | `wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh` | 4 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
 | Interface | `npm --prefix frontend run check` | quelques secondes |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Résultats de la Phase 7 (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, tuiles sans données | 18 réussis |
+| De bout en bout : attaques, champs, tableaux de bord, contexte des alertes | 34 réussis |
+| Tests unitaires et de sécurité | 594 réussis |
+| Tests d'intégration | 132 réussis |
+| ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : l'enrichissement est opérationnel.** Les 16 attaques du laboratoire sont rejouées. Chaque alerte nouvelle arrive dans Splunk avec le nom de sa technique, la source, la version et la date de péremption. Toute technique citée par une règle ou un détecteur existe dans le catalogue officiel.
+
+**Pannes essayées :** catalogue absent, ligne abîmée, technique inconnue, contexte périmé, téléchargement altéré. L'alerte est toujours enregistrée, avec l'état du contexte ; un téléchargement altéré est refusé.
+
+**Ce que les essais ont fait corriger :**
+
+- les alertes critiques MCP-015 ne nommaient aucune technique ;
+- une technique apparue après la réception de l'alerte n'était pas expliquée ;
+- l'export PDF du nouveau tableau échouait, à cause d'un « & » dans un nom de colonne.
+
+**Limites :**
+
+- 158 alertes reçues avant le catalogue n'ont pas de contexte enregistré. Les tableaux de bord les expliquent quand même.
+- Le nouveau tableau a été relu dans son export PDF, avec de vraies alertes. Ses clics ont été vérifiés par les recherches qu'ils lancent, pas à l'écran : Splunk Web demande un mot de passe.
 
 ## Résultats de la Phase 6 (2026-12-24)
 
@@ -306,26 +332,8 @@ Chaque étape porte aussi la décision attendue de MCP Sentinel, vérifiée depu
 | Backend arrêté | l'interface affiche une erreur, aucun état valide |
 | Mémoire | 127 Mo au repos pour les deux conteneurs |
 
-## Machine louée : script de préparation (2026-12-25)
-
-`scripts/setup-remote.sh` lancé par SSH, avec la clé du projet, dans un conteneur Ubuntu 24.04 jetable : vrais OpenSSH,
-ufw et paquets d'Ubuntu. Au départ, mots de passe et `root` étaient volontairement autorisés.
-
-| Contrôle | Résultat |
-|---|---|
-| Connexion par mot de passe | proposée avant, refusée après |
-| Connexion de `root`, même avec la clé | acceptée avant, refusée après |
-| Nouvelle connexion de `ubuntu` par clé | acceptée |
-| Port 9200 ouvert dans la machine | injoignable du dehors, et le script le signale en erreur |
-| Tunnel du PC vers la machine | fonctionne |
-| Tunnel de la machine vers le PC | refusé |
-| Deuxième passage du script | même résultat |
-
-Non couvert par cet essai : systemd, le réglage du noyau et l'installation de Docker, simulés dans le conteneur.
-
 ## Non vérifié
 
-- **Machine louée réelle** : aucun contrôle fait, elle n'a pas encore d'adresse publique.
 - **Intégration continue sur GitHub** : jamais exécutée, faute de dépôt GitHub. Ses étapes ont été rejouées avec succès sur ce PC, à partir d'une extraction neuve, sous Linux ; le fichier est valide selon actionlint. L'historique Git local ne contient aucun secret selon Gitleaks.
 - Changement de licence Splunk après l'essai.
 - Stabilité de WSL, Docker et Splunk sur plusieurs jours.

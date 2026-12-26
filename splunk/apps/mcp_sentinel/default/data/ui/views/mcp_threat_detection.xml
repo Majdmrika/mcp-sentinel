@@ -81,7 +81,7 @@
       <table>
         <title>Techniques MITRE ATLAS observées</title>
         <search base="signaux">
-          <query>mvexpand techniques | stats count as Signaux dc(session_id) as Sessions values(attack_type) as &quot;Types d'attaque&quot; by techniques | sort - Signaux | rename techniques as Technique</query>
+          <query>mvexpand techniques | stats count as Signaux dc(session_id) as Sessions values(attack_type) as &quot;Types d'attaque&quot; by techniques | rename techniques as technique_id | `mcp_atlas_context` | sort - Signaux | rename technique_id as Technique, technique_name as Nom | table Technique Nom Signaux Sessions &quot;Types d'attaque&quot;</query>
         </search>
         <option name="count">10</option>
         <option name="drilldown">none</option>

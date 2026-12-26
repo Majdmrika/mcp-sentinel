@@ -20,8 +20,15 @@ GATEWAY_INDEX = "mcp_gateway"
 DETECTION_INDEX = "mcp_detection"
 AUDIT_INDEX = "mcp_audit"
 INCIDENTS_INDEX = "mcp_incidents"
-# Ce que l'expéditeur utilise. Le sixième index, mcp_threat_intel, servira à la Phase 7.
-INDEXES = (GATEWAY_INDEX, "mcp_security", DETECTION_INDEX, AUDIT_INDEX, INCIDENTS_INDEX)
+THREAT_INDEX = "mcp_threat_intel"
+INDEXES = (
+    GATEWAY_INDEX,
+    "mcp_security",
+    DETECTION_INDEX,
+    AUDIT_INDEX,
+    INCIDENTS_INDEX,
+    THREAT_INDEX,
+)
 
 # Le sourcetype dit de quoi parle l'événement.
 AGENT_ACTIVITY = frozenset(
@@ -63,6 +70,8 @@ def _sourcetype(event_type: str) -> str:
         return "mcp:policy"
     if event_type == EventType.ALERT_RECEIVED:
         return "mcp:incident"
+    if event_type == EventType.ALERT_ENRICHED:
+        return "mcp:threat"
     return "mcp:gateway"
 
 
@@ -72,6 +81,8 @@ def _index(payload: Mapping[str, Any], security_index: str) -> str:
         return AUDIT_INDEX
     if payload["event_type"] == EventType.ALERT_RECEIVED:
         return INCIDENTS_INDEX
+    if payload["event_type"] == EventType.ALERT_ENRICHED:
+        return THREAT_INDEX
     if payload["severity"] in ROUTINE and payload.get("decision", "allow") == "allow":
         return GATEWAY_INDEX
     return security_index

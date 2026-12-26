@@ -80,6 +80,8 @@ def envelopes(**fields: Any) -> list[dict[str, Any]]:
         ),
         ({"event_type": "mcp_policy_approved", "severity": "medium"}, "mcp_audit", "mcp:policy"),
         ({"event_type": "mcp_token_issued"}, "mcp_audit", "mcp:policy"),
+        ({"event_type": "mcp_alert_received"}, "mcp_incidents", "mcp:incident"),
+        ({"event_type": "mcp_alert_enriched"}, "mcp_threat_intel", "mcp:threat"),
     ],
 )
 def test_each_event_goes_to_one_index(fields: dict[str, Any], index: str, sourcetype: str) -> None:
@@ -284,7 +286,7 @@ def test_token_reaches_only_the_project_indexes() -> None:
     token = conf("mcp_sentinel_server", "inputs.conf")["http://mcp_sentinel"]
     assert len(declared_indexes()) == 6
     assert set(token["indexes"].split(",")) == declared_indexes()
-    assert set(INDEXES) <= declared_indexes()
+    assert set(INDEXES) == declared_indexes()
     assert token["useACK"] == "true"
     assert "token" not in token
 

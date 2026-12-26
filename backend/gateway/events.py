@@ -48,6 +48,7 @@ class EventType(StrEnum):
     APPROVAL_GRANTED = "mcp_approval_granted"
     APPROVAL_REFUSED = "mcp_approval_refused"
     ALERT_RECEIVED = "mcp_alert_received"
+    ALERT_ENRICHED = "mcp_alert_enriched"
     EVENTS_REQUEUED = "mcp_events_requeued"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
@@ -150,6 +151,8 @@ class SecurityEvent(BaseModel):
     alert_status: Literal["new"] | None = None
     rule_id: str | None = None
     related_events: list[UUID] | None = None
+    # Contexte d'une technique : integrations/atlas/catalogue.py. Un événement par technique.
+    threat: dict[str, Any] | None = None
 
     # Refus à la porte d'entrée.
     http_status: int | None = None

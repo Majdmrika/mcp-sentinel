@@ -87,6 +87,25 @@ Dans `mcp_detection`, chaque constat devient un événement, avec trois champs p
 | `rule_id` | Règle SPL, de `MCP-001` à `MCP-015` |
 | `related_events` | `event_id` des événements qui ont déclenché la règle |
 
+## Contexte MITRE ATLAS
+
+Dans `mcp_threat_intel`, un événement par alerte et par technique, écrit à la réception de l'alerte.
+Il explique l'alerte, il ne prouve pas une compromission.
+
+| Champ | Sens |
+|---|---|
+| `threat` | Le contexte, avec les sous-champs ci-dessous |
+
+| Sous-champ | Sens |
+|---|---|
+| `threat.status` | `current` ; `expired` : catalogue à renouveler ; `unknown` : technique absente du catalogue ; `unavailable` : catalogue illisible |
+| `threat.technique_id`, `threat.technique_name`, `threat.tactics` | Technique ATLAS et but recherché par l'attaquant |
+| `threat.maturity` | `Realized` : vue dans une attaque réelle ; `Demonstrated` ; `Feasible` |
+| `threat.case_count`, `threat.incident_count` | Cas publiés, sous-techniques comprises, et ceux qui sont des attaques réelles |
+| `threat.attack_id` | Technique MITRE ATT&CK équivalente, si elle existe |
+| `threat.source`, `threat.source_version`, `threat.url` | D'où vient l'information |
+| `threat.published`, `threat.retrieved`, `threat.expires` | Dates de publication, de récupération et de péremption |
+
 ## Événements anciens
 
 Le journal de développement contient des événements antérieurs à la Phase 5 : `decision_source` y vaut

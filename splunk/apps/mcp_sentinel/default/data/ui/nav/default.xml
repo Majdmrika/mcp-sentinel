@@ -3,6 +3,7 @@
   <view name="mcp_threat_detection"/>
   <view name="mcp_activity_monitoring"/>
   <view name="mcp_soc_investigation"/>
+  <view name="mcp_threat_intelligence"/>
   <view name="alerts"/>
   <view name="search"/>
 </nav>

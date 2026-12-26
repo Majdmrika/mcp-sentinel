@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 6 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes et quatre tableaux de bord servent à l'enquête. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 7 sur 12, à valider.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS, et cinq tableaux de bord servent à l'enquête. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -128,7 +128,6 @@ Détail des tests et résultats : [TESTING.md](TESTING.md).
 | [SECURITY.md](SECURITY.md) | Consignes de sécurité pour contribuer |
 | [TECH_STACK.md](TECH_STACK.md) | Versions, compatibilité, licences |
 | [ROADMAP.md](ROADMAP.md) | Phases et preuves attendues |
-| [infrastructure/remote](infrastructure/remote/README.md) | Machine louée des phases 7 à 9 : création, sécurité, suspension |
 | [RISKS.md](RISKS.md) | Registre des risques |
 | [TESTING.md](TESTING.md) | Tests et résultats |
 | [CHANGELOG.md](CHANGELOG.md) | Changements |

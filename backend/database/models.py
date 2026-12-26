@@ -133,6 +133,7 @@ class SplunkAlert(Base):
     servers: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
     sessions: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
     event_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
+    atlas_techniques: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
     splunk_sid: Mapped[str] = mapped_column(String(200))
     received_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())

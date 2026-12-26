@@ -2,10 +2,13 @@
 
 ## [Non publié]
 
-### Phase 7 – préparation (2026-12-25)
+### Phase 7 – Threat Intelligence (2026-12-26)
 
-- Machine louée pour OpenCTI, TheHive, Cortex et Shuffle : [guide](infrastructure/remote/README.md) et `scripts/setup-remote.sh`. Rien n'est encore déployé.
-- Installation de Docker extraite dans `scripts/install-docker.sh`, commune au PC et à cette machine.
+- Catalogue officiel MITRE ATLAS 2026.11 dans Splunk : 235 techniques, cas réels, parades. `scripts/update-atlas.sh` le renouvelle après avoir vérifié son empreinte.
+- Chaque alerte reçoit le contexte de ses techniques, avec source et dates, dans l'index `mcp_threat_intel`.
+- Cinquième tableau de bord, « Threat Intelligence » ; contexte ATLAS ajouté à l'enquête et à « Threat Detection ».
+- MCP-015 reprend les techniques des événements qu'elle réunit : ses alertes critiques n'en donnaient aucune.
+- OpenCTI retiré du projet, location d'une machine abandonnée ([ADR-39](ARCHITECTURE.md)). Son guide et ses scripts restent dans l'historique Git (`496a78b`).
 
 ### Phase 6 – Splunk (2026-12-24)
 

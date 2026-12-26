@@ -6,6 +6,7 @@
 !backend/**
 !laboratory/**
 !policies/gateway/**
+!splunk/apps/mcp_sentinel/lookups/mcp_atlas.csv
 !tools/requirements/uv.txt
 **/__pycache__
 **/.gitkeep

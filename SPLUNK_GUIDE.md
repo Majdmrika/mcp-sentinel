@@ -48,6 +48,7 @@ choisit en haut de la page.
 | 2. Threat Detection | Quelles attaques, quelles techniques MITRE ATLAS, quels agents ? |
 | 3. MCP Activity Monitoring | Qui appelle quels outils, et à quel rythme ? |
 | 4. SOC Investigation | Que s'est-il passé exactement ? |
+| 5. Threat Intelligence | Que sait-on de ces attaques ailleurs, et comment s'en protéger ? |
 
 Pour enquêter, ouvrir le quatrième : cliquer sur une alerte affiche ses événements, cliquer sur un événement
 déroule toute sa session. Changer un filtre referme l'enquête en cours. Le statut des alertes reste « nouvelle » : leur suivi viendra avec TheHive (Phase 8).
@@ -63,7 +64,7 @@ Les alertes se consultent aussi dans le menu **Alertes**, et dans **Activité > 
 | `mcp_detection` | Un événement par constat du moteur de sécurité | 90 jours, 500 Mo |
 | `mcp_audit` | Jetons, approbations, règles d'accès, quarantaines | 1 an, 500 Mo |
 | `mcp_incidents` | Alertes reçues par MCP Sentinel | 1 an, 500 Mo |
-| `mcp_threat_intel` | **Vide jusqu'à la Phase 7** (enrichissements CTI) | 90 jours, 500 Mo |
+| `mcp_threat_intel` | Contexte MITRE ATLAS de chaque alerte, avec sa source | 90 jours, 500 Mo |
 
 Un appel est dans `mcp_gateway` **ou** dans `mcp_security`, jamais dans les deux. Pour chercher sans se poser la
 question ni compter deux fois un événement renvoyé, ouvrir la recherche **dans l'application MCP Sentinel** et
@@ -89,6 +90,7 @@ des empreintes, des types, des tailles et des constats.
 4. Splunk prévient le récepteur. Ce message n'est pas signé : le récepteur n'en croit que le numéro de
    recherche, et relit le résultat lui-même.
 5. L'alerte est inscrite une seule fois en base, puis renvoyée dans `mcp_incidents`.
+6. Ce que MITRE ATLAS sait de ses techniques est écrit dans `mcp_threat_intel`, avec la source et les dates.
 
 | Panne | Effet |
 |---|---|
@@ -96,6 +98,27 @@ des empreintes, des types, des tailles et des constats.
 | Expéditeur arrêté | Même effet |
 | Récepteur arrêté | Splunk garde l'alerte. Le récepteur la retrouve à son retour, puis toutes les 5 minutes |
 | PC éteint | Les règles relisent sept jours à la reprise |
+
+## Le contexte MITRE ATLAS
+
+[MITRE ATLAS](https://atlas.mitre.org) est le catalogue public des attaques contre l'IA. Pour chaque technique
+reconnue, Splunk affiche son nom, le but de l'attaquant, les cas réels publiés et les parades. Les textes sont
+ceux de MITRE, en anglais. **C'est un contexte pour comprendre, pas une preuve de compromission.**
+
+- Les tableaux de bord lisent le catalogue du jour : les anciennes alertes sont expliquées aussi.
+- `mcp_threat_intel` garde ce que l'on savait à la réception de l'alerte. Celles d'avant le
+  2026-12-26 n'y sont pas : Splunk ne signale pas deux fois la même alerte.
+- Le catalogue vaut 90 jours. Ensuite il sert encore, avec l'état « périmé ».
+
+Pour le renouveler, relever la version et son empreinte SHA-256 sur la
+[page des versions](https://github.com/mitre-atlas/atlas-data/releases), puis :
+
+```powershell
+wsl -d Ubuntu-24.04 -- bash scripts/update-atlas.sh VERSION EMPREINTE
+wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up -d --build
+```
+
+Splunk relit le fichier à la recherche suivante, sans redémarrer.
 
 ## Vérifier et dépanner
 

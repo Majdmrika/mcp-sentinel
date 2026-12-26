@@ -4,7 +4,7 @@
 
 | ID | Risque | P | I | Réponse | Échéance |
 |---|---|---|---|---|---|
-| R-01 | Mémoire insuffisante pour les phases 7 à 9 | élevé | élevé | **Décidé le 2026-12-25 :** machine Linux louée, détail ci-dessous | avant Phase 7 |
+| R-01 | Mémoire insuffisante pour les phases 8 et 9 | élevé | élevé | À décider, sans dépense : détail ci-dessous | avant Phase 8 |
 | R-02 | Fin de l'essai Splunk le **22/02/2027**, perte des alertes | élevé | élevé | Demander la licence Developer, détail ci-dessous | **janvier 2027** |
 | R-03 | Licence TheHive refusée faute d'adresse admise | moyen | élevé | Détail ci-dessous | avant Phase 8 |
 | R-04 | Publication accidentelle de fichiers personnels par le dépôt Git du profil Windows | moyen | élevé | MCP Sentinel est hors du profil ; **le risque demeure pour l'autre projet**, détail ci-dessous | votre décision |
@@ -24,37 +24,22 @@
 | R-18 | WSL s'arrête, conteneurs compris, quand aucun terminal Ubuntu n'est ouvert | élevé | moyen | Lancer la pile au premier plan ([README](README.md)). Les règles relisent sept jours à la reprise : l'alerte arrive en retard, elle n'est pas perdue | suivi |
 | R-19 | Ollama (2,4 Go) et Splunk (3,5 Go) ne tiennent pas ensemble confortablement | élevé | faible | Profil `llm` séparé, démarré seulement pour les démonstrations | étape 6.1 |
 | R-20 | Le journal PostgreSQL grossit si Splunk reste arrêté | faible | moyen | Rafales limitées à la porte d'entrée ; événements livrés depuis plus de 30 jours retirés | traité |
-| R-21 | Machine louée exposée à Internet | moyen | élevé | SSH par clé seulement, aucun service publié, aucun secret du socle ([SECURITY_DESIGN §12](SECURITY_DESIGN.md#12-machine-louée-pour-les-phases-7-à-9)) | Phase 7 |
-| R-22 | Machine louée oubliée allumée : environ 207 € TTC par mois au lieu de 20 à 25 | moyen | moyen | Alerte de dépense réglée avant la création, machine suspendue après chaque séance ([guide](infrastructure/remote/README.md)) | Phase 7 |
+| R-21 | Catalogue ATLAS périmé | moyen | faible | Valable 90 jours ; jours restants affichés dans le cinquième tableau de bord ; `scripts/update-atlas.sh` | mars 2027 |
+| R-22 | Machine OVHcloud créée le 2026-12-25, inutilisée, peut-être encore facturée : environ 7 € TTC par jour pour le modèle prévu | élevé | moyen | **À supprimer par l'utilisateur** dans son espace client, avec ses *snapshots* et ses volumes : le projet n'y a rien installé | **tout de suite** |
 
-## R-01 – Mémoire insuffisante pour les phases 7 à 9
+## R-01 – Mémoire insuffisante pour les phases 8 et 9
 
-Le socle occupe environ 8 Go. OpenCTI demande environ 18 Go selon les minimums par composant (32 Go pour un hôte selon l'éditeur), TheHive et Cortex 8 Go, Shuffle au moins 4 Go. La machine en a 15,8.
+Le PC a 15,8 Go. Avec Splunk, Chrome et Claude ouverts, il en restait environ 1 Go le 2026-12-26. TheHive et Cortex demandent 8 Go, Shuffle au moins 4 Go.
+
+**Décision du 2026-12-26 : rien ne sera loué ni acheté, et Splunk reste allumé.** Elle remplace la location d'une machine, décidée la veille. La Phase 7 s'en passe : MITRE ATLAS est lu dans Splunk, sans OpenCTI (environ 18 Go).
+
+Reste à choisir avant la Phase 8 :
 
 | Option | Ce qu'elle permet | Limite |
 |---|---|---|
-| **A. 32 Go de RAM** | Socle + TheHive + Cortex, puis Shuffle | OpenCTI en alternance et sous les recommandations de l'éditeur |
-| **B. 64 Go de RAM** | Chaîne complète | Le BIOS annonce 64 Go ; **compatibilité à confirmer auprès d'ASUS avant tout achat** |
-| **C. Machine Linux distante de 32 Go, allumée à la demande** | Phases 7 à 9 sans toucher au portable | Coût d'usage, liaison chiffrée à sécuriser |
-| **D. Rester à 16 Go** | Services lancés un par un | Le critère « une alerte Splunk devient un incident TheHive » n'est pas démontrable en direct |
-
-**Décision du 2026-12-25 : option C, une machine Linux louée chez OVHcloud, modèle b3-32.** Une première machine, créée sans adresse IP publique, est à recréer. Marche à suivre : [guide](infrastructure/remote/README.md).
-
-Prix relevés le 2026-12-25 pour 32 Go de mémoire et au moins 8 cœurs, hors taxes :
-
-| Hébergeur et modèle | Allumée | À l'arrêt | 60 h par mois, TTC |
-|---|---|---|---|
-| **OVHcloud b3-32**, 8 cœurs, 200 Go | 0,2365 € par heure : calcul 0,2046, disque 0,0292, adresse IP 0,0027 | « Suspendue » : sauvegarde du disque et adresse IP (2 € par mois), données conservées | ≈ 19 €, plus la sauvegarde : 0,011 € HT par Go et par mois, soit 2,60 € TTC au plus |
-| Scaleway BASIC2-A8C-32G, 8 cœurs | ≈ 0,138 € par heure | disque et adresse IP facturés | ≈ 27 € avec 100 Go |
-| Hetzner CX53, 16 cœurs, 320 Go | 29,99 € par mois au plus | facturée de la même façon | ≈ 36 €. **En rupture ce jour-là** |
-
-Éteindre OVHcloud depuis Linux ne suffit pas : une machine arrêtée reste facturée au même prix, il faut la **suspendre** (*shelve*) depuis l'espace client.
-
-Les trois services ensemble demandent environ 30 Go : ils tiendront de justesse. Au besoin, OpenCTI sera arrêté pendant les essais de TheHive et de Shuffle.
-
-Depuis le 1er octobre 2026, OVHcloud facture à part le disque local et l'adresse IP. Ces prix ont été relus dans son [catalogue public](https://api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=FR).
-
-Sources : [prix OVHcloud](https://blog.ovhcloud.com/en/posts/pricing-evolution-of-public-cloud-bare-metal-and-vps-at-ovhcloud/), [prix séparés du disque et de l'adresse IP](https://blog.ovhcloud.com/en/posts/public-cloud-pricing-update-october-2026/), [états d'une machine OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/compute/suspend-or-pause-an-instance), [offre Hetzner](https://www.hetzner.com/cloud/cost-optimized/), [facturation Hetzner](https://docs.hetzner.com/cloud/billing/faq/), [prix Scaleway](https://www.scaleway.com/en/pricing/virtual-instances/) (lus par un moteur de recherche, le site refusant la lecture automatique), [facturation Scaleway](https://www.scaleway.com/en/docs/instances/faq/), [besoins d'OpenCTI](https://filigran.io/docs/deploy/plan/sizing/).
+| **Suivi des incidents dans MCP Sentinel et Splunk** | Splunk toujours allumé, aucune mémoire de plus | Écart avec le cahier des charges : ni TheHive ni Cortex |
+| **TheHive et Cortex, Splunk éteint pendant leur usage** | Les vrais outils | Les alertes, déjà gardées en base, arrivent en différé |
+| **32 Go de mémoire dans le PC** | Splunk, TheHive et Cortex ensemble | Achat |
 
 ## R-02 – Fin de l'essai Splunk
 

@@ -180,14 +180,11 @@ Toujours requise pour : modifier une politique, lever la quarantaine d'un outil,
 
 Toute modification des règles après lecture de la partie réservée oblige à en générer une nouvelle.
 
-## 12. Machine louée pour les phases 7 à 9
+## 12. Contexte MITRE ATLAS
 
-Exigences fixées avant la location. `scripts/setup-remote.sh` applique celles de SSH, du pare-feu, des mises à jour et de Docker ; il a été essayé dans un conteneur ([résultats](TESTING.md#machine-louée--script-de-préparation-2026-12-25)), pas encore sur la vraie machine.
-
-- **Un seul port ouvert : SSH**, par clé uniquement, sans mot de passe ni compte `root`. Mises à jour de sécurité automatiques.
-- OpenCTI, TheHive, Cortex et Shuffle n'écoutent que sur `127.0.0.1` de cette machine. Votre PC les joint par un tunnel SSH, et la clé de la machine est vérifiée à chaque connexion.
-- **C'est toujours le PC qui ouvre la liaison.** La machine louée ne peut pas joindre le socle : si elle est compromise, elle n'atteint ni la passerelle, ni Splunk, ni PostgreSQL.
-- Aucun secret du socle n'y est copié. Elle a les siens, créés sur place.
-- Données fictives uniquement, comme dans le laboratoire.
-- Tout est reconstruit depuis Git. Les données utiles sont aussi sauvegardées sur le PC.
-- Cortex a besoin du socket Docker : sur cette machine, il ne touche pas au Docker du PC (R-11).
+- **Un contexte n'est pas une preuve.** Il n'entre dans aucun calcul de risque, aucune décision d'accès, aucune gravité. Les tableaux de bord le rappellent.
+- Le catalogue n'est téléchargé que par `scripts/update-atlas.sh`, à la main. Son empreinte SHA-256 est comparée à celle publiée par MITRE ; sinon, l'ancien catalogue reste en place.
+- Chaque ligne est validée au chargement. Un catalogue abîmé ou absent ne coûte jamais une alerte : elle est enregistrée, avec l'état « catalogue illisible ».
+- Une technique inconnue est signalée comme telle, jamais devinée.
+- Au bout de 90 jours, le contexte reste affiché mais porte l'état « périmé ».
+- Le lien vers la fiche officielle ne s'ouvre que sur un clic. Splunk lui-même n'a pas accès à Internet.

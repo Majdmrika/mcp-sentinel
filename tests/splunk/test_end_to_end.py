@@ -182,6 +182,44 @@ def test_alerts_reach_sentinel_once(splunk: Splunk, laboratory: Laboratory) -> N
     assert len(stored) == len(set(stored))
 
 
+def test_every_alert_is_explained_by_atlas(splunk: Splunk, laboratory: Laboratory) -> None:
+    """Critère de la Phase 7 : une alerte arrive avec ses techniques, leur source et leur date."""
+    mine = {session for sessions in laboratory.sessions.values() for session in sessions}
+    # Splunk ne signale une alerte qu'une fois : celles d'avant le catalogue n'ont pas de contexte.
+    (first,) = splunk.search("`mcp_threats` | stats min(_time) as time")
+    query = (
+        "index=mcp_incidents event_type=mcp_alert_received | stats min(_time) as time by alert_key"
+    )
+    older = {
+        row["alert_key"]
+        for row in splunk.search(query)
+        if float(row["time"]) < float(first["time"])
+    }
+    expected = {
+        (alert["alert_key"], technique)
+        for rule in laboratory.alerts
+        for alert in laboratory.alerts_about(rule, mine)
+        if alert["alert_key"] not in older
+        # Vide, elle ferait échouer la comparaison : toute alerte doit nommer une technique.
+        for technique in many(alert.get("atlas_techniques")) or {"aucune technique"}
+    }
+    # Ces règles désignent une session : leurs alertes viennent toutes de cet essai.
+    assert {key[:7] for key, _ in expected} >= BY_SESSION
+    query = """`mcp_threats` | table alert_key technique_id etat threat.technique_name
+        threat.source threat.source_version threat.retrieved threat.expires"""
+    for _ in range(40):
+        rows = splunk.search(query)
+        found = {(row["alert_key"], row["technique_id"]): row for row in rows}
+        if expected <= set(found):
+            break
+        time.sleep(1)
+    assert expected <= set(found)
+    assert len(found) == len(rows)
+    for pair in expected:
+        assert found[pair]["etat"] == "à jour"
+        assert all(found[pair].values()), found[pair]
+
+
 @pytest.mark.parametrize("view", VIEWS)
 def test_every_panel_shows_indexed_data(splunk: Splunk, laboratory: Laboratory, view: str) -> None:
     """Chaque panneau exécute sa vraie recherche, sur l'alerte et la session d'une vraie attaque."""
@@ -192,6 +230,7 @@ def test_every_panel_shows_indexed_data(splunk: Splunk, laboratory: Laboratory, 
         "cle": f"MCP-002:{session}",
         "alerte": "Unauthorized Tool Execution",
         "session": session,
+        "technique": "AML.T0053",
     }
     panels = list(searches(deployed(splunk, view), tokens))
     assert len(panels) >= 6
