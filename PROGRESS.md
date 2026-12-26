@@ -1,5 +1,30 @@
 # MCP Sentinel – Progression
 
+## Phase 9 – Automatisation : `COMPLETED`
+
+Faite dans MCP Sentinel et Splunk, sans Shuffle ([ADR-45](ARCHITECTURE.md)).
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1. Déployer Shuffle | **retirée** : ne tient pas à côté de Splunk sur ce PC ([R-01](RISKS.md)) | – |
+| 2. Créer les workflows | fait : trois scénarios déclarés, validés à la lecture | `incident_response/workflows/` |
+| 3. Connecter Splunk | fait : l'alerte de Splunk déclenche tout, et chaque geste y revient | `backend/services/automation.py` |
+| 4. Connecter TheHive | sans objet : les incidents sont dans MCP Sentinel | – |
+| 5. Enrichissement | fait : cas proches et techniques MITRE ATLAS, dans l'historique de l'incident | `backend/services/automation.py` |
+| 6. Notifications | fait : messages non lus, dans MCP Sentinel et Splunk. Pas de courriel | `admin notifications` |
+| 7. Validations humaines | fait : une réponse n'est exécutée qu'avec l'accord d'un humain | `backend/services/responses.py` |
+| 8. Tester les workflows | fait, de l'attaque à la réponse approuvée ou refusée | [TESTING](TESTING.md#résultats-de-la-phase-9-2026-12-26) |
+
+**Critère : automatisation fonctionnelle sans action destructive non approuvée.**
+
+**À faire par vous :**
+
+- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
+- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
+- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
+- ouvrir les cinquième et sixième tableaux de bord : leur affichage est contrôlé par l'export PDF, leurs clics par les recherches qu'ils lancent, pas à l'écran.
+
+
 ## Phase 8 – Incident Response : `COMPLETED`
 
 Validée le 2026-12-26. Faite dans MCP Sentinel et Splunk, sans TheHive ni Cortex, selon votre choix ([ADR-42](ARCHITECTURE.md)).
@@ -15,13 +40,6 @@ Validée le 2026-12-26. Faite dans MCP Sentinel et Splunk, sans TheHive ni Corte
 | 8. Tester le cycle d'investigation | fait, de l'attaque à la clôture | [TESTING](TESTING.md#résultats-de-la-phase-8-2026-12-26) |
 
 **Critère adapté : une alerte Splunk pertinente devient un incident**, suivi jusqu'à sa résolution. Mode d'emploi : [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
-
-**À faire par vous :**
-
-- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
-- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
-- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
-- ouvrir les cinquième et sixième tableaux de bord : leur affichage est contrôlé par l'export PDF, leurs clics par les recherches qu'ils lancent, pas à l'écran.
 
 ## Phase 7 – Threat Intelligence : `COMPLETED`
 
@@ -182,3 +200,5 @@ Validée le 2026-12-22.
 | 2026-12-26 | Choix de l'utilisateur pour la Phase 8 : suivre les incidents dans MCP Sentinel et Splunk, sans TheHive ni Cortex |
 | 2026-12-26 | Phase 8 faite : incidents ouverts par les alertes graves, clos par une commande d'analyste |
 | 2026-12-26 | Phase 8 validée par l'utilisateur. Phase 9 non commencée : elle attend le choix de l'automatisation ([R-01](RISKS.md)) |
+| 2026-12-26 | L'utilisateur autorise à enchaîner les phases 9 à 12 : « Je valide continue jusqu'à la fin de projet » |
+| 2026-12-26 | Phase 9 faite dans MCP Sentinel et Splunk, sans Shuffle, pour garder Splunk allumé sans dépense |

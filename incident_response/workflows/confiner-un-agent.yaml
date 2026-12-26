@@ -1,0 +1,12 @@
+# Un secret exposé, une élévation de privilèges, une fuite de données ou une attaque en plusieurs
+# étapes, menés par un seul agent : la réponse est prête, un humain décide.
+version: 1
+name: confiner-un-agent
+description: Propose d'arrêter l'agent, sans jamais le faire sans accord humain.
+when:
+  rules: [MCP-004, MCP-006, MCP-007, MCP-015]
+  subject: agent
+steps:
+  - propose: revoke_tokens
+    reason: Attaque grave menée par un seul agent. Sans jeton, il ne peut plus rien demander.
+  - notify: Une réponse attend votre accord.

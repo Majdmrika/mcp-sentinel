@@ -125,8 +125,9 @@ async def bench(settings: Settings) -> AsyncIterator[Bench]:
     async with owner.begin() as connection:
         await connection.execute(
             text(
-                "TRUNCATE sentinel.incident_entries, sentinel.incident_alerts,"
-                " sentinel.incidents, sentinel.splunk_alerts"
+                "TRUNCATE sentinel.notifications, sentinel.response_actions,"
+                " sentinel.workflow_runs, sentinel.incident_entries, sentinel.incident_alerts,"
+                " sentinel.incidents, sentinel.splunk_alerts, sentinel.agent_tokens CASCADE"
             )
         )
         await connection.execute(text("DELETE FROM sentinel.event_outbox"))

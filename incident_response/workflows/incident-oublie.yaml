@@ -1,0 +1,8 @@
+# Rappel, une seule fois, si personne n'a pris l'incident en charge.
+version: 1
+name: incident-oublie
+description: Rappelle un incident que personne n'a pris en charge.
+when:
+  unattended_minutes: 30
+steps:
+  - notify: Personne n'a pris cet incident en charge depuis trente minutes.

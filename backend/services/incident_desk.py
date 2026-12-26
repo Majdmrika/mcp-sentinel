@@ -7,6 +7,14 @@ incidents note NUMÉRO              ajouter une observation
 incidents close NUMÉRO             le clore, avec un verdict et une conclusion
 incidents reopen NUMÉRO            le rouvrir
 incidents open CLÉ                 en ouvrir un pour une alerte que les critères ont laissée
+
+``responses`` : réponses préparées par l'automatisation, jamais exécutées sans accord.
+
+responses list [--done]            réponses qui attendent un accord
+responses approve NUMÉRO           l'approuver, ce qui l'exécute aussitôt
+responses refuse NUMÉRO            la refuser
+
+notifications [--read --by NOM]    messages non lus ; avec --read, les marquer comme lus
 """
 
 import argparse
@@ -16,25 +24,16 @@ from datetime import UTC, datetime
 from sqlalchemy import RowMapping
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from backend.services import incidents
+from backend.services import incidents, responses
 from backend.services.incidents import Author, File, Verdict
-
-SEVERITIES = {"critical": "critique", "high": "haute", "medium": "moyenne", "low": "faible"}
-STATUSES = {"new": "nouveau", "in_progress": "en cours", "closed": "clos"}
-VERDICTS = {
-    "confirmed": "attaque confirmée",
-    "false_positive": "fausse alerte",
-    "exercise": "exercice",
-    "inconclusive": "sans conclusion",
-}
-ACTIONS = {
-    "opened": "ouvert",
-    "alert_added": "alerte ajoutée",
-    "taken": "pris en charge",
-    "noted": "note",
-    "closed": "clos",
-    "reopened": "rouvert",
-}
+from backend.services.labels import (
+    ACTIONS,
+    DECISIONS,
+    RESPONSES,
+    SEVERITIES,
+    STATUSES,
+    VERDICTS,
+)
 
 
 def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -59,8 +58,57 @@ def register(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     for action in (take, note, close, reopen, by_hand):
         action.add_argument("--by", required=True, help="nom de l'analyste, inscrit au journal")
 
+    answers = commands.add_parser("responses", help="approuver ou refuser les réponses proposées")
+    actions = answers.add_subparsers(dest="action", required=True)
+    waiting = actions.add_parser("list", help="réponses qui attendent un accord")
+    waiting.add_argument("--done", action="store_true", help="plutôt les dernières traitées")
+    approve = actions.add_parser("approve", help="l'approuver, ce qui l'exécute aussitôt")
+    refuse = actions.add_parser("refuse", help="la refuser")
+    for action in (approve, refuse):
+        action.add_argument("number", type=int, metavar="NUMÉRO")
+        action.add_argument("--reason", required=True)
+        action.add_argument("--by", required=True, help="nom de l'analyste, inscrit au journal")
+
+    messages = commands.add_parser("notifications", help="messages non lus")
+    messages.add_argument("--read", action="store_true", help="les marquer comme lus")
+    messages.add_argument("--by", help="nom de l'analyste, avec --read")
+
+
+async def answer(options: argparse.Namespace, engine: AsyncEngine, environment: str) -> str:
+    """Commande ``responses``."""
+    if options.action == "list":
+        async with engine.connect() as connection:
+            rows = await responses.listing(connection, waiting=not options.done)
+        lines = [
+            f"{row['number']:>5}  incident {row['incident_number']}, {RESPONSES[row['kind']]}"
+            f" {row['target']} : {row['outcome'] or DECISIONS[row['decision']]}\n"
+            f"       {row['decision_reason'] or row['reason']}"
+            for row in rows
+        ]
+        return "\n".join(lines or ["Aucune réponse."]) + "\n"
+    author = Author(_required(options.by, "le nom de l'analyste", 64), "gateway_admin", environment)
+    reason = _required(options.reason, "le motif")
+    async with engine.begin() as connection:
+        if options.action == "approve":
+            outcome = await responses.approve(connection, options.number, author, reason)
+            return f"Réponse {options.number} exécutée : {outcome}.\n"
+        await responses.refuse(connection, options.number, author, reason)
+    return f"Réponse {options.number} refusée.\n"
+
+
+async def inbox(options: argparse.Namespace, engine: AsyncEngine) -> str:
+    """Commande ``notifications``."""
+    async with engine.begin() as connection:
+        rows = await responses.notifications(connection)
+        if options.read and rows:
+            reader = _required(options.by or "", "le nom de l'analyste", 64)
+            await responses.mark_read(connection, reader, rows[0]["notification_id"])
+    lines = [f"  {_when(row['created_at'])}  {row['message']}" for row in rows]
+    return "\n".join(lines or ["Aucun message."]) + "\n"
+
 
 async def run(options: argparse.Namespace, engine: AsyncEngine, environment: str) -> str:
+    """Commande ``incidents``."""
     if options.action == "list":
         async with engine.connect() as connection:
             return _listing(await incidents.listing(connection, closed=options.closed))
@@ -157,6 +205,13 @@ def _file(file: File) -> str:
             f"    {alert['evidence']}",
             f"    Splunk : alert_key={alert['alert_key']} ; recherche {alert['splunk_sid']}",
         ]
+    if file.responses:
+        lines += ["", "Réponses proposées"]
+    lines += [
+        f"  {row['number']} : {RESPONSES[row['kind']]} {row['target']},"
+        f" {row['outcome'] or DECISIONS[row['decision']]}"
+        for row in file.responses
+    ]
     lines += ["", "Historique"]
     lines += [
         f"  {_when(entry['recorded_at'])}  {ACTIONS[entry['action']]}, {entry['author']} :"

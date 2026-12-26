@@ -2,6 +2,13 @@
 
 ## [Non publié]
 
+### Phase 9 – Automatisation (2026-12-26)
+
+- Trois scénarios, dans `incident_response/workflows` : contexte et message à l'ouverture d'un incident, réponse préparée contre un agent dangereux, rappel d'un incident oublié.
+- Commandes `admin responses` et `admin notifications`. Approuver une réponse l'exécute aussitôt ; sans accord, rien ne se passe.
+- Tableau de bord « Incident Response » : réponses à approuver, réponses traitées, pannes de l'automatisation.
+- Shuffle retiré du projet ([ADR-45](ARCHITECTURE.md)).
+
 ### Phase 8 – Incident Response (2026-12-26)
 
 - Une alerte grave ouvre un incident ; celles du même agent le rejoignent. Critères réglables dans `incident_response/criteria.yaml`.

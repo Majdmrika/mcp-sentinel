@@ -52,6 +52,7 @@ INCIDENTS = frozenset(
         EventType.INCIDENT_OPENED,
         EventType.INCIDENT_UPDATED,
         EventType.INCIDENT_CLOSED,
+        EventType.WORKFLOW_FAILED,
     }
 )
 ROUTINE = frozenset({"informational", "low"})

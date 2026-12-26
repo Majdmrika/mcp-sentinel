@@ -52,6 +52,7 @@ class EventType(StrEnum):
     INCIDENT_OPENED = "mcp_incident_opened"
     INCIDENT_UPDATED = "mcp_incident_updated"
     INCIDENT_CLOSED = "mcp_incident_closed"
+    WORKFLOW_FAILED = "mcp_workflow_failed"
     EVENTS_REQUEUED = "mcp_events_requeued"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
@@ -103,7 +104,9 @@ class SecurityEvent(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     event_type: EventType
     severity: Severity = "informational"
-    source_component: Literal["mcp_gateway", "gateway_admin", "alert_receiver"] = "mcp_gateway"
+    source_component: Literal["mcp_gateway", "gateway_admin", "alert_receiver", "automation"] = (
+        "mcp_gateway"
+    )
     environment: str
     correlation_id: UUID = Field(default_factory=uuid4)
 

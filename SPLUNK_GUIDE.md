@@ -49,7 +49,7 @@ choisit en haut de la page.
 | 3. MCP Activity Monitoring | Qui appelle quels outils, et à quel rythme ? |
 | 4. SOC Investigation | Que s'est-il passé exactement ? |
 | 5. Threat Intelligence | Que sait-on de ces attaques ailleurs, et comment s'en protéger ? |
-| 6. Incident Response | Quels incidents attendent un analyste, et où en sont les autres ? |
+| 6. Incident Response | Quels incidents et quelles réponses attendent un analyste, et où en sont les autres ? |
 
 Pour enquêter, ouvrir le quatrième : cliquer sur une alerte affiche ses événements, cliquer sur un événement
 déroule toute sa session. Changer un filtre referme l'enquête en cours. La colonne « Suivi » donne l'incident ouvert pour chaque alerte.

@@ -1,6 +1,6 @@
 # MCP Sentinel – Architecture
 
-> Statut : décrit ce qui est en place jusqu'à la Phase 6. Les phases 7 à 10 (CTI, incidents, automatisation, console complète) restent des prévisions.
+> Statut : décrit ce qui est en place jusqu'à la Phase 9. La console complète (Phase 10) reste une prévision.
 > Révisé le 2026-12-24. Versions et sources : [TECH_STACK.md](TECH_STACK.md). Menaces et contrôles : [SECURITY_DESIGN.md](SECURITY_DESIGN.md).
 
 ## 1. Principes
@@ -33,9 +33,7 @@ flowchart TB
     UI["Console React"]
     SPL["Splunk Enterprise"]
     ATL["Catalogue MITRE ATLAS<br/>fichier du dépôt"]
-    subgraph P79["Phase 9"]
-      SHUF["Shuffle"]
-    end
+    AUTO["Automatisation<br/>propose, n'agit pas"]
   end
   AG -->|"Streamable HTTP + jeton"| GW
   SIM --> GW
@@ -49,12 +47,12 @@ flowchart TB
   API <--> PG
   ATL --> REC
   ATL -->|contexte des alertes| SPL
-  SHUF <--> API
+  AUTO <-->|incidents, messages, propositions| PG
   BR --> UI --> API
   BR -->|"tableaux de bord, 8000"| SPL
 ```
 
-Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = catalogue MITRE ATLAS dans Splunk ; 7 = incidents de MCP Sentinel, puis Shuffle ; 8 = React et FastAPI.
+Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = catalogue MITRE ATLAS dans Splunk ; 7 = incidents et automatisation de MCP Sentinel ; 8 = React et FastAPI.
 
 ## 3. Traitement d'un appel d'outil
 
@@ -147,12 +145,15 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-36 | Rattrapage sur la liste des alertes déclenchées, et non sur la dernière exécution de chaque règle | Splunk efface les résultats des exécutions sans alerte ; un signal perdu serait resté perdu |
 | ADR-37 | Splunk sans DNS ni sortie Internet ; copie privée de la clé TLS faite par `splunk-prepare` | L'application n'a rien à envoyer à l'extérieur. Sa base interne refuse une clé qui ne lui appartient pas |
 | ADR-38 | Tests des règles dans le vrai Splunk, événements marqués `environment=test-…` | Une imitation de SPL n'aurait rien prouvé. Les tests ne modifient ni les alertes ni les tableaux de bord |
-| ADR-39 | Phase 7 dans Splunk, avec MITRE ATLAS, sans OpenCTI | Demande de l'utilisateur : garder Splunk allumé et ne rien payer. Splunk et OpenCTI ne tiennent pas ensemble dans 16 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-la-phase-9)). **Écart avec le cahier des charges**, qui prévoyait OpenCTI |
+| ADR-39 | Phase 7 dans Splunk, avec MITRE ATLAS, sans OpenCTI | Demande de l'utilisateur : garder Splunk allumé et ne rien payer. Splunk et OpenCTI ne tiennent pas ensemble dans 16 Go ([R-01](RISKS.md#r-01--mémoire-du-pc)). **Écart avec le cahier des charges**, qui prévoyait OpenCTI |
 | ADR-40 | Catalogue ATLAS dans le dépôt, fabriqué par `scripts/update-atlas.sh` | Aucun service n'a besoin d'Internet. L'empreinte de la publication est vérifiée, et Splunk et le récepteur lisent le même fichier |
 | ADR-41 | Contexte écrit à la réception de l'alerte, et relu dans le catalogue à l'affichage | Le premier prouve ce que l'on savait ce jour-là, le second profite des mises à jour |
 | ADR-42 | Incidents dans MCP Sentinel et Splunk, sans TheHive ni Cortex | Choix de l'utilisateur, pour garder Splunk allumé sans rien payer ([R-01](RISKS.md)). **Écart avec le cahier des charges**, qui prévoyait ces deux outils |
 | ADR-43 | Un incident par agent, à défaut par serveur, et non par alerte | Une attaque lève souvent plusieurs alertes : l'analyste traite l'attaque, pas la liste |
 | ADR-44 | Le récepteur ouvre et complète un incident, mais n'a pas le droit de le clore | Une clôture passe par la commande d'administration. PostgreSQL la refuse au récepteur |
+| ADR-45 | Automatisation dans MCP Sentinel, sans Shuffle | Même raison que l'ADR-42 : Shuffle demande au moins 4 Go, et Splunk reste allumé. **Écart avec le cahier des charges** |
+| ADR-46 | L'automatisation propose ; l'accord d'un humain et l'action se font dans la même transaction | Aucune action ne peut partir sans décision, ni une décision rester sans effet. PostgreSQL refuse à l'automatisation d'approuver et de toucher aux jetons |
+| ADR-47 | Scénarios déclenchés par l'état de l'incident, et non par un message | Un arrêt ou une panne ne fait manquer aucun incident : il est traité au passage suivant |
 
 ## 5. Sessions et corrélation
 
@@ -240,9 +241,7 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 | 9100 | Serveur MCP de laboratoire | 2 | **jamais** |
 | 8181 | OPA | 5 | non |
 | 5432 | PostgreSQL | 1 | non |
-| 3001, 3443, 5001 | Shuffle | 9 | oui |
 
-L'OpenSearch (9200) de Shuffle resterait interne.
 
 ## 9. Mémoire
 
@@ -251,14 +250,13 @@ Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Mesures en Phase 6, pendant les 
 | Profil Compose | Contenu | Mémoire |
 |---|---|---|
 | `core` et `siem` | Splunk 3,5 ; passerelle, backend et PostgreSQL 0,5 chacun ; laboratoire, expéditeur et récepteur 0,25 chacun ; OPA 0,125 | **≈ 5,9 Go** (plafond WSL : 8 Go) |
-| `soar` | Shuffle | **4 Go minimum**, 8 Go conseillés |
 
 Conséquences :
 
 - **Phases 1 à 6 : réalisables sur cette machine**, en fermant Chrome pendant l'usage de Splunk (Chrome occupe 5,7 Go et il reste 2 Go libres au moment de l'audit).
 - **Phase 7 : aucune mémoire de plus**, le contexte ATLAS est un fichier de 180 Ko lu par Splunk (ADR-39).
 - **Phase 8 : aucune mémoire de plus**, les incidents sont dans PostgreSQL (ADR-42).
-- **Phase 9 : à décider**, Shuffle demande au moins 4 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-la-phase-9)).
+- **Phase 9 : aucun service de plus**, l'automatisation tourne à côté du récepteur d'alertes (ADR-45).
 
 ## 10. Stockage
 
@@ -271,8 +269,7 @@ Disque `C:` : 120,7 Go libres sur 455,9 (SSD NVMe). Hors chiffres officiels sign
 | PostgreSQL et outbox | 2 Go |
 | Ollama : image et modèle (3,5 Go compressés + 2,1 Go) | 8 Go |
 | **Sous-total phases 1 à 6** | **30 Go** |
-| Shuffle | 10 Go |
-| **Total** | **40 Go** |
+| **Total** | **30 Go** |
 
 Les données vivent dans des volumes nommés (ext4), jamais sur `/mnt/c`.
 

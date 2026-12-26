@@ -20,7 +20,13 @@ from sqlalchemy import RowMapping, String, case, cast, func, insert, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from backend.database.models import Incident, IncidentAlert, IncidentEntry, SplunkAlert
+from backend.database.models import (
+    Incident,
+    IncidentAlert,
+    IncidentEntry,
+    ResponseAction,
+    SplunkAlert,
+)
 from backend.gateway.events import EventType, SecurityEvent
 from backend.gateway.journal import append
 
@@ -55,6 +61,12 @@ class Action(StrEnum):
     NOTED = "noted"
     CLOSED = "closed"
     REOPENED = "reopened"
+    # Gestes de l'automatisation, et réponse d'un humain à ce qu'elle propose.
+    ENRICHED = "enriched"
+    NOTIFIED = "notified"
+    PROPOSED = "proposed"
+    EXECUTED = "executed"
+    DECLINED = "declined"
 
 
 class IncidentError(Exception):
@@ -126,6 +138,7 @@ async def _record(
     author: Author,
     text: str,
     alert: RowMapping | None = None,
+    **details: Any,
 ) -> None:
     """Une ligne d'historique, et le même geste envoyé à Splunk avec l'état qui en résulte."""
     await connection.execute(
@@ -159,6 +172,7 @@ async def _record(
         "playbook": incident["playbook"],
         "opened_at": incident["opened_at"].isoformat(),
         "closed_at": incident["closed_at"].isoformat() if incident["closed_at"] else None,
+        **details,
     }
     of_alert: dict[str, Any] = {}
     if alert:
@@ -318,6 +332,30 @@ async def follow(
     return UUID(str((await _open(connection, alert, criteria, author, text))["incident_id"]))
 
 
+async def advance(
+    connection: AsyncConnection,
+    incident_id: UUID,
+    action: Action,
+    author: Author,
+    text: str,
+    **details: Any,
+) -> None:
+    """Ajoute un geste à l'historique sans changer l'état de l'incident."""
+    incident = (
+        (
+            await connection.execute(
+                update(Incident)
+                .where(Incident.incident_id == incident_id)
+                .values(revision=Incident.revision + 1, updated_at=func.now())
+                .returning(*Incident.__table__.columns)
+            )
+        )
+        .mappings()
+        .one()
+    )
+    await _record(connection, incident, action, author, text, **details)
+
+
 async def _alert(connection: AsyncConnection, condition: Any) -> RowMapping:
     found = (await connection.execute(select(SplunkAlert).where(condition))).mappings()
     alert = found.one_or_none()
@@ -395,13 +433,13 @@ async def take(connection: AsyncConnection, number: int, author: Author) -> None
 
 
 async def note(connection: AsyncConnection, number: int, author: Author, text: str) -> None:
-    await _change(connection, number, OPEN, Action.NOTED, author, _without_secrets(text))
+    await _change(connection, number, OPEN, Action.NOTED, author, without_secrets(text))
 
 
 async def close(
     connection: AsyncConnection, number: int, author: Author, verdict: Verdict, summary: str
 ) -> None:
-    summary = _without_secrets(summary)
+    summary = without_secrets(summary)
     await _change(
         connection,
         number,
@@ -425,7 +463,7 @@ async def reopen(connection: AsyncConnection, number: int, author: Author, reaso
         (Status.CLOSED,),
         Action.REOPENED,
         author,
-        _without_secrets(reason),
+        without_secrets(reason),
         status=Status.IN_PROGRESS,
         assignee=author.name,
         verdict=None,
@@ -435,7 +473,7 @@ async def reopen(connection: AsyncConnection, number: int, author: Author, reaso
     )
 
 
-def _without_secrets(text: str) -> str:
+def without_secrets(text: str) -> str:
     """Une note part dans Splunk : un secret recopié par mégarde n'y entre pas."""
     # Chargé ici : les détecteurs sont lourds, et le récepteur d'alertes n'en a pas besoin.
     from backend.security_engine.sensitive_data import find, mask
@@ -453,6 +491,7 @@ class File:
     incident: RowMapping
     alerts: Sequence[RowMapping]
     entries: Sequence[RowMapping]
+    responses: Sequence[RowMapping]
     # Incidents plus anciens qui ont un point commun avec celui-ci, et ce point commun.
     related: Sequence[RowMapping]
 
@@ -505,10 +544,23 @@ async def read(connection: AsyncConnection, number: int) -> File:
         .mappings()
         .all()
     )
-    return File(incident, alerts, entries, await _related(connection, incident, alerts))
+    responses = (
+        (
+            await connection.execute(
+                select(ResponseAction)
+                .where(ResponseAction.incident_id == incident["incident_id"])
+                .order_by(ResponseAction.number)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return File(
+        incident, alerts, entries, responses, await related_to(connection, incident, alerts)
+    )
 
 
-async def _related(
+async def related_to(
     connection: AsyncConnection, incident: RowMapping, alerts: Sequence[RowMapping]
 ) -> Sequence[RowMapping]:
     """Même sujet, ou même ressource visée, dans un incident plus ancien."""

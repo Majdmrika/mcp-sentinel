@@ -1,0 +1,8 @@
+# Tout incident nouveau : rassembler ce que l'on sait déjà, puis prévenir l'analyste.
+version: 1
+name: nouvel-incident
+description: Rassemble le contexte d'un incident nouveau, puis prévient l'analyste.
+when: {}
+steps:
+  - enrich: true
+  - notify: Un nouvel incident attend un analyste.

@@ -16,6 +16,23 @@ Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
 
+## Résultats de la Phase 9 (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, tuiles sans données | 20 réussis |
+| De bout en bout : attaques, incidents, automatisation, tableaux de bord | 38 réussis |
+| Tests unitaires et de sécurité | 619 réussis |
+| Tests d'intégration | 171 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : automatisation fonctionnelle sans action destructive non approuvée.** Les attaques du laboratoire sont rejouées. Chaque incident nouveau reçoit seul son contexte et prévient l'analyste. Une réponse proposée est approuvée, donc exécutée, une autre refusée ; Splunk montre les deux.
+
+**Cas essayés :** le rôle de l'automatisation tente d'approuver, de révoquer un jeton ou de marquer un message comme lu (refusé par PostgreSQL), scénario invalide ou qui invente une action, incident clos entre-temps, réponse déjà traitée, trois échecs de suite, redémarrage en cours de route.
+
+**À savoir :** l'essai approuve une réponse seulement si l'agent visé n'a aucun jeton valable dans votre installation. Il n'arrête donc jamais un agent en service. Les réponses des incidents 1, 7 et 9 vous attendent encore.
+
 ## Résultats de la Phase 8 (2026-12-26)
 
 | Contrôle | Résultat |

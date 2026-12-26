@@ -1,6 +1,6 @@
 # Traiter un incident
 
-Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. Un analyste le prend en charge, l'examine, puis le clôt avec un verdict. Tout se lit dans Splunk, tableau de bord **6. Incident Response**.
+Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse. Un analyste prend l'incident en charge, décide, puis le clôt avec un verdict. Tout se lit dans Splunk, tableau de bord **6. Incident Response**.
 
 ## Du signal à la clôture
 
@@ -52,6 +52,33 @@ Titre, constat, gravité, agent, utilisateur, session, types d'attaque, événem
 | [Règles d'accès ou outil modifiés](incident_response/playbooks/regles-ou-outil-modifies.md) | MCP-010, MCP-011, MCP-013 |
 | [Attaque en plusieurs étapes](incident_response/playbooks/attaque-en-plusieurs-etapes.md) | MCP-015 |
 
+## Ce que l'automatisation fait seule
+
+| Scénario | Quand | Ce qu'il fait |
+|---|---|---|
+| [nouvel-incident](incident_response/workflows/nouvel-incident.yaml) | À l'ouverture | Ajoute le contexte (cas proches, techniques MITRE ATLAS), prévient l'analyste |
+| [confiner-un-agent](incident_response/workflows/confiner-un-agent.yaml) | Secret exposé, élévation de privilèges, fuite ou attaque en plusieurs étapes, par un seul agent | **Propose** de révoquer ses jetons, prévient l'analyste |
+| [incident-oublie](incident_response/workflows/incident-oublie.yaml) | Personne ne l'a pris en charge après 30 minutes | Rappelle l'incident, une fois |
+
+Chaque scénario est joué une seule fois par incident, et tout ce qu'il fait apparaît dans l'historique.
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin notifications
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin notifications --read --by VOTRE_NOM
+```
+
+## Approuver ou refuser une réponse
+
+Une réponse préparée ne change rien tant qu'un humain ne l'a pas approuvée.
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin responses list
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin responses approve NUMÉRO --by VOTRE_NOM --reason "MOTIF"
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin responses refuse NUMÉRO --by VOTRE_NOM --reason "MOTIF"
+```
+
+Approuver révoque aussitôt tous les jetons de l'agent. Pour le remettre en service, il faut lui en donner un nouveau ([README](README.md)). Une réponse dont l'incident est clos ne peut plus être approuvée.
+
 ## Régler ce qui ouvre un incident
 
 Le fichier [criteria.yaml](incident_response/criteria.yaml) fixe la gravité minimale (`high`), les exceptions par règle et la durée de regroupement (24 heures). Après l'avoir modifié :
@@ -65,5 +92,5 @@ Sous ce seuil, une alerte rejoint un incident déjà ouvert sur le même agent, 
 ## Limites
 
 - Les alertes reçues avant le 2026-12-26 n'ont pas d'incident. `open` permet d'en créer un.
-- Personne n'est prévenu à l'ouverture : les notifications relèvent de la Phase 9.
+- Les messages à l'analyste restent dans MCP Sentinel et dans Splunk : aucun courriel n'est envoyé.
 - Le nom donné avec `--by` n'est pas vérifié : les commandes supposent un accès au PC. L'authentification des analystes viendra avec l'interface (Phase 10).

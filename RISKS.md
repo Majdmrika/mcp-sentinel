@@ -4,7 +4,7 @@
 
 | ID | Risque | P | I | Réponse | Échéance |
 |---|---|---|---|---|---|
-| R-01 | Mémoire insuffisante pour la phase 9 | élevé | moyen | À décider, sans dépense : détail ci-dessous | avant Phase 9 |
+| R-01 | Mémoire insuffisante pour OpenCTI, TheHive, Cortex et Shuffle | certain | moyen | Fonctions reprises dans MCP Sentinel et Splunk : détail ci-dessous | traité |
 | R-02 | Fin de l'essai Splunk le **22/02/2027**, perte des alertes | élevé | élevé | Demander la licence Developer, détail ci-dessous | **janvier 2027** |
 | R-04 | Publication accidentelle de fichiers personnels par le dépôt Git du profil Windows | moyen | élevé | MCP Sentinel est hors du profil ; **le risque demeure pour l'autre projet**, détail ci-dessous | votre décision |
 | R-05 | Avast intercepte le HTTPS et corrompt des téléchargements | faible | moyen | Sans effet dans Ubuntu, détail ci-dessous | contourné |
@@ -25,18 +25,19 @@
 | R-21 | Catalogue ATLAS périmé | moyen | faible | Valable 90 jours ; jours restants affichés dans le cinquième tableau de bord ; `scripts/update-atlas.sh` | mars 2027 |
 | R-22 | Machine OVHcloud créée le 2026-12-25, inutilisée, peut-être encore facturée : environ 7 € TTC par jour pour le modèle prévu | élevé | moyen | **À supprimer par l'utilisateur** dans son espace client, avec ses *snapshots* et ses volumes : le projet n'y a rien installé | **tout de suite** |
 
-## R-01 – Mémoire insuffisante pour la phase 9
+## R-01 – Mémoire du PC
 
-Le PC a 15,8 Go. Avec Splunk, Chrome et Claude ouverts, il en restait environ 1 Go le 2026-12-26. Shuffle demande au moins 4 Go.
+Le PC a 15,8 Go. Avec Splunk, Chrome et Claude ouverts, il en restait environ 1 Go le 2026-12-26.
 
-**Décisions du 2026-12-26 : rien ne sera loué ni acheté, et Splunk reste allumé.** La Phase 7 se fait dans Splunk, sans OpenCTI. La Phase 8 se fait dans MCP Sentinel et Splunk, sans TheHive ni Cortex.
+**Décisions du 2026-12-26 : rien ne sera loué ni acheté, et Splunk reste allumé.** Les outils trop lourds du cahier des charges sont remplacés par des fonctions de MCP Sentinel et de Splunk :
 
-Reste à choisir avant la Phase 9 :
-
-| Option | Ce qu'elle permet | Limite |
+| Prévu | Remplacé par | Décision |
 |---|---|---|
-| **Automatisation dans MCP Sentinel et Splunk** | Splunk toujours allumé, aucune mémoire de plus | Écart avec le cahier des charges : pas de Shuffle |
-| **Shuffle, Splunk éteint pendant son usage** | Le vrai outil | Les alertes, déjà gardées en base, arrivent en différé |
+| OpenCTI (Phase 7) | Catalogue MITRE ATLAS lu dans Splunk | ADR-39, à la demande de l'utilisateur |
+| TheHive et Cortex (Phase 8) | Incidents dans MCP Sentinel et Splunk | ADR-42, choix de l'utilisateur |
+| Shuffle (Phase 9) | Scénarios automatiques dans MCP Sentinel | ADR-45, en application des deux décisions ci-dessus |
+
+**Risque restant :** ces fonctions couvrent les besoins du projet, pas toutes celles des outils d'origine. Il n'y a par exemple ni échange avec d'autres organisations, ni analyseurs tiers, ni éditeur graphique de scénarios.
 
 ## R-02 – Fin de l'essai Splunk
 

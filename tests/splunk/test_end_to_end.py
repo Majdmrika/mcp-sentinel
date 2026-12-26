@@ -264,11 +264,84 @@ def test_grave_alerts_become_incidents(splunk: Splunk, laboratory: Laboratory) -
             break
         time.sleep(1)
     assert set(grave) <= set(followed)
+    # Une alerte qui continue compte plus de sessions qu'à son arrivée : l'incident garde le
+    # constat d'alors, tel que Splunk l'a inscrit.
+    received = {
+        row["alert_key"]: many(row["constats"])
+        for row in splunk.search(
+            "index=mcp_incidents event_type=mcp_alert_received"
+            " | stats values(reason) as constats by alert_key"
+        )
+    }
     for key, alert in grave.items():
         if isinstance(alert.get("agent_id"), str):
             assert followed[key]["incident_subject"] == f"agent:{alert['agent_id']}"
             assert followed[key]["agent_id"] == alert["agent_id"]
-        assert followed[key]["reason"].startswith(alert["evidence"][:40])
+        assert any(followed[key]["reason"].startswith(text[:40]) for text in received[key])
+
+
+def own_incidents(splunk: Splunk, laboratory: Laboratory) -> list[dict[str, Any]]:
+    """Incidents encore ouverts dont toutes les alertes viennent de cet essai."""
+    mine = {session for sessions in laboratory.sessions.values() for session in sessions}
+    keys = {
+        alert["alert_key"]
+        for rule in laboratory.alerts
+        for alert in laboratory.alerts_about(rule, mine)
+    }
+    rows = splunk.search(
+        "`mcp_incident_log` | stats values(alert_key) as alerts values(geste) as gestures"
+        " by incident_number incident_id"
+        " | join incident_id [search `mcp_incident_list` | table incident_id statut]"
+    )
+    own = [row for row in rows if row["statut"] == "nouveau" and many(row["alerts"]) <= keys]
+    assert own, "tous les incidents ouverts contiennent aussi d'autres alertes : les clore d'abord"
+    return own
+
+
+def test_automation_prepares_and_a_human_decides(
+    splunk: Splunk, laboratory: Laboratory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Critère de la Phase 9 : aucune action sur un système sans accord humain.
+
+    Une réponse est refusée. Une autre est approuvée, seulement si l'agent visé n'a aucun jeton
+    valable dans cette installation : l'essai n'arrête donc jamais un agent en service.
+    """
+    monkeypatch.delenv("COMPOSE_FILE")
+    for _ in range(30):
+        own = {
+            row["incident_number"]: many(row["gestures"])
+            for row in own_incidents(splunk, laboratory)
+        }
+        if all({"contexte ajouté", "analyste prévenu"} <= gestures for gestures in own.values()):
+            break
+        time.sleep(1)
+    for gestures in own.values():
+        assert {"contexte ajouté", "analyste prévenu"} <= gestures
+    waiting = [
+        row
+        for row in splunk.search("`mcp_response_list` | search response_status=waiting")
+        if row["incident_number"] in own
+    ]
+    assert waiting, "aucune attaque de cet essai n'appelait de réponse"
+    in_service = sql(
+        "SELECT DISTINCT agent_id FROM sentinel.agent_tokens"
+        " WHERE revoked_at IS NULL AND expires_at > now()",
+        project=MAIN,
+    ).split()
+    decided = {}
+    for rank, row in enumerate(waiting):
+        number, idle = row["response_number"], row["response_target"] not in in_service
+        verb = "approve" if rank == 0 and idle else "refuse"
+        by = ("--by", "essai automatique", "--reason", "Attaque rejouée par les tests")
+        administer("responses", verb, number, *by, project=MAIN)
+        decided[number] = "approuvée et exécutée" if verb == "approve" else "refusée"
+    for _ in range(60):
+        states = {r["response_number"]: r for r in splunk.search("`mcp_response_list`")}
+        if all(states[number]["etat"] == state for number, state in decided.items()):
+            break
+        time.sleep(1)
+    assert {number: states[number]["etat"] for number in decided} == decided
+    assert {states[number]["decideur"] for number in decided} == {"essai automatique"}
 
 
 def test_incident_is_followed_to_its_closure(
@@ -279,18 +352,7 @@ def test_incident_is_followed_to_its_closure(
     Ne touche qu'aux incidents nés de cet essai, et les clôt comme exercices.
     """
     monkeypatch.delenv("COMPOSE_FILE")
-    mine = {session for sessions in laboratory.sessions.values() for session in sessions}
-    keys = {
-        alert["alert_key"]
-        for rule in laboratory.alerts
-        for alert in laboratory.alerts_about(rule, mine)
-    }
-    rows = splunk.search(
-        "`mcp_incident_log` | stats values(alert_key) as alerts by incident_number incident_id"
-        " | join incident_id [search `mcp_incident_list` | table incident_id statut]"
-    )
-    own = [r for r in rows if r["statut"] == "nouveau" and many(r["alerts"]) <= keys]
-    assert own, "tous les incidents ouverts contiennent aussi d'autres alertes : les clore d'abord"
+    own = own_incidents(splunk, laboratory)
 
     def desk(*arguments: str) -> str:
         return administer("incidents", *arguments, project=MAIN)

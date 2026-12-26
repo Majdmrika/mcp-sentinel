@@ -15,6 +15,8 @@ ni se fabriquer un jeton, ni lever une quarantaine, ni s'accorder une approbatio
   delivery-status              état de l'envoi du journal vers Splunk
   retry-rejected               renvoie les événements que Splunk avait refusés
   incidents ACTION             suit les incidents : list, show, take, note, close, reopen, open
+  responses ACTION             réponses préparées par l'automatisation : list, approve, refuse
+  notifications                messages à l'analyste
   approve-catalog              affiche les définitions actuelles du serveur, à relire avant usage
 """
 
@@ -463,6 +465,10 @@ async def _run(options: argparse.Namespace, settings: GatewaySettings) -> str:
             return "Action autorisée une fois.\n" if granted else "Action refusée.\n"
         if options.command == "incidents":
             return _printable(await incident_desk.run(options, engine, settings.environment))
+        if options.command == "responses":
+            return _printable(await incident_desk.answer(options, engine, settings.environment))
+        if options.command == "notifications":
+            return _printable(await incident_desk.inbox(options, engine))
         if options.command == "delivery-status":
             return await delivery_status(engine)
         if options.command == "retry-rejected":

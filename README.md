@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 8 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident, qu'un humain traite et clôt. Six tableaux de bord servent à l'enquête. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 9 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. Six tableaux de bord servent à l'enquête. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 

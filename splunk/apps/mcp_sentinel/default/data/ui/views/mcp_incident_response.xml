@@ -86,6 +86,59 @@
   </row>
   <row>
     <panel>
+      <single>
+        <title>Réponses à approuver</title>
+        <search>
+          <query>`mcp_response_list` | search etat=&quot;attend un accord&quot; | stats count</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Pannes de l'automatisation</title>
+        <search>
+          <query>index=mcp_incidents event_type=mcp_workflow_failed `mcp_scope` | stats dc(event_id) as pannes</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <table>
+        <title>Réponses préparées par l'automatisation : aucune n'est exécutée sans accord humain</title>
+        <search>
+          <query>`mcp_response_list`
+| sort 0 - response_number
+| eval &quot;Préparée&quot;=strftime(proposed_at,&quot;%d/%m %H:%M&quot;)
+| rename response_number as &quot;Réponse&quot;, incident_number as Incident, action as Action, response_target as Cible, etat as &quot;État&quot;, decideur as &quot;Décision de&quot;
+| table &quot;Réponse&quot; Incident Action Cible &quot;Préparée&quot; &quot;État&quot; &quot;Décision de&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
       <table>
         <title>Incidents, les ouverts et les plus graves d'abord (cliquer pour les détails)</title>
         <search base="incidents">
@@ -199,7 +252,7 @@
   <row>
     <panel>
       <html>
-        <p>Les gestes se font en ligne de commande, en attendant l'interface de la Phase 10 : <code>wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents --help</code>. Les fiches de réponse sont dans <code>incident_response/playbooks</code>.</p>
+        <p>Les gestes se font en ligne de commande, en attendant l'interface de la Phase 10 : <code>wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents --help</code>, et de même <code>responses</code> et <code>notifications</code>. Les fiches de réponse sont dans <code>incident_response/playbooks</code>.</p>
       </html>
     </panel>
   </row>

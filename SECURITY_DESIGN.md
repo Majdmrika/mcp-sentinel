@@ -1,6 +1,6 @@
 # MCP Sentinel – Conception de la sécurité
 
-> Statut : appliqué jusqu'à la Phase 6. Restent à venir la CTI (Phase 7), les incidents (Phase 8) et l'identité des analystes (Phase 10).
+> Statut : appliqué jusqu'à la Phase 9. Reste à venir l'identité des analystes (Phase 10).
 
 ## 1. Biens à protéger
 
@@ -144,7 +144,7 @@ Limite : le compte `admin` de Splunk peut tout changer dans Splunk, sauf l'appli
 
 ## 9. Validation humaine
 
-Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter une action, clore un incident, lancer une action automatique qui modifie un système. Le moteur l'exige aussi à partir de 40 points de risque.
+Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter une action, clore un incident, exécuter une réponse préparée par l'automatisation. Le moteur l'exige aussi à partir de 40 points de risque.
 
 | Menace | Protection |
 |---|---|
@@ -198,3 +198,12 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 - Un secret recopié dans une observation est masqué avant l'écriture, avec les détecteurs de la passerelle. Une forme de secret qu'ils ne connaissent pas passerait.
 - Les noms venus d'un agent ne peuvent pas commander le terminal de l'analyste : les caractères de contrôle sont neutralisés à l'affichage.
 - **Limite :** le nom donné avec `--by` est déclaratif, comme pour les autres commandes d'administration. Un programme qui a accès à ces commandes peut donc clore : l'essai de bout en bout le fait pour ses propres exercices, au nom de « essai automatique ». Le nom sera authentifié avec l'interface (Phase 10).
+
+## 14. Automatisation
+
+- **Elle propose, elle n'agit pas.** Un scénario peut ajouter du contexte, prévenir et préparer une réponse. Une réponse qui touche un système attend l'accord d'un humain, avec son nom et son motif.
+- **PostgreSQL l'impose :** le rôle de l'automatisation ne peut ni écrire une décision, ni lire ou révoquer un jeton, ni marquer un message comme lu. Un test essaie chacun de ces gestes.
+- L'accord et l'action se font dans la même transaction. La base refuse une action sans décision, et un accord sans résultat.
+- Une réponse déjà traitée, ou dont l'incident est clos, ne peut plus être approuvée.
+- Les actions possibles sont une liste fermée dans le code. Un fichier de scénario ne peut ni en inventer une, ni la déclarer approuvée : il est refusé en entier, et Splunk en est averti.
+- Une panne de l'automatisation ne coûte ni alerte, ni incident. Après trois échecs, l'analyste et Splunk sont prévenus.

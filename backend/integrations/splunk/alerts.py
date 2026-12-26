@@ -33,6 +33,7 @@ from backend.integrations.atlas.catalogue import Catalogue
 from backend.integrations.splunk.config import load_receiver_settings
 from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
 from backend.services import incidents
+from backend.services.automation import Automation, load_workflows
 from backend.services.incidents import Criteria
 
 logger = logging.getLogger("backend.integrations.splunk.alerts")
@@ -243,6 +244,8 @@ class Receiver:
         # Splunk envoie un signal par alerte : plusieurs portent le même identifiant.
         self._done: deque[str] = deque(maxlen=1000)
         self.caught_up_at: float | None = None
+        # Réveille l'automatisation, qui travaille à part : sa panne ne coûte aucune alerte.
+        self.recorded = asyncio.Event()
 
     @property
     def healthy(self) -> bool:
@@ -287,6 +290,7 @@ class Receiver:
             logger.warning("Base injoignable (%s), nouvel essai plus tard", type(error).__name__)
             return "failed"
         self._done.append(sid)
+        self.recorded.set()
         if new:
             logger.info("%d nouvelle(s) alerte(s) reçue(s) de Splunk", new)
         return "recorded"
@@ -321,16 +325,24 @@ def create_app(receiver: Receiver | None = None) -> FastAPI:
         logging.getLogger("httpx2").setLevel(logging.WARNING)
         settings, splunk = load_receiver_settings()
         engine = build_engine(settings)
+        catalogue = load_catalogue()
+        workflows, unreadable = load_workflows()
+        automation = Automation(engine, settings.environment, workflows, catalogue)
+        await automation.report_unreadable(unreadable)
         async with SplunkReader(splunk) as reader:
             app.state.receiver = Receiver(
-                engine, reader, settings.environment, load_catalogue(), incidents.load_criteria()
+                engine, reader, settings.environment, catalogue, incidents.load_criteria()
             )
-            task = asyncio.create_task(app.state.receiver.run())
+            tasks = [
+                asyncio.create_task(app.state.receiver.run()),
+                asyncio.create_task(automation.run(app.state.receiver.recorded)),
+            ]
             try:
                 yield
             finally:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
                 await engine.dispose()
 
     app = FastAPI(lifespan=lifespan, openapi_url=None)

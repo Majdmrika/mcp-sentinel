@@ -58,7 +58,6 @@ Installés : React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vit
 
 | Composant | Version | Dépendances à respecter |
 |---|---|---|
-| Shuffle | 2.3.0 | OpenSearch, mémoire Java de 3 Go par défaut |
 | MITRE ATLAS | 2026.11 | YAML officiel, licence Apache 2.0. La 2026.12, publiée le 23 décembre, attend ses 7 jours |
 
 ## 3. Écarts proposés au cahier des charges
@@ -71,6 +70,7 @@ Installés : React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vit
 | OpenCTI | Retiré le 2026-12-26 | Environ 18 Go selon l'éditeur : ne tient pas à côté de Splunk sur ce PC. MITRE ATLAS est lu directement dans Splunk (ADR-39) |
 | MISP | Non déployé | Optionnel (§4.4) : ce laboratoire isolé n'échange d'indicateurs avec personne |
 | TheHive et Cortex | Retirés le 2026-12-26 | 8 Go de mémoire, licence refusée aux adresses Gmail : les incidents sont suivis dans MCP Sentinel et Splunk (ADR-42) |
+| Shuffle | Retiré le 2026-12-26 | 4 Go de mémoire au moins : les scénarios sont joués par MCP Sentinel (ADR-45) |
 
 ## 4. Compatibilité vérifiée
 
@@ -113,5 +113,5 @@ Volume Splunk mesuré : 7,9 Mo pendant une journée d'essais intensifs, soit 1,6
 
 - MCP : [SDK Python](https://py.sdk.modelcontextprotocol.io/), [migration v2](https://py.sdk.modelcontextprotocol.io/migration/), [serveur bas niveau](https://py.sdk.modelcontextprotocol.io/advanced/low-level-server/), [middleware](https://py.sdk.modelcontextprotocol.io/advanced/middleware/), [changements 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [bonnes pratiques](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices)
 - Splunk : [Splunk Free](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/about-splunk-free), [types de licences](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.4/configure-splunk-licenses/types-of-splunk-enterprise-licenses), [licence Developer](https://dev.splunk.com/enterprise/dev_license/), [systèmes supportés](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.2/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises), [matériel de référence](https://help.splunk.com/en/splunk-enterprise/get-started/deployment-capacity-manual/10.9/performance-reference/reference-hardware), [image Docker](https://splunk.github.io/docker-splunk/SUPPORT.html), [codes HEC](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.2/get-data-with-http-event-collector/troubleshoot-http-event-collector), [accusés HEC](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.2/get-data-with-http-event-collector/about-http-event-collector-indexer-acknowledgment), [webhook](https://help.splunk.com/en/splunk-enterprise/alert-and-respond/alerting-manual/10.2/configure-alert-actions/use-a-webhook-alert-action)
-- Réponse et CTI : [installation Shuffle](https://github.com/Shuffle/Shuffle/blob/main/.github/install-guide.md), [MITRE ATLAS](https://github.com/mitre-atlas/atlas-data), [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
+- Réponse et CTI : [MITRE ATLAS](https://github.com/mitre-atlas/atlas-data), [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 - Outils : [OPA v1](https://www.openpolicyagent.org/docs/latest/v0-upgrade/), [Ollama GPU](https://docs.ollama.com/gpu), [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails), [Presidio](https://presidio.dataprivacystack.org/installation/), [Semgrep](https://docs.semgrep.dev/prerequisites), [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api), [configuration WSL](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)

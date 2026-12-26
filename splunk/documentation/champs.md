@@ -90,7 +90,7 @@ Dans `mcp_detection`, chaque constat devient un événement, avec trois champs p
 ## Incidents
 
 Dans `mcp_incidents`, un événement par geste : ouverture, alerte ajoutée, prise en charge, note, clôture,
-réouverture. Chacun porte l'état de l'incident après ce geste. Le plus grand `incident.revision` donne donc l'état
+réouverture, et ce que fait l'automatisation. Chacun porte l'état de l'incident après ce geste. Le plus grand `incident.revision` donne donc l'état
 actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
 
 | Champ | Sens |
@@ -101,13 +101,19 @@ actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
 |---|---|
 | `incident.id`, `incident.number` | Identifiant, et numéro utilisé par les commandes |
 | `incident.revision` | Rang du geste depuis l'ouverture |
-| `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `noted`, `closed` ou `reopened`, et qui l'a fait |
+| `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `noted`, `closed` ou `reopened` ; pour l'automatisation, `enriched`, `notified` ou `proposed` ; pour la réponse d'un humain, `executed` ou `declined`. Et qui l'a fait |
 | `incident.title`, `incident.subject` | Titre, et ce que l'incident désigne : `agent:`, `server:` ou `rule:` |
 | `incident.status`, `incident.severity`, `incident.assignee` | `new`, `in_progress` ou `closed` ; gravité la plus haute de ses alertes ; analyste |
 | `incident.verdict` | `confirmed`, `false_positive`, `exercise` ou `inconclusive`, une fois clos |
 | `incident.playbook` | Fiche de réponse : `incident_response/playbooks/` |
 | `incident.opened_at`, `incident.closed_at` | Dates d'ouverture et de clôture |
 | `incident.attack_types`, `incident.tools`, `incident.resources` | Indices de l'alerte ajoutée par ce geste |
+| `incident.workflow` | Scénario à l'origine du geste : `incident_response/workflows/` |
+| `incident.response.number`, `incident.response.kind`, `incident.response.target` | Réponse concernée, action et cible |
+| `incident.response.status` | `waiting`, `executed` ou `refused` |
+
+`mcp_workflow_failed` signale un scénario illisible, ou un incident que l'automatisation n'a pas pu traiter
+après trois essais. `reason` dit lequel.
 
 ## Contexte MITRE ATLAS
 

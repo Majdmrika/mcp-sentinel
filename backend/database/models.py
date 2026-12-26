@@ -15,6 +15,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -205,6 +206,81 @@ class IncidentEntry(Base):
     author: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(Text)
     alert_id: Mapped[UUID | None] = mapped_column(ForeignKey(SplunkAlert.alert_id))
+
+
+class WorkflowRun(Base):
+    """Scénario automatique déjà joué pour un incident. Il ne l'est qu'une fois."""
+
+    __tablename__ = "workflow_runs"
+
+    incident_id: Mapped[UUID] = mapped_column(ForeignKey(Incident.incident_id), primary_key=True)
+    workflow: Mapped[str] = mapped_column(String(60), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    finished_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("status IN ('completed', 'failed')", name="known_run_status"),
+    )
+
+
+class ResponseAction(Base):
+    """Réponse proposée par l'automatisation. Rien n'est fait avant l'accord d'un humain."""
+
+    __tablename__ = "response_actions"
+
+    response_id: Mapped[UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    incident_id: Mapped[UUID] = mapped_column(ForeignKey(Incident.incident_id))
+    workflow: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(32))
+    target: Mapped[str] = mapped_column(String(200))
+    reason: Mapped[str] = mapped_column(String(300))
+    proposed_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    decision: Mapped[str | None] = mapped_column(String(16))
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (
+        UniqueConstraint("incident_id", "kind", "target", name="uq_response_actions_once"),
+        CheckConstraint("kind IN ('revoke_tokens')", name="known_kind"),
+        CheckConstraint("decision IN ('approved', 'refused')", name="known_response_decision"),
+        CheckConstraint(
+            "num_nonnulls(decision, decided_at, decided_by, decision_reason) IN (0, 4)",
+            name="complete_response_decision",
+        ),
+        # Une réponse exécutée est toujours une réponse approuvée, et inversement.
+        CheckConstraint(
+            "(decision IS NOT DISTINCT FROM 'approved') = (outcome IS NOT NULL)",
+            name="executed_if_approved",
+        ),
+    )
+
+
+class Notification(Base):
+    """Message à l'analyste, jusqu'à ce que quelqu'un l'ait lu."""
+
+    __tablename__ = "notifications"
+
+    notification_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    incident_id: Mapped[UUID] = mapped_column(ForeignKey(Incident.incident_id))
+    severity: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    read_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    read_by: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (
+        CheckConstraint("(read_at IS NULL) = (read_by IS NULL)", name="complete_reading"),
+        Index(
+            "ix_sentinel_notifications_unread",
+            "notification_id",
+            postgresql_where=text("read_at IS NULL"),
+        ),
+    )
 
 
 class ToolQuarantine(Base):
