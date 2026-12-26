@@ -1,5 +1,34 @@
 # MCP Sentinel – Progression
 
+## Phase 10 – Interface : `COMPLETED`
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1 à 3. React, TypeScript, Tailwind | fait | `frontend/` |
+| 4. Navigation | fait : adresses partageables, filtres compris | `frontend/src/App.tsx` |
+| 5. Overview | fait | page « Vue d'ensemble » |
+| 6. Security Alerts | fait, avec les huit colonnes demandées | page « Alertes de sécurité » |
+| 7. Event Explorer | fait : recherche et sept filtres, lus dans Splunk | page « Événements » |
+| 8. MCP Monitoring | fait | page « Agents et serveurs MCP » |
+| 9. Threat Intelligence | fait | page « Renseignement » |
+| 10. Incident Management | fait | page « Incidents » |
+| 11. Security Policies | fait : relire, comparer, approuver. Les règles restent des fichiers du dépôt | page « Règles d'accès » |
+| 12. Splunk Integration | fait | page « Intégration Splunk » |
+| 13. Reports | fait : statistiques, CSV, rapport d'incident imprimable | page « Rapports » |
+| 14. Connecter les API | fait | `backend/api/` |
+| 15. Authentification et autorisations | fait : comptes, trois rôles | [SECURITY_DESIGN §15](SECURITY_DESIGN.md) |
+
+**Critère : toutes les pages utilisent des données réelles issues du laboratoire.** Preuves : [TESTING](TESTING.md#résultats-de-la-phase-10-2026-12-26).
+
+**À faire par vous :**
+
+- créer votre compte de la console ([README](README.md#démarrer)) ;
+- relire et approuver les règles d'accès, page « Règles d'accès » : la passerelle refuse tout tant que ce n'est pas fait ;
+- traiter les incidents 1, 7 et 9, laissés ouverts pour vous exercer ;
+- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
+- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)).
+
+
 ## Phase 9 – Automatisation : `COMPLETED`
 
 Faite dans MCP Sentinel et Splunk, sans Shuffle ([ADR-45](ARCHITECTURE.md)).
@@ -16,14 +45,6 @@ Faite dans MCP Sentinel et Splunk, sans Shuffle ([ADR-45](ARCHITECTURE.md)).
 | 8. Tester les workflows | fait, de l'attaque à la réponse approuvée ou refusée | [TESTING](TESTING.md#résultats-de-la-phase-9-2026-12-26) |
 
 **Critère : automatisation fonctionnelle sans action destructive non approuvée.**
-
-**À faire par vous :**
-
-- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
-- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
-- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
-- ouvrir les cinquième et sixième tableaux de bord : leur affichage est contrôlé par l'export PDF, leurs clics par les recherches qu'ils lancent, pas à l'écran.
-
 
 ## Phase 8 – Incident Response : `COMPLETED`
 
@@ -73,7 +94,7 @@ Validée le 2026-12-25.
 
 **Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-6-2026-12-24)) : chaque attaque du laboratoire est visible dans Splunk, détectée par une règle SPL et enregistrée comme alerte.
 
-**Reste ouvert :** suivi des alertes (Phase 8), interface d'investigation (Phase 10), stabilité de Splunk sur plusieurs semaines.
+**Reste ouvert :** stabilité de Splunk sur plusieurs semaines.
 
 ## Phase 5 – Policy Engine : `COMPLETED`
 
@@ -91,7 +112,6 @@ Validée le 2026-12-24.
 | 8. Tests des politiques | fait | `policies/tests/`, `scripts/test-policies.sh` |
 | 9. Journal des décisions | fait, dans PostgreSQL puis Splunk | `backend/gateway/events.py` |
 
-**Reste ouvert :** identité vérifiée de l'approbateur (Phase 10).
 
 ## Phase 4 – Security Engine : `COMPLETED`
 
@@ -202,3 +222,4 @@ Validée le 2026-12-22.
 | 2026-12-26 | Phase 8 validée par l'utilisateur. Phase 9 non commencée : elle attend le choix de l'automatisation ([R-01](RISKS.md)) |
 | 2026-12-26 | L'utilisateur autorise à enchaîner les phases 9 à 12 : « Je valide continue jusqu'à la fin de projet » |
 | 2026-12-26 | Phase 9 faite dans MCP Sentinel et Splunk, sans Shuffle, pour garder Splunk allumé sans dépense |
+| 2026-12-26 | Phase 10 faite : console web avec comptes et rôles, neuf pages sur les données du laboratoire |

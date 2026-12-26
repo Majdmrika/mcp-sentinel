@@ -2,6 +2,15 @@
 
 ## [Non publié]
 
+### Phase 10 – Interface (2026-12-26)
+
+- Console web sur `127.0.0.1:8200`, neuf pages alimentées par PostgreSQL et Splunk : alertes, incidents, événements, agents et serveurs, renseignement, règles d'accès, Splunk, rapports.
+- Comptes et trois rôles, créés par `admin users`. Sessions courtes, connexions journalisées dans Splunk.
+- Prendre en charge, annoter et clore un incident, approuver une réponse, répondre à un agent, lever une quarantaine et approuver les règles d'accès se font à l'écran, sous le nom du compte connecté.
+- Rapport d'incident à imprimer ou enregistrer en PDF, exports CSV des alertes et des incidents.
+- Comptes PostgreSQL et Splunk propres à la console. **Installation existante : suivre [la mise à jour](README.md#mettre-à-jour-une-installation-davant-la-phase-10).**
+- `/api/docs` n'existe plus.
+
 ### Phase 9 – Automatisation (2026-12-26)
 
 - Trois scénarios, dans `incident_response/workflows` : contexte et message à l'ouverture d'un incident, réponse préparée contre un agent dangereux, rappel d'un incident oublié.

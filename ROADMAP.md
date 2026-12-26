@@ -94,7 +94,7 @@ Démarches à votre charge au début de la phase : compte Splunk, acceptation du
 
 ### Phase 10 – Interface
 
-- Neuf pages alimentées par le backend ; aucune donnée fictive non signalée.
+- Neuf pages alimentées par le backend, servies par lui (ADR-48) ; aucune donnée fictive non signalée.
 - Une page dont le service n'est pas déployé affiche son état réel, jamais une maquette.
 
 **Preuve :** aucun secret dans le navigateur ; chaque chiffre affiché est retrouvé par une recherche Splunk.

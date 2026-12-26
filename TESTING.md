@@ -10,11 +10,31 @@
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
 | Splunk : règles, droits, attaques, tableaux de bord | `wsl -d Ubuntu-24.04 -- bash scripts/test-splunk.sh` | 4 min, Splunk démarré |
 | Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
-| Interface | `npm --prefix frontend run check` | quelques secondes |
+| Interface | `npm --prefix frontend run check` | 10 s |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Résultats de la Phase 10 (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, recherches de la console dans Splunk | 39 réussis |
+| De bout en bout : attaques, incidents, automatisation, tableaux de bord | 38 réussis |
+| Tests unitaires et de sécurité | 688 réussis |
+| Tests d'intégration | 212 réussis |
+| Interface | 20 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+
+**Critère : toutes les pages utilisent des données réelles issues du laboratoire.** Aucune page ne contient de valeur d'exemple. Les nombres de la console sont comparés, dans le vrai Splunk, à une recherche écrite autrement et lancée avec un autre compte : appels, refus, événements d'un agent, index, règles.
+
+**À l'écran, avec Chrome, sur la pile déployée :** les neuf pages, la fiche d'une alerte et d'un incident, thème clair et sombre, largeur d'un téléphone, rapport en PDF. Aucune erreur du navigateur sous la politique de contenu stricte. Un incident d'essai (n° 15) a été ouvert, pris en charge, annoté avec une fausse clé, qui a été masquée, puis clos.
+
+**Refus essayés :** toutes les adresses de l'API sans session et avec chaque rôle, mauvais mot de passe répété, compte désactivé en cours de session, demande venue d'un autre site, règles approuvées avec une empreinte ou un mot de passe faux, filtre contenant du SPL, texte HTML dans un incident, écriture avec le compte Splunk de la console, et 14 gestes interdits à son rôle PostgreSQL.
+
+**Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, plusieurs analystes en même temps.
 
 ## Résultats de la Phase 9 (2026-12-26)
 

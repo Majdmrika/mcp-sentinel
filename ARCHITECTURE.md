@@ -1,6 +1,6 @@
 # MCP Sentinel – Architecture
 
-> Statut : décrit ce qui est en place jusqu'à la Phase 9. La console complète (Phase 10) reste une prévision.
+> Statut : décrit ce qui est en place jusqu'à la Phase 10.
 > Révisé le 2026-12-24. Versions et sources : [TECH_STACK.md](TECH_STACK.md). Menaces et contrôles : [SECURITY_DESIGN.md](SECURITY_DESIGN.md).
 
 ## 1. Principes
@@ -29,8 +29,7 @@ flowchart TB
     PG[("PostgreSQL<br/>état + outbox")]
     SHIP["Expéditeur HEC"]
     REC["Récepteur d'alertes"]
-    API["Backend FastAPI"]
-    UI["Console React"]
+    API["Console<br/>API FastAPI + interface React"]
     SPL["Splunk Enterprise"]
     ATL["Catalogue MITRE ATLAS<br/>fichier du dépôt"]
     AUTO["Automatisation<br/>propose, n'agit pas"]
@@ -44,11 +43,13 @@ flowchart TB
   SPL -->|"webhook : simple signal"| REC
   REC -->|"REST 8089 : relecture du sid"| SPL
   REC -->|alertes et incidents| PG
-  API <--> PG
+  API <-->|"alertes, incidents, comptes"| PG
+  API -->|"REST 8089 : recherches en lecture"| SPL
+  API -->|"lecture des règles"| OPA
   ATL --> REC
   ATL -->|contexte des alertes| SPL
   AUTO <-->|incidents, messages, propositions| PG
-  BR --> UI --> API
+  BR -->|"8200, compte et session"| API
   BR -->|"tableaux de bord, 8000"| SPL
 ```
 
@@ -154,6 +155,13 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-45 | Automatisation dans MCP Sentinel, sans Shuffle | Même raison que l'ADR-42 : Shuffle demande au moins 4 Go, et Splunk reste allumé. **Écart avec le cahier des charges** |
 | ADR-46 | L'automatisation propose ; l'accord d'un humain et l'action se font dans la même transaction | Aucune action ne peut partir sans décision, ni une décision rester sans effet. PostgreSQL refuse à l'automatisation d'approuver et de toucher aux jetons |
 | ADR-47 | Scénarios déclenchés par l'état de l'incident, et non par un message | Un arrêt ou une panne ne fait manquer aucun incident : il est traité au passage suivant |
+| ADR-48 | L'interface est construite dans l'image du backend, qui la sert avec l'API | Une seule adresse : pas de CORS, et une politique de contenu qui n'autorise que ses propres fichiers. HTTP suffit, car le port n'écoute que sur `127.0.0.1` : rien ne quitte le PC. Derrière un accès distant, il faudrait HTTPS |
+| ADR-49 | Alertes et incidents lus dans PostgreSQL, événements lus dans Splunk | Chacun est lu là où il fait foi. Les chiffres de la console se retrouvent donc dans Splunk, et chaque recherche peut s'y ouvrir |
+| ADR-50 | La console a son compte Splunk en lecture et son rôle PostgreSQL | Une console compromise ne lit que les index du projet, n'émet aucun jeton et ne récrit aucun historique |
+| ADR-51 | Comptes créés en ligne de commande, sans inscription ni mot de passe par défaut | Personne ne peut se donner un accès depuis le navigateur. Le premier compte suppose un accès au PC |
+| ADR-52 | Approuver des règles et lever une quarantaine demandent le rôle `admin` ; approuver des règles redemande aussi le mot de passe | Ce sont les deux gestes qui rouvrent un accès. Une session laissée ouverte ne suffit pas à changer les règles |
+| ADR-53 | La console et les commandes appellent les mêmes fonctions (`backend/services`) | Mêmes refus, même journal, quel que soit le chemin |
+| ADR-54 | Ni React Router, ni TanStack Query, ni Recharts | Neuf pages, des lectures simples et deux formes de graphique : environ 300 lignes suffisent, sans dépendance de plus à surveiller |
 
 ## 5. Sessions et corrélation
 
@@ -213,15 +221,14 @@ Ce classement est notre interprétation : Splunk publie les codes sans dire lesq
 
 | Réseau Docker | Type | Membres |
 |---|---|---|
-| `edge` | publié sur `127.0.0.1` | console, backend |
-| `console` | publié sur `127.0.0.1`, sans sortie | Splunk, pour son interface Web |
+| `console` | publié sur `127.0.0.1`, sans sortie | console, et Splunk pour son interface Web |
 | `lab_agents` | interne | simulateur, agent IA, passerelle |
 | `mcp_backend` | interne | passerelle, serveur MCP de laboratoire, `admin` (commandes d'un humain) |
 | `llm` | interne | agent, Ollama |
 | `download` | sortie Internet | téléchargement ponctuel du modèle, aucun autre service |
-| `control` | interne | passerelle, OPA, `admin` |
-| `data` | interne | passerelle, `admin`, backend, expéditeur, récepteur d'alertes, PostgreSQL |
-| `siem` | interne | expéditeur, récepteur d'alertes, Splunk |
+| `control` | interne | passerelle, OPA, `admin`, console |
+| `data` | interne | passerelle, `admin`, console, expéditeur, récepteur d'alertes, PostgreSQL |
+| `siem` | interne | expéditeur, récepteur d'alertes, console, Splunk |
 
 ## 8. Ports
 
@@ -229,10 +236,9 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 
 | Port hôte | Service | Phase | Publié |
 |---|---|---|---|
-| 5173 | Console React (développement) | 10 | oui |
-| 8443 | Console React (production, HTTPS) | 10 | oui |
+| 5173 | Interface pendant son développement, hors Docker | 10 | oui |
 | 8100 | Gateway, chemin `/mcp` | 3 | non |
-| 8200 | API backend | 3 | oui |
+| 8200 | Console : interface et API | 3 | oui |
 | 8000 | Splunk Web | 6 | oui |
 | 8088 | Splunk HEC (HTTPS) | 6 | non |
 | 8089 | Splunk REST (HTTPS) | 6 | non |
@@ -257,6 +263,7 @@ Conséquences :
 - **Phase 7 : aucune mémoire de plus**, le contexte ATLAS est un fichier de 180 Ko lu par Splunk (ADR-39).
 - **Phase 8 : aucune mémoire de plus**, les incidents sont dans PostgreSQL (ADR-42).
 - **Phase 9 : aucun service de plus**, l'automatisation tourne à côté du récepteur d'alertes (ADR-45).
+- **Phase 10 : aucun service de plus**, l'interface est servie par le backend (ADR-48).
 
 ## 10. Stockage
 

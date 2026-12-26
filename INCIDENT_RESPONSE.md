@@ -1,6 +1,6 @@
 # Traiter un incident
 
-Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse. Un analyste prend l'incident en charge, décide, puis le clôt avec un verdict. Tout se lit dans Splunk, tableau de bord **6. Incident Response**.
+Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse. Un analyste prend l'incident en charge, décide, puis le clôt avec un verdict. Tout se fait dans la console, page **Incidents** : <http://127.0.0.1:8200/incidents>. Splunk en garde la trace, tableau de bord **6. Incident Response**.
 
 ## Du signal à la clôture
 
@@ -16,6 +16,8 @@ Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation
 Une attaque qui reprend après la clôture ouvre un nouvel incident, qui cite l'ancien.
 
 ## Commandes
+
+La console suffit d'ordinaire. Les mêmes gestes en ligne de commande :
 
 ```powershell
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents list
@@ -93,4 +95,4 @@ Sous ce seuil, une alerte rejoint un incident déjà ouvert sur le même agent, 
 
 - Les alertes reçues avant le 2026-12-26 n'ont pas d'incident. `open` permet d'en créer un.
 - Les messages à l'analyste restent dans MCP Sentinel et dans Splunk : aucun courriel n'est envoyé.
-- Le nom donné avec `--by` n'est pas vérifié : les commandes supposent un accès au PC. L'authentification des analystes viendra avec l'interface (Phase 10).
+- Le nom donné avec `--by` n'est pas vérifié : les commandes supposent un accès au PC. Dans la console, chaque geste porte le nom du compte connecté.

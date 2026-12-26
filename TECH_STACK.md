@@ -48,9 +48,9 @@
 | Semgrep / Gitleaks | 1.189.0 / 8.30.1 | Semgrep en environnement isolé ; Windows natif encore en bêta |
 | Promptfoo | 0.128.0 | Compatible avec Node 24.22 |
 
-### Interface (phase 10)
+### Interface
 
-Installés : React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vitest 5.1.2, oxlint 1.98.0. Prévus : React Router 8.5.5, TanStack Query 5.108.9, Recharts 3.11.3. Tous acceptent Node 24.22.0.
+React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vitest 5.1.2, oxlint 1.98.0. Construite avec Node 24.22.0, dans l'image du backend. React Router, TanStack Query et Recharts, prévus en Phase 0, n'ont pas servi (ADR-54).
 
 `oxlint` remplace ESLint : `typescript-eslint` 8.77.0 exige TypeScript < 6.1.
 

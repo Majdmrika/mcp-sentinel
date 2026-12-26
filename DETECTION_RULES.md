@@ -147,7 +147,7 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 - **À faire** : comparer les règles avec Git. Approuver si le changement est voulu, sinon rétablir la
   version précédente. En attendant, la passerelle refuse tout.
 - **Ne voit pas** : une approbation donnée par quelqu'un qui n'aurait pas dû. Le nom de l'approbateur
-  n'est pas vérifié avant la Phase 10.
+  n'est vérifié que dans la console, pas en ligne de commande.
 - **Remarque** : l'alerte ne nomme aucun agent. Celui dont l'appel a révélé le changement n'y est pour rien.
 
 ### MCP-011 : Suspicious MCP Server Activity

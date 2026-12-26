@@ -2,7 +2,7 @@
 
 Passerelle de sécurité pour agents IA utilisant le Model Context Protocol (MCP), avec détection d'attaques et supervision SOC dans Splunk.
 
-> **État : Phase 9 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. Six tableaux de bord servent à l'enquête. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
+> **État : Phase 10 sur 12.** La passerelle authentifie les agents, fait juger chaque appel par OPA, demande l'accord d'un humain pour les actions, calcule un score de risque et masque les secrets des réponses. Tout est envoyé à Splunk, où quinze règles lèvent des alertes, expliquées par le catalogue MITRE ATLAS. Les plus graves ouvrent un incident : l'automatisation rassemble le contexte, prévient l'analyste et prépare une réponse, qu'un humain approuve ou refuse. L'analyste travaille dans une console web, avec son propre compte, et enquête avec six tableaux de bord Splunk. **La détection des injections de prompt reste partielle** ([limites](SECURITY_DESIGN.md#limites-de-détection)). Suivi : [PROGRESS.md](PROGRESS.md).
 
 ## Démarrer
 
@@ -22,16 +22,20 @@ wsl -d Ubuntu-24.04 -- docker compose run --rm --build admin policy-status   # a
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin approve-policy --by VotreNom --reason "première lecture" EMPREINTE
 ```
 
-Lancer la pile, puis l'interface dans un second terminal :
+Lancer la pile, avec Splunk ([à lire avant la première fois](SPLUNK_GUIDE.md)) :
 
 ```powershell
-wsl -d Ubuntu-24.04 -- docker compose up --build
-npm --prefix frontend ci
-npm --prefix frontend run dev
+wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up --build
 ```
 
-- Interface : <http://127.0.0.1:5173>
-- API : <http://127.0.0.1:8200/api/docs>
+Créer votre compte dans un second terminal. Le mot de passe s'affiche une seule fois : notez-le dans un gestionnaire de mots de passe.
+
+```powershell
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin users create VotreNom --role admin --by VotreNom
+```
+
+- Console : <http://127.0.0.1:8200>
+- Splunk : <http://127.0.0.1:8000>
 
 **Garder le terminal de la pile ouvert.** WSL s'arrête quand plus aucun terminal Ubuntu n'est actif, et les conteneurs avec lui. `Ctrl+C` arrête la pile ; les données sont conservées.
 
@@ -42,16 +46,31 @@ Limiter la mémoire de WSL dans `%USERPROFILE%\.wslconfig` :
 memory=8GB
 ```
 
-## Splunk
+## Console
 
-Il se lance avec le reste de la pile, après lecture et acceptation de ses conditions : [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md).
+| Page | Ce qu'on y fait |
+|---|---|
+| Vue d'ensemble | Voir ce qui attend quelqu'un, et ce que la passerelle a décidé |
+| Alertes de sécurité | Trier les alertes de Splunk, remonter à la session, ouvrir un incident |
+| Incidents | Prendre en charge, annoter, clore ; approuver ou refuser une réponse |
+| Événements | Chercher dans Splunk sans écrire de SPL, puis ouvrir la même recherche dans Splunk |
+| Agents et serveurs MCP | Comparer les droits déclarés à l'activité réelle |
+| Renseignement | Lire ce que MITRE ATLAS dit des techniques rencontrées |
+| Règles d'accès | Relire et approuver les règles, répondre aux agents, lever une quarantaine |
+| Intégration Splunk | Vérifier la liaison, les index et les quinze règles |
+| Rapports | Mesures du SOC, exports CSV, rapport d'incident à imprimer ou enregistrer en PDF |
+
+Trois rôles : `viewer` lit, `analyst` traite les alertes et les incidents, `admin` peut aussi approuver des règles et lever une quarantaine.
 
 ```powershell
-wsl -d Ubuntu-24.04 -- docker compose --profile core --profile siem up --build
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin users list
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin users reset NOM --by VotreNom       # nouveau mot de passe
+wsl -d Ubuntu-24.04 -- docker compose run --rm admin users disable NOM --by VotreNom
 ```
 
-- Tableaux de bord : <http://127.0.0.1:8000>
-- Règles et seuils : [DETECTION_RULES.md](DETECTION_RULES.md)
+Sans Splunk, la console s'ouvre et le dit : seules les pages qui lisent des événements sont vides.
+
+Règles et seuils de détection : [DETECTION_RULES.md](DETECTION_RULES.md).
 
 ## Laboratoire
 
@@ -70,6 +89,8 @@ wsl -d Ubuntu-24.04 -- bash scripts/ask-agent.sh "Résume le document note-fourn
 Un second argument choisit l'agent et la personne qu'il sert, par exemple `agent-rh:noor.castellane`. La première question prend environ trois minutes, le temps de charger le modèle, puis une vingtaine de secondes si un terminal Ubuntu reste ouvert. Détail : [laboratory/README.md](laboratory/README.md).
 
 ## Administrer la passerelle
+
+Ce que la console fait se fait aussi en ligne de commande. Émettre un jeton d'agent et gérer les comptes se fait seulement ainsi.
 
 ```powershell
 wsl -d Ubuntu-24.04 -- docker compose run --rm admin issue-tokens --by VotreNom essai=agent-rh:noor.castellane
@@ -106,7 +127,28 @@ wsl -d Ubuntu-24.04 -- docker compose run --rm admin approve-policy --by VotreNo
 - Inventaire : [policies/gateway/tools.yaml](policies/gateway/tools.yaml). Relancer la passerelle avec `--build` après une modification.
 - Outils approuvés : [policies/gateway/catalog.json](policies/gateway/catalog.json). Si une définition change légitimement, `admin approve-catalog` affiche le nouveau catalogue : le relire, puis remplacer le fichier.
 
-Base créée avant la Phase 6 : relancer `scripts/setup-dev.sh`, démarrer `postgres`, puis exécuter une fois `docker compose exec postgres bash /docker-entrypoint-initdb.d/20-roles.sh`.
+### Mettre à jour une installation d'avant la Phase 10
+
+La console a son propre compte PostgreSQL et son propre compte Splunk. Les données sont conservées.
+
+```powershell
+wsl -d Ubuntu-24.04 -- bash scripts/setup-dev.sh
+wsl -d Ubuntu-24.04 -- docker compose up -d postgres
+wsl -d Ubuntu-24.04 -- docker compose exec postgres bash /docker-entrypoint-initdb.d/20-roles.sh
+```
+
+Puis relancer la pile avec `--build`.
+
+## Modifier l'interface
+
+La pile sert l'interface déjà construite. Pour la voir changer à chaque enregistrement, la pile étant démarrée :
+
+```powershell
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+Adresse : <http://localhost:5173>.
 
 ## Vérifier
 

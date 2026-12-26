@@ -1,6 +1,6 @@
 # MCP Sentinel – Conception de la sécurité
 
-> Statut : appliqué jusqu'à la Phase 9. Reste à venir l'identité des analystes (Phase 10).
+> Statut : appliqué jusqu'à la Phase 10.
 
 ## 1. Biens à protéger
 
@@ -16,7 +16,7 @@ Ressources exposées par les outils MCP ; secrets (jetons d'agents, jeton HEC, c
 | Passerelle, OPA, PostgreSQL | Élevée | Réseaux internes, moindre privilège |
 | Splunk | Élevée en lecture, limitée en entrée | Ses webhooks ne sont pas signés : toujours relire la source |
 | Sources CTI | Partielle | Contexte daté et sourcé, jamais une preuve |
-| Navigateur de l'analyste | Partielle | Aucun secret Splunk ou HEC transmis |
+| Navigateur de l'analyste | Partielle | Aucun secret Splunk ou HEC transmis ; droits vérifiés par le serveur à chaque demande |
 
 ## 3. Menaces, contrôles et détections
 
@@ -114,7 +114,7 @@ NeMo Guardrails reste un complément côté agent de laboratoire. Le moteur ne l
 - Aucun secret dans `.env` : les mots de passe sont des fichiers hors du dépôt, montés comme secrets Docker (ADR-14).
 - Gitleaks avant chaque commit et en CI, avec une règle propre aux jetons HEC. Sans Gitleaks, le commit est refusé.
 - Jetons d'agents stockés sous forme d'empreinte, valables une heure (24 h au plus), transmis au laboratoire par l'entrée standard.
-- Jeton HEC limité aux six index. Le récepteur d'alertes a son propre compte Splunk, qui ne lit aucun événement.
+- Jeton HEC limité aux six index. Le récepteur d'alertes a son propre compte Splunk, qui ne lit aucun événement. Celui de la console ne lit que les index `mcp_*`.
 - **`SPLUNK_VERIFY_TLS` reste à `true`** : une autorité de certification de laboratoire est générée et approuvée par les clients, au lieu de désactiver la vérification.
 - Données de test exclusivement synthétiques. Les faux secrets des tests sont fabriqués à l'exécution, jamais écrits dans le dépôt.
 
@@ -158,7 +158,7 @@ Toujours requise pour : modifier une politique, lever la quarantaine d'un outil,
 
 ## 10. Limites connues de la passerelle
 
-- Le nom donné par `--by` n'est pas vérifié : quiconque peut lancer les commandes d'administration sur cette machine peut approuver. L'identité des analystes viendra avec la console, en Phase 10.
+- Le nom donné par `--by` n'est pas vérifié : quiconque peut lancer les commandes d'administration sur cette machine peut approuver. Dans la console, l'auteur est le compte connecté. Splunk distingue les deux par `source_component`.
 - L'empreinte des règles est calculée à partir de ce qu'OPA montre. Elle révèle un fichier modifié, pas un programme OPA remplacé ; contre cela, l'image est épinglée et le réseau `control` fermé.
 - OPA ne montre pas son module `system`, qui protège son API. La passerelle vérifie donc à chaque appel qu'une page interdite le reste.
 - `policies/gateway/tools.yaml` n'est pas couvert par cette approbation. Il est figé dans l'image de la passerelle, et un outil mal classé reste limité par les droits d'OPA.
@@ -197,7 +197,7 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 - Chaque geste est aussi envoyé à Splunk. Une modification faite directement en base s'y verrait par comparaison.
 - Un secret recopié dans une observation est masqué avant l'écriture, avec les détecteurs de la passerelle. Une forme de secret qu'ils ne connaissent pas passerait.
 - Les noms venus d'un agent ne peuvent pas commander le terminal de l'analyste : les caractères de contrôle sont neutralisés à l'affichage.
-- **Limite :** le nom donné avec `--by` est déclaratif, comme pour les autres commandes d'administration. Un programme qui a accès à ces commandes peut donc clore : l'essai de bout en bout le fait pour ses propres exercices, au nom de « essai automatique ». Le nom sera authentifié avec l'interface (Phase 10).
+- **Limite :** le nom donné avec `--by` est déclaratif, comme pour les autres commandes d'administration. Un programme qui a accès à ces commandes peut donc clore : l'essai de bout en bout le fait pour ses propres exercices, au nom de « essai automatique ». Dans la console, le nom est celui du compte connecté.
 
 ## 14. Automatisation
 
@@ -207,3 +207,26 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 - Une réponse déjà traitée, ou dont l'incident est clos, ne peut plus être approuvée.
 - Les actions possibles sont une liste fermée dans le code. Un fichier de scénario ne peut ni en inventer une, ni la déclarer approuvée : il est refusé en entier, et Splunk en est averti.
 - Une panne de l'automatisation ne coûte ni alerte, ni incident. Après trois échecs, l'analyste et Splunk sont prévenus.
+
+## 15. Console
+
+| Menace | Protection |
+|---|---|
+| Accès sans compte | Toute page de données exige une session ; seuls l'état de santé et la connexion répondent sans elle. Un test parcourt toutes les adresses de l'API |
+| Mot de passe deviné | Mot de passe tiré au hasard, gardé sous forme d'empreinte scrypt. Cinq essais par minute et par compte, trente pour tous. Chaque échec est un événement dans Splunk |
+| Nom de compte deviné | Même réponse et même durée de calcul pour un compte inconnu |
+| Session volée dans la base | Seule l'empreinte de son jeton est écrite |
+| Session volée dans le navigateur | Cookie illisible par un script, réservé à ce site. Fin après 30 minutes sans geste, 10 heures au plus. Une page laissée ouverte ne la prolonge pas |
+| Demande forgée par un autre site | `Origin` exact exigé pour tout ce qui modifie, en plus du cookie `SameSite=Strict` |
+| Texte hostile d'un agent affiché dans une page | React affiche du texte, jamais du HTML. La politique de contenu interdit tout script étranger ou écrit dans la page |
+| Recherche SPL détournée par un filtre | Valeurs choisies dans une liste fermée, ou mises entre guillemets et échappées. Le compte Splunk ne peut ni écrire, ni supprimer, ni lire un autre index |
+| Compte de lecture qui tente un geste | Refus du serveur ; l'interface se contente de cacher le bouton |
+| Geste d'une personne sur l'action de son propre agent | Refusé, comme en ligne de commande, si le compte porte le nom de l'utilisateur de l'agent |
+| Demande démesurée | 64 Ko au plus, taille annoncée obligatoire |
+
+**Limites :**
+
+- Pas de second facteur. Le port n'écoute que sur `127.0.0.1` : il faut déjà être sur le PC.
+- Un programme malveillant lancé par la même personne sur ce PC pourrait lire son écran ou son navigateur.
+- Le compteur d'essais est en mémoire : un redémarrage le remet à zéro.
+- Les liens vers Splunk demandent une connexion séparée, avec un compte Splunk.
