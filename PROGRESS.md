@@ -1,5 +1,28 @@
 # MCP Sentinel – Progression
 
+## Phase 8 – Incident Response : `TESTING`
+
+En attente de votre validation. Faite dans MCP Sentinel et Splunk, sans TheHive ni Cortex, selon votre choix ([ADR-42](ARCHITECTURE.md)).
+
+| Tâche du cahier des charges | État | Où |
+|---|---|---|
+| 1 et 2. Déployer TheHive et Cortex | **retirées** : ne tiennent pas à côté de Splunk sur ce PC ([R-01](RISKS.md)) | – |
+| 3. Configurer les API | sans objet : aucun service à relier | – |
+| 4. Connecter Splunk | fait : chaque geste y est envoyé, sixième tableau de bord, suivi visible sur chaque alerte | `splunk/apps/mcp_sentinel/default/` |
+| 5. Connecter MCP Sentinel | fait : l'incident s'ouvre dans la même transaction que l'alerte | `backend/services/incidents.py` |
+| 6. Règles de création | fait : gravité, exceptions, regroupement par agent | `incident_response/criteria.yaml` |
+| 7. Informations de contexte | fait : constat, session, événements, outils, ressources, techniques, incidents en rapport | `admin incidents show` |
+| 8. Tester le cycle d'investigation | fait, de l'attaque à la clôture | [TESTING](TESTING.md#résultats-de-la-phase-8-2026-12-26) |
+
+**Critère adapté : une alerte Splunk pertinente devient un incident**, suivi jusqu'à sa résolution. Mode d'emploi : [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
+
+**À faire par vous :**
+
+- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
+- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
+- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
+- ouvrir les cinquième et sixième tableaux de bord : leur affichage est contrôlé par l'export PDF, leurs clics par les recherches qu'ils lancent, pas à l'écran.
+
 ## Phase 7 – Threat Intelligence : `COMPLETED`
 
 Validée le 2026-12-26. Faite dans Splunk, sans OpenCTI, à votre demande ([ADR-39](ARCHITECTURE.md)).
@@ -15,13 +38,6 @@ Validée le 2026-12-26. Faite dans Splunk, sans OpenCTI, à votre demande ([ADR-
 | 7. Documenter les sources | fait : source, version et dates dans chaque contexte | [SPLUNK_GUIDE](SPLUNK_GUIDE.md#le-contexte-mitre-atlas) |
 
 **Critère démontré** ([mesures](TESTING.md#résultats-de-la-phase-7-2026-12-26)) : chaque nouvelle alerte des 16 attaques du laboratoire arrive dans Splunk avec le nom de sa technique, la source, la version et la date.
-
-**À faire par vous :**
-
-- supprimer la machine OVHcloud, ses *snapshots* et ses volumes : elle est inutile et peut-être facturée (R-22) ;
-- approuver les règles d'accès de cette installation : la passerelle refuse tout tant que ce n'est pas fait ([README](README.md#modifier-les-règles-daccès)) ;
-- demander la licence Splunk Developer avant le 22/02/2027 ([RISKS](RISKS.md)) ;
-- ouvrir le cinquième tableau de bord : son affichage est contrôlé par l'export PDF, ses clics par leurs recherches, pas à l'écran.
 
 ## Phase 6 – Splunk : `COMPLETED`
 
@@ -163,3 +179,5 @@ Validée le 2026-12-22.
 | 2026-12-26 | Décision de l'utilisateur : ne rien payer et garder Splunk. Location abandonnée, OpenCTI retiré ; ses images ont été téléchargées pour un essai, jamais démarrées |
 | 2026-12-26 | Phase 7 faite dans Splunk avec MITRE ATLAS. Corrigé en route : une technique apparue après la réception de l'alerte n'était pas expliquée, et l'export PDF du nouveau tableau échouait. Les alertes reçues avant le catalogue n'ont pas de contexte enregistré, Splunk ne les signale pas deux fois ; les tableaux de bord les expliquent quand même, sauf 12 anciennes MCP-015 reçues sans technique |
 | 2026-12-26 | Phase 7 validée par l'utilisateur. Phase 8 non commencée : elle attend le choix du suivi des incidents ([R-01](RISKS.md)) |
+| 2026-12-26 | Choix de l'utilisateur pour la Phase 8 : suivre les incidents dans MCP Sentinel et Splunk, sans TheHive ni Cortex |
+| 2026-12-26 | Phase 8 faite : incidents ouverts par les alertes graves, clos par une commande d'analyste |

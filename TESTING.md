@@ -4,7 +4,7 @@
 
 | Portée | Commande (racine du dépôt) | Durée mesurée |
 |---|---|---|
-| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 180 s |
+| Tout côté Linux, en parallèle | `wsl -d Ubuntu-24.04 -- bash scripts/check.sh` | 3 à 5 min |
 | Règles d'accès seules | `wsl -d Ubuntu-24.04 -- bash scripts/test-policies.sh` | 2 s |
 | Qualité de la détection | `wsl -d Ubuntu-24.04 -- bash scripts/evaluate-detection.sh` | 20 s |
 | Scénarios du laboratoire | `wsl -d Ubuntu-24.04 -- bash scripts/lab.sh` | 45 à 70 s |
@@ -15,6 +15,27 @@
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Résultats de la Phase 8 (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Règles SPL, dans Splunk | 46 réussis |
+| Droits, application déployée, tuiles sans données | 20 réussis |
+| De bout en bout : attaques, champs, tableaux de bord, incidents | 37 réussis |
+| Tests unitaires et de sécurité | 607 réussis |
+| Tests d'intégration | 154 réussis |
+| Laboratoire dans ses vrais conteneurs | 15 réussis |
+| ruff, mypy strict, Semgrep, Gitleaks | aucune erreur |
+
+**Critère adapté : une alerte Splunk pertinente devient un incident.** Les attaques du laboratoire sont rejouées. Chaque alerte grave nouvelle est suivie par un incident, avec son constat et son agent. Un incident est ensuite pris en charge, annoté et clos par les commandes, et le tableau de bord le montre clos, avec son analyste, sa conclusion et son délai.
+
+**Cas essayés :** huit alertes simultanées (un seul incident), attaque qui reprend après la clôture (nouvel incident, qui cite l'ancien), indices démesurés, critères illisibles, secret recopié dans une observation, clôture sans motif, et tentative du récepteur de clore ou de récrire un incident (refusée par PostgreSQL).
+
+**À savoir :**
+
+- L'essai de bout en bout ouvre de vrais incidents dans votre installation. Il clôt comme « exercice », au nom de « essai automatique », ceux qui ne contiennent que ses propres alertes. Les autres restent ouverts : au premier passage, l'incident 1, qu'une alerte d'un essai antérieur a rejoint.
+- L'export PDF a servi à contrôler l'affichage du sixième tableau de bord. Les clics n'ont pas été essayés à l'écran.
 
 ## Résultats de la Phase 7 (2026-12-26)
 

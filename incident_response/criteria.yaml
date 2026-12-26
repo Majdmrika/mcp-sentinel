@@ -1,0 +1,35 @@
+# Quelles alertes deviennent des incidents. Lu au démarrage du récepteur d'alertes.
+#
+# Un fichier absent ou invalide ne coûte aucun incident : les valeurs par défaut, identiques à
+# celles-ci, s'appliquent, et le récepteur l'écrit dans son journal.
+version: 1
+
+# Gravité à partir de laquelle une alerte ouvre un incident : low, medium, high ou critical.
+# Une alerte moins grave rejoint l'incident déjà ouvert sur le même agent, sans en ouvrir un.
+minimum_severity: high
+
+# Exceptions, par numéro de règle.
+always: []
+never: []
+
+# Les alertes d'un même agent (à défaut, d'un même serveur) séparées de moins de ce nombre d'heures
+# rejoignent le même incident, tant qu'il n'est pas clos.
+group_hours: 24
+
+# Fiche de réponse proposée pour chaque règle : incident_response/playbooks/NOM.md
+playbooks:
+  MCP-001: injection
+  MCP-002: acces-interdit
+  MCP-003: acces-interdit
+  MCP-004: fuite-de-donnees
+  MCP-005: activite-excessive
+  MCP-006: acces-interdit
+  MCP-007: fuite-de-donnees
+  MCP-008: acces-interdit
+  MCP-009: activite-excessive
+  MCP-010: regles-ou-outil-modifies
+  MCP-011: regles-ou-outil-modifies
+  MCP-012: acces-interdit
+  MCP-013: regles-ou-outil-modifies
+  MCP-014: injection
+  MCP-015: attaque-en-plusieurs-etapes

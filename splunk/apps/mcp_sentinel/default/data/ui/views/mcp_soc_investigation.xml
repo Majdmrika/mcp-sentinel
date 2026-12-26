@@ -48,13 +48,12 @@
   <row>
     <panel>
       <single>
-        <title>Alertes à examiner</title>
+        <title>Alertes reçues</title>
         <search>
           <query>`mcp_alerts`
 | search gravite=$gravite|s$
 | fillnull value=&quot;-&quot; agent_id
 | search agent_id=$agent|s$
-| search alert_status=&quot;new&quot;
 | stats count</query>
           <earliest>$periode.earliest$</earliest>
           <latest>$periode.latest$</latest>
@@ -72,7 +71,7 @@
 | search gravite=$gravite|s$
 | fillnull value=&quot;-&quot; agent_id
 | search agent_id=$agent|s$
-| search alert_status=&quot;new&quot; gravite=&quot;critique&quot;
+| search gravite=&quot;critique&quot;
 | stats count</query>
           <earliest>$periode.earliest$</earliest>
           <latest>$periode.latest$</latest>
@@ -122,21 +121,22 @@
   <row>
     <panel>
       <table>
-        <title>Alertes à examiner (statut : nouvelle, en attendant la gestion des incidents de la Phase 8)</title>
+        <title>Alertes et incident qui les suit (cliquer pour enquêter)</title>
         <search>
           <query>`mcp_alerts`
 | search gravite=$gravite|s$
 | fillnull value=&quot;-&quot; agent_id
 | search agent_id=$agent|s$
-| eval ordre=case(gravite=&quot;critique&quot;,1,gravite=&quot;haute&quot;,2,gravite=&quot;moyenne&quot;,3,true(),4), Heure=strftime(_time,&quot;%d/%m %H:%M&quot;), Statut=if(alert_status=&quot;new&quot;,&quot;nouvelle&quot;,alert_status)
+| `mcp_alert_followup`
+| eval ordre=case(gravite=&quot;critique&quot;,1,gravite=&quot;haute&quot;,2,gravite=&quot;moyenne&quot;,3,true(),4), Heure=strftime(_time,&quot;%d/%m %H:%M&quot;)
 | sort 0 ordre - _time
 | eval &quot;Règle&quot;=rule_name
-| rename gravite as &quot;Gravité&quot;, agent_id as Agent, reason as Constat
-| table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat Statut alert_key rule_name</query>
+| rename gravite as &quot;Gravité&quot;, agent_id as Agent, reason as Constat, suivi as Suivi
+| table Heure &quot;Gravité&quot; &quot;Règle&quot; Agent Constat Suivi alert_key rule_name</query>
           <earliest>$periode.earliest$</earliest>
           <latest>$periode.latest$</latest>
         </search>
-        <fields>[&quot;Heure&quot;,&quot;Gravité&quot;,&quot;Règle&quot;,&quot;Agent&quot;,&quot;Constat&quot;,&quot;Statut&quot;]</fields>
+        <fields>[&quot;Heure&quot;,&quot;Gravité&quot;,&quot;Règle&quot;,&quot;Agent&quot;,&quot;Constat&quot;,&quot;Suivi&quot;]</fields>
         <option name="count">10</option>
         <option name="drilldown">row</option>
         <option name="wrap">true</option>

@@ -16,8 +16,9 @@ from typing import Any
 
 import pytest
 
+from backend.services.incidents import Criteria
 from laboratory.scenarios import load_scenarios
-from tests.end_to_end.test_laboratory import COMPOSE, replay, run, sql
+from tests.end_to_end.test_laboratory import COMPOSE, administer, replay, run, sql
 from tests.event_fields import documented_fields
 from tests.splunk.dashboards import VIEWS, choices, clicks, deployed, fill, searches
 from tests.splunk.server import Splunk
@@ -220,6 +221,116 @@ def test_every_alert_is_explained_by_atlas(splunk: Splunk, laboratory: Laborator
         assert all(found[pair].values()), found[pair]
 
 
+def incident_of(splunk: Splunk, alert_key: str) -> dict[str, Any]:
+    """L'incident qui suit cette alerte, dans son dernier état connu de Splunk."""
+    query = (
+        f'`mcp_incident_log` | search alert_key="{alert_key}" | sort 0 - incident_number | head 1'
+    )
+    (link,) = splunk.search(f"{query} | table incident_id")
+    (state,) = splunk.search(f'`mcp_incident_list` | search incident_id="{link["incident_id"]}"')
+    return state
+
+
+def test_grave_alerts_become_incidents(splunk: Splunk, laboratory: Laboratory) -> None:
+    """Critère de la Phase 8 : une alerte Splunk pertinente devient un incident."""
+    mine = {session for sessions in laboratory.sessions.values() for session in sessions}
+    (first,) = splunk.search("`mcp_incident_log` | stats min(_time) as time")
+    query = (
+        "index=mcp_incidents event_type=mcp_alert_received | stats min(_time) as time by alert_key"
+    )
+    # Splunk ne signale une alerte qu'une fois : celles d'avant la Phase 8 n'ont pas d'incident.
+    older = {
+        row["alert_key"]
+        for row in splunk.search(query)
+        if float(row["time"]) < float(first["time"]) - 1
+    }
+    criteria = Criteria.load()
+    grave = {
+        alert["alert_key"]: alert
+        for rule in laboratory.alerts
+        for alert in laboratory.alerts_about(rule, mine)
+        if criteria.opens(rule, alert["severity"]) and alert["alert_key"] not in older
+    }
+    assert {key[:7] for key in grave} >= BY_SESSION
+    for _ in range(30):
+        followed = {
+            row["alert_key"]: row
+            for row in splunk.search(
+                "`mcp_incident_log` | search alert_key=*"
+                " | table alert_key reason agent_id incident_subject incident_playbook"
+            )
+        }
+        if set(grave) <= set(followed):
+            break
+        time.sleep(1)
+    assert set(grave) <= set(followed)
+    for key, alert in grave.items():
+        if isinstance(alert.get("agent_id"), str):
+            assert followed[key]["incident_subject"] == f"agent:{alert['agent_id']}"
+            assert followed[key]["agent_id"] == alert["agent_id"]
+        assert followed[key]["reason"].startswith(alert["evidence"][:40])
+
+
+def test_incident_is_followed_to_its_closure(
+    splunk: Splunk, laboratory: Laboratory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le cycle d'un analyste, avec ses commandes, jusque dans le tableau de bord.
+
+    Ne touche qu'aux incidents nés de cet essai, et les clôt comme exercices.
+    """
+    monkeypatch.delenv("COMPOSE_FILE")
+    mine = {session for sessions in laboratory.sessions.values() for session in sessions}
+    keys = {
+        alert["alert_key"]
+        for rule in laboratory.alerts
+        for alert in laboratory.alerts_about(rule, mine)
+    }
+    rows = splunk.search(
+        "`mcp_incident_log` | stats values(alert_key) as alerts by incident_number incident_id"
+        " | join incident_id [search `mcp_incident_list` | table incident_id statut]"
+    )
+    own = [r for r in rows if r["statut"] == "nouveau" and many(r["alerts"]) <= keys]
+    assert own, "tous les incidents ouverts contiennent aussi d'autres alertes : les clore d'abord"
+
+    def desk(*arguments: str) -> str:
+        return administer("incidents", *arguments, project=MAIN)
+
+    number = own[0]["incident_number"]
+    shown = desk("show", number)
+    assert all(key in shown for key in many(own[0]["alerts"]))
+    desk("take", number, "--by", "essai automatique")
+    desk("note", number, "--by", "essai automatique", "--text", "Sessions relues dans Splunk")
+    for row in own:
+        closing = ("--verdict", "exercise", "--summary", "Attaque rejouée par les tests")
+        desk("close", row["incident_number"], "--by", "essai automatique", *closing)
+    view = deployed(splunk, "mcp_incident_response")
+    tokens = {"statut": "clos", "incident": own[0]["incident_id"], "numero": number}
+    panels = dict(searches(view, tokens))
+    (listing,) = [query for title, query in panels.items() if title.startswith("Incidents, les")]
+    for _ in range(60):
+        closed = {row["Incident"]: row for row in splunk.search(listing, earliest_time="-1d")}
+        if {row["incident_number"] for row in own} <= set(closed):
+            break
+        time.sleep(1)
+    assert {row["incident_number"] for row in own} <= set(closed)
+    assert closed[number]["Conclusion"] == "exercice"
+    assert closed[number]["Analyste"] == "essai automatique"
+    assert closed[number]["Délai de clôture"]
+    history = splunk.search(panels[f"Historique de l'incident {number}"], earliest_time="-1d")
+    assert [row["Geste"] for row in history][-3:] == ["pris en charge", "note", "clos"]
+    alerts = dict(
+        searches(
+            deployed(splunk, "mcp_soc_investigation"),
+            {"gravite": "*", "agent": "*"} | dict.fromkeys(("cle", "alerte", "session"), "x"),
+        )
+    )
+    (table,) = [query for title, query in alerts.items() if title.startswith("Alertes et incident")]
+    follow_up = {
+        row["alert_key"]: row["Suivi"] for row in splunk.search(table, earliest_time="-1d")
+    }
+    assert {follow_up[key] for key in many(own[0]["alerts"])} == {f"incident {number} : clos"}
+
+
 @pytest.mark.parametrize("view", VIEWS)
 def test_every_panel_shows_indexed_data(splunk: Splunk, laboratory: Laboratory, view: str) -> None:
     """Chaque panneau exécute sa vraie recherche, sur l'alerte et la session d'une vraie attaque."""
@@ -231,6 +342,9 @@ def test_every_panel_shows_indexed_data(splunk: Splunk, laboratory: Laboratory, 
         "alerte": "Unauthorized Tool Execution",
         "session": session,
         "technique": "AML.T0053",
+        "statut": "*",
+        "incident": incident_of(splunk, f"MCP-002:{session}")["incident_id"],
+        "numero": "0",
     }
     panels = list(searches(deployed(splunk, view), tokens))
     assert len(panels) >= 6

@@ -83,9 +83,31 @@ Dans `mcp_detection`, chaque constat devient un événement, avec trois champs p
 |---|---|
 | `alert_id` | Numéro de l'alerte dans MCP Sentinel |
 | `alert_key` | Règle et entité, par exemple `MCP-006:<session>`. Une seule alerte par clé |
-| `alert_status` | `new` : le suivi viendra en Phase 8 |
+| `alert_status` | Toujours `new` à la réception. Le suivi se lit dans l'incident |
 | `rule_id` | Règle SPL, de `MCP-001` à `MCP-015` |
 | `related_events` | `event_id` des événements qui ont déclenché la règle |
+
+## Incidents
+
+Dans `mcp_incidents`, un événement par geste : ouverture, alerte ajoutée, prise en charge, note, clôture,
+réouverture. Chacun porte l'état de l'incident après ce geste. Le plus grand `incident.revision` donne donc l'état
+actuel. `reason` porte le constat de l'alerte, ou ce que l'analyste a écrit.
+
+| Champ | Sens |
+|---|---|
+| `incident` | L'incident, avec les sous-champs ci-dessous |
+
+| Sous-champ | Sens |
+|---|---|
+| `incident.id`, `incident.number` | Identifiant, et numéro utilisé par les commandes |
+| `incident.revision` | Rang du geste depuis l'ouverture |
+| `incident.action`, `incident.author` | `opened`, `alert_added`, `taken`, `noted`, `closed` ou `reopened`, et qui l'a fait |
+| `incident.title`, `incident.subject` | Titre, et ce que l'incident désigne : `agent:`, `server:` ou `rule:` |
+| `incident.status`, `incident.severity`, `incident.assignee` | `new`, `in_progress` ou `closed` ; gravité la plus haute de ses alertes ; analyste |
+| `incident.verdict` | `confirmed`, `false_positive`, `exercise` ou `inconclusive`, une fois clos |
+| `incident.playbook` | Fiche de réponse : `incident_response/playbooks/` |
+| `incident.opened_at`, `incident.closed_at` | Dates d'ouverture et de clôture |
+| `incident.attack_types`, `incident.tools`, `incident.resources` | Indices de l'alerte ajoutée par ce geste |
 
 ## Contexte MITRE ATLAS
 

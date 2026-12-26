@@ -31,11 +31,13 @@ from backend.integrations.splunk.alerts import (
 )
 from backend.integrations.splunk.config import ReaderSettings
 from backend.integrations.splunk.reader import SplunkReader
+from backend.services.incidents import Criteria
 
 RULE = "MCP-008 Repeated Policy Violations"
 SID = "scheduler__nobody__mcp_sentinel__RMD5abc_at_1798117800_42"
 PREFIX = "/servicesNS/nobody/mcp_sentinel"
 CATALOGUE = Catalogue.load()
+CRITERIA = Criteria.load()
 
 
 def alert(**changes: Any) -> dict[str, Any]:
@@ -93,9 +95,9 @@ class Bench:
         self.now = 0.0
         self.start()
 
-    def start(self, catalogue: Catalogue = CATALOGUE) -> None:
+    def start(self, catalogue: Catalogue = CATALOGUE, criteria: Criteria = CRITERIA) -> None:
         self.receiver = Receiver(
-            self.engine, self.reader, "test", catalogue, clock=lambda: self.now
+            self.engine, self.reader, "test", catalogue, criteria, clock=lambda: self.now
         )
 
     async def rows(self, sql: str) -> list[tuple[Any, ...]]:
@@ -121,7 +123,12 @@ async def bench(settings: Settings) -> AsyncIterator[Bench]:
     update = {"database_user": "sentinel_alerts", "database_password": password}
     owner, engine = build_engine(settings), build_engine(settings.model_copy(update=update))
     async with owner.begin() as connection:
-        await connection.execute(text("DELETE FROM sentinel.splunk_alerts"))
+        await connection.execute(
+            text(
+                "TRUNCATE sentinel.incident_entries, sentinel.incident_alerts,"
+                " sentinel.incidents, sentinel.splunk_alerts"
+            )
+        )
         await connection.execute(text("DELETE FROM sentinel.event_outbox"))
     made = Bench(owner, engine)
     yield made

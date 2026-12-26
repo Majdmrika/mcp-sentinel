@@ -15,7 +15,7 @@
 | 5 | Policy Engine | `COMPLETED` (validée le 2026-12-24) | 4 | 3 |
 | 6 | Splunk SIEM | `COMPLETED` (validée le 2026-12-25) | 5 et 6 | 4, 5, compte Splunk |
 | 7 | Threat Intelligence | `COMPLETED` | 7 | 6 |
-| 8 | Incident Response | `NOT_STARTED` | 7 | 6, **mémoire à décider** (R-01), licence TheHive |
+| 8 | Incident Response | `TESTING` (à valider) | 7 | 6 |
 | 9 | Automatisation | `NOT_STARTED` | 8 | 8 |
 | 10 | Interface React | `NOT_STARTED` | 8 | 6 au minimum ; 7 et 8 pour les pages CTI et incidents |
 | 11 | Validation finale | `NOT_STARTED` | 9 | toutes |
@@ -86,12 +86,12 @@ Démarches à votre charge au début de la phase : compte Splunk, acceptation du
 
 ### Phases 7 à 9
 
-- **Point de décision avant la Phase 8** : mémoire (R-01).
+- **Point de décision avant la Phase 9** : mémoire (R-01).
 - Phase 7 : ATLAS intégré depuis le YAML officiel, directement dans Splunk ; chaque contexte conserve source, date et péremption.
-- Phase 8 : TheHive 6, Cassandra 4.1, Elasticsearch 8.19 ; compatibilité de `thehive4py` à vérifier, sinon API directe.
+- Phase 8 : incidents dans PostgreSQL et Splunk, sans TheHive ni Cortex (ADR-42).
 - Phase 9 : toute action modifiant un système passe par une approbation humaine.
 
-**Preuves :** alerte enrichie ; alerte Splunk devenue incident TheHive sans doublon ; workflow arrêté tant que l'approbation manque.
+**Preuves :** alerte enrichie ; alerte Splunk devenue incident sans doublon ; workflow arrêté tant que l'approbation manque.
 
 ### Phase 10 – Interface
 
@@ -110,7 +110,7 @@ Démarches à votre charge au début de la phase : compte Splunk, acceptation du
 |---|---|---|
 | Fin de Phase 1 | WSL et Docker sont-ils stables ? | Ne pas commencer le laboratoire |
 | Étape 6.1 | Splunk est-il stable sous 3,5 Go ? | Traiter la mémoire avant les règles SPL |
-| Avant Phase 8 | La mémoire est-elle disponible ? | Passer à la Phase 10 sur le périmètre Splunk, phases 8 et 9 `BLOCKED` |
+| Avant Phase 9 | La mémoire est-elle disponible ? | Passer à la Phase 10, phase 9 `BLOCKED` |
 | Avant Phase 12 | L'historique Git est-il sans secret ? | Ne pas publier |
 
 ## 4. Première version démontrable

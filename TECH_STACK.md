@@ -58,9 +58,6 @@ Installés : React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vit
 
 | Composant | Version | Dépendances à respecter |
 |---|---|---|
-| TheHive | 6.0.0 | Cassandra 4.0 ou 4.1 (**pas 5 ni 6**), Elasticsearch 7.11 à 9.5 |
-| Cortex | 4.2.0 | Elasticsearch **8.x** obligatoire |
-| Elasticsearch | 8.19.26 | Branche commune aux deux ; instances séparées pour TheHive et Cortex, partage déconseillé par l'éditeur |
 | Shuffle | 2.3.0 | OpenSearch, mémoire Java de 3 Go par défaut |
 | MITRE ATLAS | 2026.11 | YAML officiel, licence Apache 2.0. La 2026.12, publiée le 23 décembre, attend ses 7 jours |
 
@@ -73,6 +70,7 @@ Installés : React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, Tailwind CSS 4.3.5, Vit
 | Grafana | Différé, métriques techniques uniquement | Éviter le doublon avec Splunk (§4.6) |
 | OpenCTI | Retiré le 2026-12-26 | Environ 18 Go selon l'éditeur : ne tient pas à côté de Splunk sur ce PC. MITRE ATLAS est lu directement dans Splunk (ADR-39) |
 | MISP | Non déployé | Optionnel (§4.4) : ce laboratoire isolé n'échange d'indicateurs avec personne |
+| TheHive et Cortex | Retirés le 2026-12-26 | 8 Go de mémoire, licence refusée aux adresses Gmail : les incidents sont suivis dans MCP Sentinel et Splunk (ADR-42) |
 
 ## 4. Compatibilité vérifiée
 
@@ -85,11 +83,10 @@ Méthode : résolution complète des dépendances à partir des métadonnées Py
 | Socle + PydanticAI | compatible, 51 paquets |
 | Socle + NeMo Guardrails | compatible, 84 paquets |
 | Socle + Presidio + PydanticAI + NeMo | compatible, 116 paquets |
-| Socle + `thehive4py` + `pymisp` | compatible, 47 paquets |
 | Socle + outils de développement | compatible, 49 paquets |
 | Socle + Semgrep | **conflit** : Semgrep impose `mcp==1.29.0` |
 
-Autres incompatibilités : `splunk-sdk` 3.0.2 exige Python ≥ 3.13 ; `cortex4py` n'a pas été publié depuis 2021. Les deux sont remplacés par des appels REST directs. La compatibilité de `thehive4py` 2.2.0 avec TheHive **6** n'est pas confirmée.
+Autre incompatibilité : `splunk-sdk` 3.0.2 exige Python ≥ 3.13. Il est remplacé par des appels REST directs.
 
 ## 5. Licences et coûts
 
@@ -98,12 +95,10 @@ Autres incompatibilités : `splunk-sdk` 3.0.2 exige Python ≥ 3.13 ; `cortex4py
 | **Splunk Trial** | 60 jours, 500 Mo/jour, toutes fonctions, instance unique | **En cours, jusqu'au 22/02/2027** |
 | **Splunk Free** | 500 Mo/jour, sans expiration, **ni alertes ni authentification** | **Inutilisable** : le critère de la Phase 6 exige des alertes |
 | **Splunk Developer** | Gratuite, 10 Go/jour, 6 mois renouvelables, toutes fonctions, développement uniquement ; inscription au programme, étude jusqu'à 3 jours | **Solution retenue** après l'essai |
-| **TheHive Community** | Gratuite, 2 utilisateurs, 1 organisation, usage non commercial ; **adresse Gmail refusée**, adresse professionnelle ou universitaire exigée | Sans elle : 14 jours d'essai, puis lecture seule |
-| Cortex | Libre, sans licence | – |
 | VirusTotal public | 500 requêtes/jour, 4/minute, usage non commercial | Mise en cache obligatoire ; aucun fichier envoyé |
 | Docker Engine, OPA, NeMo, PostgreSQL, Ollama, Gitleaks | Gratuits | Licence de chaque modèle Ollama à vérifier au moment du choix |
 
-**Coût logiciel prévu : 0 €**, si les licences Splunk Developer et TheHive Community sont accordées. Coût matériel : 0 €, tout tourne sur ce PC.
+**Coût logiciel prévu : 0 €**, si la licence Splunk Developer est accordée. Coût matériel : 0 €, tout tourne sur ce PC.
 
 Volume Splunk mesuré : 7,9 Mo pendant une journée d'essais intensifs, soit 1,6 % des 500 Mo quotidiens. Une alerte Splunk se déclenche à 70 %. Le plafond d'envoi prévu au départ n'a pas été ajouté : les quotas de la passerelle limitent déjà les rafales.
 
@@ -118,5 +113,5 @@ Volume Splunk mesuré : 7,9 Mo pendant une journée d'essais intensifs, soit 1,6
 
 - MCP : [SDK Python](https://py.sdk.modelcontextprotocol.io/), [migration v2](https://py.sdk.modelcontextprotocol.io/migration/), [serveur bas niveau](https://py.sdk.modelcontextprotocol.io/advanced/low-level-server/), [middleware](https://py.sdk.modelcontextprotocol.io/advanced/middleware/), [changements 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [bonnes pratiques](https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices)
 - Splunk : [Splunk Free](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.6/configure-splunk-licenses/about-splunk-free), [types de licences](https://help.splunk.com/en/splunk-enterprise/administer/admin-manual/10.4/configure-splunk-licenses/types-of-splunk-enterprise-licenses), [licence Developer](https://dev.splunk.com/enterprise/dev_license/), [systèmes supportés](https://help.splunk.com/en/splunk-enterprise/administer/install-and-upgrade/10.2/plan-your-splunk-enterprise-installation/system-requirements-for-use-of-splunk-enterprise-on-premises), [matériel de référence](https://help.splunk.com/en/splunk-enterprise/get-started/deployment-capacity-manual/10.9/performance-reference/reference-hardware), [image Docker](https://splunk.github.io/docker-splunk/SUPPORT.html), [codes HEC](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.2/get-data-with-http-event-collector/troubleshoot-http-event-collector), [accusés HEC](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.2/get-data-with-http-event-collector/about-http-event-collector-indexer-acknowledgment), [webhook](https://help.splunk.com/en/splunk-enterprise/alert-and-respond/alerting-manual/10.2/configure-alert-actions/use-a-webhook-alert-action)
-- Réponse et CTI : [TheHive Community](https://strangebee.com/thehive-community-edition/), [prérequis TheHive](https://docs.strangebee.com/thehive/installation/software-requirements/), [installation Shuffle](https://github.com/Shuffle/Shuffle/blob/main/.github/install-guide.md), [MITRE ATLAS](https://github.com/mitre-atlas/atlas-data), [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
+- Réponse et CTI : [installation Shuffle](https://github.com/Shuffle/Shuffle/blob/main/.github/install-guide.md), [MITRE ATLAS](https://github.com/mitre-atlas/atlas-data), [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/)
 - Outils : [OPA v1](https://www.openpolicyagent.org/docs/latest/v0-upgrade/), [Ollama GPU](https://docs.ollama.com/gpu), [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails), [Presidio](https://presidio.dataprivacystack.org/installation/), [Semgrep](https://docs.semgrep.dev/prerequisites), [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api), [configuration WSL](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)

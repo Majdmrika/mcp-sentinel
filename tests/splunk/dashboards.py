@@ -12,6 +12,7 @@ VIEWS = (
     "mcp_activity_monitoring",
     "mcp_soc_investigation",
     "mcp_threat_intelligence",
+    "mcp_incident_response",
 )
 TOKEN = re.compile(r"\$(\w+)(\|s)?\$")
 

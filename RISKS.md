@@ -4,9 +4,8 @@
 
 | ID | Risque | P | I | Réponse | Échéance |
 |---|---|---|---|---|---|
-| R-01 | Mémoire insuffisante pour les phases 8 et 9 | élevé | élevé | À décider, sans dépense : détail ci-dessous | avant Phase 8 |
+| R-01 | Mémoire insuffisante pour la phase 9 | élevé | moyen | À décider, sans dépense : détail ci-dessous | avant Phase 9 |
 | R-02 | Fin de l'essai Splunk le **22/02/2027**, perte des alertes | élevé | élevé | Demander la licence Developer, détail ci-dessous | **janvier 2027** |
-| R-03 | Licence TheHive refusée faute d'adresse admise | moyen | élevé | Détail ci-dessous | avant Phase 8 |
 | R-04 | Publication accidentelle de fichiers personnels par le dépôt Git du profil Windows | moyen | élevé | MCP Sentinel est hors du profil ; **le risque demeure pour l'autre projet**, détail ci-dessous | votre décision |
 | R-05 | Avast intercepte le HTTPS et corrompt des téléchargements | faible | moyen | Sans effet dans Ubuntu, détail ci-dessous | contourné |
 | R-06 | Splunk instable ou lent sous 3,5 Go et sous WSL2 | faible | élevé | **Mesuré :** 2,4 Go, règles exécutées en 0,3 s en moyenne, aucun passage sauté. Recherches décalées, index plafonnés ; repli 10.4.6 | suivi |
@@ -14,7 +13,6 @@
 | R-08 | Contournement par un client d'ancienne version du protocole | moyen | élevé | Tests dédiés ; refus si les contrôles ne s'appliquent pas à l'identique | Phase 3 |
 | R-09 | Changements du SDK MCP v2 (rythme élevé, *middleware* provisoire) | moyen | moyen | Version figée, API bas niveau, tests de contrat | continu |
 | R-10 | Build Windows Insider : régression de WSL ou du réseau | moyen | moyen | Sauvegarde des volumes, configuration entièrement reproductible | continu |
-| R-11 | Socket Docker exposé à Cortex | moyen | élevé | Hôte Docker dédié ou Docker isolé ; analyseurs sur liste fermée | Phase 8 |
 | R-12 | Perte ou doublon d'événements vers Splunk | faible | moyen | **Vérifié :** Splunk arrêté puis relancé, aucune perte. Accusés HEC, `event_id` | traité |
 | R-13 | Dépassement des 500 Mo/jour, recherches bloquées | faible | élevé | **Mesuré :** 7,9 Mo un jour d'essais intensifs. Alerte à 70 % ; pas de plafond d'envoi | suivi |
 | R-14 | Règles SPL redondantes avec la passerelle | moyen | moyen | Logique propre à Splunk exigée ([SECURITY_DESIGN §3](SECURITY_DESIGN.md)) ; tests positifs et négatifs pour chaque règle, exécutés dans Splunk | traité |
@@ -27,19 +25,18 @@
 | R-21 | Catalogue ATLAS périmé | moyen | faible | Valable 90 jours ; jours restants affichés dans le cinquième tableau de bord ; `scripts/update-atlas.sh` | mars 2027 |
 | R-22 | Machine OVHcloud créée le 2026-12-25, inutilisée, peut-être encore facturée : environ 7 € TTC par jour pour le modèle prévu | élevé | moyen | **À supprimer par l'utilisateur** dans son espace client, avec ses *snapshots* et ses volumes : le projet n'y a rien installé | **tout de suite** |
 
-## R-01 – Mémoire insuffisante pour les phases 8 et 9
+## R-01 – Mémoire insuffisante pour la phase 9
 
-Le PC a 15,8 Go. Avec Splunk, Chrome et Claude ouverts, il en restait environ 1 Go le 2026-12-26. TheHive et Cortex demandent 8 Go, Shuffle au moins 4 Go.
+Le PC a 15,8 Go. Avec Splunk, Chrome et Claude ouverts, il en restait environ 1 Go le 2026-12-26. Shuffle demande au moins 4 Go.
 
-**Décision du 2026-12-26 : rien ne sera loué ni acheté, et Splunk reste allumé.** Elle remplace la location d'une machine, décidée la veille. La Phase 7 s'en passe : MITRE ATLAS est lu dans Splunk, sans OpenCTI (environ 18 Go).
+**Décisions du 2026-12-26 : rien ne sera loué ni acheté, et Splunk reste allumé.** La Phase 7 se fait dans Splunk, sans OpenCTI. La Phase 8 se fait dans MCP Sentinel et Splunk, sans TheHive ni Cortex.
 
-Reste à choisir avant la Phase 8 :
+Reste à choisir avant la Phase 9 :
 
 | Option | Ce qu'elle permet | Limite |
 |---|---|---|
-| **Suivi des incidents dans MCP Sentinel et Splunk** | Splunk toujours allumé, aucune mémoire de plus | Écart avec le cahier des charges : ni TheHive ni Cortex |
-| **TheHive et Cortex, Splunk éteint pendant leur usage** | Les vrais outils | Les alertes, déjà gardées en base, arrivent en différé |
-| **32 Go de mémoire dans le PC** | Splunk, TheHive et Cortex ensemble | Achat |
+| **Automatisation dans MCP Sentinel et Splunk** | Splunk toujours allumé, aucune mémoire de plus | Écart avec le cahier des charges : pas de Shuffle |
+| **Shuffle, Splunk éteint pendant son usage** | Le vrai outil | Les alertes, déjà gardées en base, arrivent en différé |
 
 ## R-02 – Fin de l'essai Splunk
 
@@ -48,10 +45,6 @@ L'essai a démarré le 2026-12-24 et se termine le **22/02/2027**. Ensuite, sans
 - Demander la licence Developer en janvier. Elle exige un compte Splunk, une inscription au programme et l'acceptation d'un contrat : **ces démarches vous reviennent**.
 - Si elle est refusée, terminer les phases 7 à 11 avant cette date.
 - Ne pas recréer les volumes de Splunk pour prolonger l'essai : ce serait contraire à ses conditions.
-
-## R-03 – Licence TheHive
-
-L'éditeur refuse Gmail et les fournisseurs gratuits : il faut une adresse professionnelle ou universitaire. Sans licence, TheHive passe en lecture seule après 14 jours. À défaut d'adresse admise, la Phase 8 devra être démontrée pendant ces 14 jours ; les incidents restent de toute façon conservés dans la base de MCP Sentinel.
 
 ## R-04 – Dépôt Git du profil Windows
 

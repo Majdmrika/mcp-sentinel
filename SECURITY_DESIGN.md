@@ -141,11 +141,10 @@ Limite : le compte `admin` de Splunk peut tout changer dans Splunk, sauf l'appli
 - Ollama et l'agent IA tournent dans des conteneurs sans Internet et sans port publié (ADR-17). L'agent ne connaît que les outils annoncés par le serveur MCP.
 - Le serveur de démonstration est vulnérable, mais enfermé : lecture limitée à son dossier, aucune écriture, aucun processus, aucune connexion. `tests/security/test_laboratory_server.py` le vérifie par audit des appels système de Python.
 - Les agents et le serveur n'ont aucun réseau commun : la passerelle est le seul passage. Test : `tests/end_to_end/test_laboratory.py`.
-- **Exception à surveiller :** Cortex exige l'accès au socket Docker, équivalent à un accès administrateur sur l'hôte Docker. À isoler et à revalider en Phase 8.
 
 ## 9. Validation humaine
 
-Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter une action, lancer dans Shuffle ou Cortex une action modifiant un système. Le moteur l'exige aussi à partir de 40 points de risque.
+Toujours requise pour : modifier une politique, lever la quarantaine d'un outil, exécuter une action, clore un incident, lancer une action automatique qui modifie un système. Le moteur l'exige aussi à partir de 40 points de risque.
 
 | Menace | Protection |
 |---|---|
@@ -188,3 +187,14 @@ Toute modification des règles après lecture de la partie réservée oblige à 
 - Une technique inconnue est signalée comme telle, jamais devinée.
 - Au bout de 90 jours, le contexte reste affiché mais porte l'état « périmé ».
 - Le lien vers la fiche officielle ne s'ouvre que sur un clic. Splunk lui-même n'a pas accès à Internet.
+
+## 13. Incidents
+
+- **MCP Sentinel ne clôt jamais un incident de lui-même** : il faut la commande d'administration. Le récepteur d'alertes peut en ouvrir et en compléter ; PostgreSQL lui refuse d'en changer le statut, l'analyste ou la conclusion, et de lire ou récrire l'historique. Un test essaie chacun de ces gestes.
+- Une clôture sans verdict, conclusion, auteur et date est refusée par la base elle-même.
+- L'alerte et son incident sont écrits dans la même transaction : aucune alerte grave ne reste sans suite à cause d'une panne entre les deux.
+- Des critères illisibles ne coûtent aucun incident : les valeurs habituelles s'appliquent.
+- Chaque geste est aussi envoyé à Splunk. Une modification faite directement en base s'y verrait par comparaison.
+- Un secret recopié dans une observation est masqué avant l'écriture, avec les détecteurs de la passerelle. Une forme de secret qu'ils ne connaissent pas passerait.
+- Les noms venus d'un agent ne peuvent pas commander le terminal de l'analyste : les caractères de contrôle sont neutralisés à l'affichage.
+- **Limite :** le nom donné avec `--by` est déclaratif, comme pour les autres commandes d'administration. Un programme qui a accès à ces commandes peut donc clore : l'essai de bout en bout le fait pour ses propres exercices, au nom de « essai automatique ». Le nom sera authentifié avec l'interface (Phase 10).

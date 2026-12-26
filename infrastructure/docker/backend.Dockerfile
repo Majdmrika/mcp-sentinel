@@ -17,6 +17,7 @@ WORKDIR /app
 COPY alembic.ini ./
 COPY backend ./backend
 COPY policies/gateway ./policies/gateway
+COPY incident_response/criteria.yaml ./incident_response/
 COPY splunk/apps/mcp_sentinel/lookups/mcp_atlas.csv ./splunk/apps/mcp_sentinel/lookups/
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app \

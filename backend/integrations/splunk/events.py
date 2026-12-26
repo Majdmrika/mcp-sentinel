@@ -46,6 +46,14 @@ ADMINISTRATION = frozenset(
         EventType.TOKEN_REVOKED,
     }
 )
+INCIDENTS = frozenset(
+    {
+        EventType.ALERT_RECEIVED,
+        EventType.INCIDENT_OPENED,
+        EventType.INCIDENT_UPDATED,
+        EventType.INCIDENT_CLOSED,
+    }
+)
 ROUTINE = frozenset({"informational", "low"})
 
 # Champs de l'appel répétés sur chaque constat, pour le lire sans recherche croisée.
@@ -68,7 +76,7 @@ def _sourcetype(event_type: str) -> str:
         return "mcp:agent"
     if event_type in ADMINISTRATION or event_type == EventType.POLICY_CHANGED:
         return "mcp:policy"
-    if event_type == EventType.ALERT_RECEIVED:
+    if event_type in INCIDENTS:
         return "mcp:incident"
     if event_type == EventType.ALERT_ENRICHED:
         return "mcp:threat"
@@ -79,7 +87,7 @@ def _index(payload: Mapping[str, Any], security_index: str) -> str:
     """Administration, activité ordinaire, ou événement de sécurité dans tous les autres cas."""
     if payload["event_type"] in ADMINISTRATION:
         return AUDIT_INDEX
-    if payload["event_type"] == EventType.ALERT_RECEIVED:
+    if payload["event_type"] in INCIDENTS:
         return INCIDENTS_INDEX
     if payload["event_type"] == EventType.ALERT_ENRICHED:
         return THREAT_INDEX

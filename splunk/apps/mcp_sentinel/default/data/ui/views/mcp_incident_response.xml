@@ -1,0 +1,206 @@
+<form version="1.1" theme="dark">
+  <label>6. Incident Response</label>
+  <description>Incidents ouverts par les alertes graves, et ce que les analystes en ont fait. MCP Sentinel ne les clôt jamais de lui-même. Laboratoire MCP Sentinel : agents, utilisateurs et documents fictifs.</description>
+  <search id="incidents">
+    <query>`mcp_incident_list`
+| table _time incident_id incident_number incident_title incident_subject incident_opened_at incident_closed_at incident_playbook gravite statut conclusion analyste alertes</query>
+    <earliest>$periode.earliest$</earliest>
+    <latest>$periode.latest$</latest>
+  </search>
+  <fieldset submitButton="false">
+    <input type="time" token="periode" searchWhenChanged="true">
+      <label>Dernier geste</label>
+      <default>
+        <earliest>-1y@d</earliest>
+        <latest>now</latest>
+      </default>
+      <change>
+        <unset token="incident"/>
+      </change>
+    </input>
+    <input type="dropdown" token="statut" searchWhenChanged="true">
+      <label>Statut</label>
+      <choice value="*">Tous</choice>
+      <choice value="nouveau">nouveau</choice>
+      <choice value="en cours">en cours</choice>
+      <choice value="clos">clos</choice>
+      <default>*</default>
+      <change>
+        <unset token="incident"/>
+      </change>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <single>
+        <title>Incidents ouverts</title>
+        <search base="incidents">
+          <query>search statut!=&quot;clos&quot; | stats count</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Dont critiques</title>
+        <search base="incidents">
+          <query>search statut!=&quot;clos&quot; gravite=&quot;critique&quot; | stats count</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Ouverts sans analyste</title>
+        <search base="incidents">
+          <query>search statut!=&quot;clos&quot; analyste=&quot;personne&quot; | stats count</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+        <option name="useColors">true</option>
+        <option name="colorMode">none</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">[&quot;0xefefef&quot;,&quot;0xdc3c3d&quot;]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Incidents clos</title>
+        <search base="incidents">
+          <query>search statut=&quot;clos&quot; | stats count</query>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="numberPrecision">0</option>
+        <option name="useThousandSeparators">true</option>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Incidents, les ouverts et les plus graves d'abord (cliquer pour les détails)</title>
+        <search base="incidents">
+          <query>search statut=$statut|s$
+| eval ordre=if(statut=&quot;clos&quot;,10,0)+case(gravite=&quot;critique&quot;,1,gravite=&quot;haute&quot;,2,gravite=&quot;moyenne&quot;,3,true(),4), debut=strptime(incident_opened_at,&quot;%Y-%m-%dT%H:%M:%S.%6N%:z&quot;), fin=strptime(incident_closed_at,&quot;%Y-%m-%dT%H:%M:%S.%6N%:z&quot;), Ouvert=strftime(debut,&quot;%d/%m %H:%M&quot;), &quot;Dernier geste&quot;=strftime(_time,&quot;%d/%m %H:%M&quot;), &quot;Délai de clôture&quot;=tostring(round(fin-debut),&quot;duration&quot;), Conclusion=coalesce(conclusion,&quot;-&quot;)
+| sort 0 ordre - _time
+| rename incident_number as Incident, incident_title as Titre, gravite as &quot;Gravité&quot;, statut as Statut, analyste as Analyste, alertes as Alertes
+| table Incident &quot;Gravité&quot; Statut Titre Alertes Analyste Ouvert &quot;Dernier geste&quot; Conclusion &quot;Délai de clôture&quot; incident_id</query>
+        </search>
+        <fields>[&quot;Incident&quot;,&quot;Gravité&quot;,&quot;Statut&quot;,&quot;Titre&quot;,&quot;Alertes&quot;,&quot;Analyste&quot;,&quot;Ouvert&quot;,&quot;Dernier geste&quot;,&quot;Conclusion&quot;,&quot;Délai de clôture&quot;]</fields>
+        <option name="count">15</option>
+        <option name="drilldown">row</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+        <drilldown>
+          <set token="incident">$row.incident_id$</set>
+          <set token="numero">$row.Incident$</set>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+  <row depends="$incident$">
+    <panel>
+      <table>
+        <title>Historique de l'incident $numero$</title>
+        <search>
+          <query>`mcp_incident_log`
+| search incident_id=$incident|s$
+| sort 0 incident_revision
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M:%S&quot;), &quot;Fiche de réponse&quot;=if(incident_action=&quot;opened&quot;,coalesce(incident_playbook.&quot;.md&quot;,&quot;aucune&quot;),&quot;&quot;)
+| rename geste as Geste, incident_author as Auteur, reason as &quot;Constat ou observation&quot;, gravite as &quot;Gravité&quot;, statut as Statut
+| table Heure Geste Auteur &quot;Constat ou observation&quot; &quot;Gravité&quot; Statut &quot;Fiche de réponse&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">20</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+        <format type="color" field="Gravité">
+          <colorPalette type="map">{&quot;critique&quot;:#dc3c3d,&quot;haute&quot;:#8f6103,&quot;moyenne&quot;:#1b64be,&quot;faible&quot;:#5b6068}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+  <row depends="$incident$">
+    <panel>
+      <table>
+        <title>Indices relevés dans les alertes de l'incident $numero$</title>
+        <search>
+          <query>`mcp_incident_log`
+| search incident_id=$incident|s$ alert_key=*
+| lookup mcp_rules rule_id OUTPUT rule_name
+| rename &quot;incident_tools{}&quot; as outils, &quot;incident_resources{}&quot; as ressources, &quot;incident_attack_types{}&quot; as types
+| eval Heure=strftime(_time,&quot;%d/%m %H:%M&quot;), Outils=coalesce(outils,&quot;-&quot;), Ressources=coalesce(ressources,&quot;-&quot;), &quot;Types d'attaque&quot;=coalesce(types,&quot;-&quot;), Agent=coalesce(agent_id,&quot;-&quot;), Session=coalesce(session_id,&quot;plusieurs&quot;)
+| sort 0 incident_revision
+| rename rule_name as &quot;Règle&quot;, alert_key as &quot;Référence Splunk&quot;
+| table Heure &quot;Règle&quot; Agent &quot;Types d'attaque&quot; Outils Ressources Session &quot;Référence Splunk&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">10</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row depends="$incident$">
+    <panel>
+      <table>
+        <title>Ce que MITRE ATLAS sait de l'incident $numero$ (un contexte, pas une preuve)</title>
+        <search>
+          <query>`mcp_incident_log`
+| search incident_id=$incident|s$ alert_key=*
+| stats count by atlas_techniques{}
+| rename &quot;atlas_techniques{}&quot; as technique_id
+| `mcp_atlas_context`
+| rename technique_id as Technique, technique_name as Nom, tactics as Tactiques, maturite as &quot;Maturité&quot;, mitigations as &quot;Parades recommandées&quot;
+| table Technique Nom Tactiques &quot;Maturité&quot; &quot;Parades recommandées&quot;</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row depends="$incident$">
+    <panel>
+      <table>
+        <title>Tous les incidents du même sujet que l'incident $numero$</title>
+        <search>
+          <query>`mcp_incident_list`
+| eventstats values(eval(if(incident_id=$incident|s$,incident_subject,null()))) as sujet
+| where incident_subject=sujet
+| sort 0 - incident_number
+| eval Conclusion=coalesce(conclusion,&quot;-&quot;)
+| rename incident_number as Incident, incident_title as Titre, statut as Statut, analyste as Analyste, alertes as Alertes
+| table Incident Titre Statut Alertes Analyste Conclusion</query>
+          <earliest>$periode.earliest$</earliest>
+          <latest>$periode.latest$</latest>
+        </search>
+        <option name="count">5</option>
+        <option name="drilldown">none</option>
+        <option name="wrap">true</option>
+      </table>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <html>
+        <p>Les gestes se font en ligne de commande, en attendant l'interface de la Phase 10 : <code>wsl -d Ubuntu-24.04 -- docker compose run --rm admin incidents --help</code>. Les fiches de réponse sont dans <code>incident_response/playbooks</code>.</p>
+      </html>
+    </panel>
+  </row>
+</form>

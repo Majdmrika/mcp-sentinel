@@ -2,6 +2,15 @@
 
 ## [Non publié]
 
+### Phase 8 – Incident Response (2026-12-26)
+
+- Une alerte grave ouvre un incident ; celles du même agent le rejoignent. Critères réglables dans `incident_response/criteria.yaml`.
+- Commandes `admin incidents` : lister, lire, prendre en charge, annoter, clore, rouvrir, ouvrir à la main. MCP Sentinel ne clôt jamais un incident de lui-même.
+- Sixième tableau de bord, « Incident Response ». Dans l'enquête, chaque alerte montre l'incident qui la suit.
+- Six fiches de réponse, une pour chaque famille de règles : [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
+- Les règles SPL donnent aussi les types d'attaque, les outils et les ressources en cause.
+- TheHive et Cortex retirés du projet ([ADR-42](ARCHITECTURE.md)).
+
 ### Phase 7 – Threat Intelligence (2026-12-26)
 
 - Catalogue officiel MITRE ATLAS 2026.11 dans Splunk : 235 techniques, cas réels, parades. `scripts/update-atlas.sh` le renouvelle après avoir vérifié son empreinte.

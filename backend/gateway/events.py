@@ -49,6 +49,9 @@ class EventType(StrEnum):
     APPROVAL_REFUSED = "mcp_approval_refused"
     ALERT_RECEIVED = "mcp_alert_received"
     ALERT_ENRICHED = "mcp_alert_enriched"
+    INCIDENT_OPENED = "mcp_incident_opened"
+    INCIDENT_UPDATED = "mcp_incident_updated"
+    INCIDENT_CLOSED = "mcp_incident_closed"
     EVENTS_REQUEUED = "mcp_events_requeued"
     TOKEN_ISSUED = "mcp_token_issued"  # noqa: S105 - nom d'événement
     TOKEN_REVOKED = "mcp_token_revoked"  # noqa: S105 - nom d'événement
@@ -153,6 +156,8 @@ class SecurityEvent(BaseModel):
     related_events: list[UUID] | None = None
     # Contexte d'une technique : integrations/atlas/catalogue.py. Un événement par technique.
     threat: dict[str, Any] | None = None
+    # État d'un incident après chaque geste : services/incidents.py.
+    incident: dict[str, Any] | None = None
 
     # Refus à la porte d'entrée.
     http_status: int | None = None

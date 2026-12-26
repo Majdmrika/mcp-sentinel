@@ -32,6 +32,8 @@ from backend.gateway.journal import append
 from backend.integrations.atlas.catalogue import Catalogue
 from backend.integrations.splunk.config import load_receiver_settings
 from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
+from backend.services import incidents
+from backend.services.incidents import Criteria
 
 logger = logging.getLogger("backend.integrations.splunk.alerts")
 
@@ -45,8 +47,15 @@ def _as_list(value: object) -> object:
     return [value] if isinstance(value, str) else value
 
 
+def _clipped(value: object) -> object:
+    """Indices pour l'analyste : trop longs ou trop nombreux, ils ne coûtent pas l'alerte."""
+    found = _as_list(value)
+    return [str(item)[:200] for item in found[:100]] if isinstance(found, list) else found
+
+
 Name = Annotated[str, Field(max_length=200)]
 Names = Annotated[list[Name], BeforeValidator(_as_list), Field(max_length=100)]
+Clues = Annotated[list[str], BeforeValidator(_clipped)]
 Ids = Annotated[list[UUID], BeforeValidator(_as_list), Field(max_length=1000)]
 
 
@@ -67,6 +76,9 @@ class Alert(BaseModel):
     session_id: Ids = []
     event_ids: Ids = []
     atlas_techniques: Names = []
+    attack_types: Clues = []
+    tools: Clues = []
+    resources: Clues = []
 
     @model_validator(mode="after")
     def _key_names_the_rule(self) -> Self:
@@ -111,13 +123,16 @@ async def record(
     sid: str,
     environment: str,
     catalogue: Catalogue,
+    criteria: Criteria,
 ) -> int:
     """Inscrit les alertes nouvelles, complète celles qui continuent. Rend le nombre de nouvelles.
 
     Chaque alerte nouvelle est aussi journalisée, puis chaque technique d'attaque la première fois
-    qu'elle y apparaît : Splunk montre ainsi ce que Sentinel a reçu et ce qu'il en savait.
+    qu'elle y apparaît : Splunk montre ainsi ce que Sentinel a reçu et ce qu'il en savait. Une
+    alerte assez grave ouvre un incident, dans la même transaction.
     """
     new = 0
+    author = incidents.Author("MCP Sentinel", "alert_receiver", environment)
     async with engine.begin() as connection:
         for alert in alerts:
             explained = await connection.scalar(
@@ -141,6 +156,9 @@ async def record(
                 sessions=alert.session_id,
                 event_ids=alert.event_ids,
                 atlas_techniques=alert.atlas_techniques,
+                attack_types=alert.attack_types,
+                tools=alert.tools,
+                resources=alert.resources,
                 splunk_sid=sid,
             )
             continued = {
@@ -152,6 +170,9 @@ async def record(
                     "sessions",
                     "event_ids",
                     "atlas_techniques",
+                    "attack_types",
+                    "tools",
+                    "resources",
                 )
             }
             written = (
@@ -195,6 +216,7 @@ async def record(
                 )
             missing = [name for name in alert.atlas_techniques if name not in (explained or ())]
             await append(connection, *_contexts(missing, catalogue, **shared))
+            await incidents.follow(connection, written.alert_id, criteria, author)
     return new
 
 
@@ -208,12 +230,14 @@ class Receiver:
         reader: SplunkReader,
         environment: str,
         catalogue: Catalogue,
+        criteria: Criteria,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._engine = engine
         self._reader = reader
         self._environment = environment
         self._catalogue = catalogue
+        self._criteria = criteria
         self._clock = clock
         self._signals: asyncio.Queue[str] = asyncio.Queue(MAX_WAITING)
         # Splunk envoie un signal par alerte : plusieurs portent le même identifiant.
@@ -247,7 +271,9 @@ class Receiver:
                 )
                 return "ignored"
             alerts = [Alert.model_validate(row) for row in rows]
-            new = await record(self._engine, alerts, sid, self._environment, self._catalogue)
+            new = await record(
+                self._engine, alerts, sid, self._environment, self._catalogue, self._criteria
+            )
         except SplunkUnavailableError as error:
             logger.warning("Alerte non lue, nouvel essai au prochain rattrapage : %s", error)
             return "failed"
@@ -296,7 +322,9 @@ def create_app(receiver: Receiver | None = None) -> FastAPI:
         settings, splunk = load_receiver_settings()
         engine = build_engine(settings)
         async with SplunkReader(splunk) as reader:
-            app.state.receiver = Receiver(engine, reader, settings.environment, load_catalogue())
+            app.state.receiver = Receiver(
+                engine, reader, settings.environment, load_catalogue(), incidents.load_criteria()
+            )
             task = asyncio.create_task(app.state.receiver.run())
             try:
                 yield

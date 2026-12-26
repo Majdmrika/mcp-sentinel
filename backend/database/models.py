@@ -134,9 +134,77 @@ class SplunkAlert(Base):
     sessions: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
     event_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid))
     atlas_techniques: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
+    attack_types: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
+    tools: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
+    resources: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
     splunk_sid: Mapped[str] = mapped_column(String(200))
     received_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class Incident(Base):
+    """Ce qu'un humain traite : une ou plusieurs alertes sur le même agent ou le même serveur."""
+
+    __tablename__ = "incidents"
+
+    incident_id: Mapped[UUID] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)
+    title: Mapped[str] = mapped_column(String(450))
+    subject: Mapped[str] = mapped_column(String(220), index=True)
+    severity: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), server_default="new")
+    assignee: Mapped[str | None] = mapped_column(String(64))
+    playbook: Mapped[str | None] = mapped_column(String(60))
+    # Nombre de gestes depuis l'ouverture : donne leur ordre, y compris dans Splunk.
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    opened_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    opened_by: Mapped[str] = mapped_column(String(64))
+    last_alert_at: Mapped[datetime] = mapped_column(Timestamp)
+    updated_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    verdict: Mapped[str | None] = mapped_column(String(16))
+    summary: Mapped[str | None] = mapped_column(Text)
+    closed_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    closed_by: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (
+        CheckConstraint("status IN ('new', 'in_progress', 'closed')", name="known_status"),
+        CheckConstraint(
+            "verdict IN ('confirmed', 'false_positive', 'exercise', 'inconclusive')",
+            name="known_verdict",
+        ),
+        # Un incident clos dit toujours pourquoi, par qui et quand.
+        CheckConstraint(
+            "num_nonnulls(verdict, summary, closed_at, closed_by) "
+            "= CASE WHEN status = 'closed' THEN 4 ELSE 0 END",
+            name="closed_with_reason",
+        ),
+    )
+
+
+class IncidentAlert(Base):
+    """Alertes d'un incident. Une attaque qui reprend après la clôture en rejoint un second."""
+
+    __tablename__ = "incident_alerts"
+
+    incident_id: Mapped[UUID] = mapped_column(ForeignKey(Incident.incident_id), primary_key=True)
+    alert_id: Mapped[UUID] = mapped_column(
+        ForeignKey(SplunkAlert.alert_id), primary_key=True, index=True
+    )
+    linked_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+
+
+class IncidentEntry(Base):
+    """Historique d'un incident : un geste par ligne, jamais modifié."""
+
+    __tablename__ = "incident_entries"
+
+    incident_id: Mapped[UUID] = mapped_column(ForeignKey(Incident.incident_id), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    recorded_at: Mapped[datetime] = mapped_column(Timestamp, server_default=func.now())
+    action: Mapped[str] = mapped_column(String(16))
+    author: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    alert_id: Mapped[UUID | None] = mapped_column(ForeignKey(SplunkAlert.alert_id))
 
 
 class ToolQuarantine(Base):

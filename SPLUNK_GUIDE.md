@@ -49,9 +49,10 @@ choisit en haut de la page.
 | 3. MCP Activity Monitoring | Qui appelle quels outils, et à quel rythme ? |
 | 4. SOC Investigation | Que s'est-il passé exactement ? |
 | 5. Threat Intelligence | Que sait-on de ces attaques ailleurs, et comment s'en protéger ? |
+| 6. Incident Response | Quels incidents attendent un analyste, et où en sont les autres ? |
 
 Pour enquêter, ouvrir le quatrième : cliquer sur une alerte affiche ses événements, cliquer sur un événement
-déroule toute sa session. Changer un filtre referme l'enquête en cours. Le statut des alertes reste « nouvelle » : leur suivi viendra avec TheHive (Phase 8).
+déroule toute sa session. Changer un filtre referme l'enquête en cours. La colonne « Suivi » donne l'incident ouvert pour chaque alerte.
 
 Les alertes se consultent aussi dans le menu **Alertes**, et dans **Activité > Alertes déclenchées**.
 
@@ -63,7 +64,7 @@ Les alertes se consultent aussi dans le menu **Alertes**, et dans **Activité > 
 | `mcp_security` | Refus, demandes d'approbation, événements de gravité moyenne ou plus | 90 jours, 1,5 Go |
 | `mcp_detection` | Un événement par constat du moteur de sécurité | 90 jours, 500 Mo |
 | `mcp_audit` | Jetons, approbations, règles d'accès, quarantaines | 1 an, 500 Mo |
-| `mcp_incidents` | Alertes reçues par MCP Sentinel | 1 an, 500 Mo |
+| `mcp_incidents` | Alertes reçues, et suivi des [incidents](INCIDENT_RESPONSE.md) | 1 an, 500 Mo |
 | `mcp_threat_intel` | Contexte MITRE ATLAS de chaque alerte, avec sa source | 90 jours, 500 Mo |
 
 Un appel est dans `mcp_gateway` **ou** dans `mcp_security`, jamais dans les deux. Pour chercher sans se poser la
@@ -74,6 +75,7 @@ partir de ses macros, absentes ailleurs :
 `mcp_calls` | stats count by agent_id decision
 `mcp_detections` | stats count by attack_type
 `mcp_alerts` | table _time gravite rule_name agent_id reason
+`mcp_incident_list` | table incident_number gravite statut incident_title analyste
 `mcp_events("agent_id=agent-stagiaire")` | sort 0 _time
 ```
 
@@ -91,6 +93,7 @@ des empreintes, des types, des tailles et des constats.
    recherche, et relit le résultat lui-même.
 5. L'alerte est inscrite une seule fois en base, puis renvoyée dans `mcp_incidents`.
 6. Ce que MITRE ATLAS sait de ses techniques est écrit dans `mcp_threat_intel`, avec la source et les dates.
+7. Une alerte grave ouvre un [incident](INCIDENT_RESPONSE.md), ou rejoint celui qui est ouvert sur le même agent.
 
 | Panne | Effet |
 |---|---|

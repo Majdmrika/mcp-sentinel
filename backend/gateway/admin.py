@@ -14,6 +14,7 @@ ni se fabriquer un jeton, ni lever une quarantaine, ni s'accorder une approbatio
   review-rights                liste les droits accordés mais jamais utilisés
   delivery-status              état de l'envoi du journal vers Splunk
   retry-rejected               renvoie les événements que Splunk avait refusés
+  incidents ACTION             suit les incidents : list, show, take, note, close, reopen, open
   approve-catalog              affiche les définitions actuelles du serveur, à relire avant usage
 """
 
@@ -42,6 +43,8 @@ from backend.gateway.inventory import load_inventory
 from backend.gateway.journal import append
 from backend.gateway.upstream import Upstream
 from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError, Rules
+from backend.services import incident_desk
+from backend.services.incidents import IncidentError
 
 MIN_HASH_LENGTH = 12
 
@@ -427,6 +430,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--by", required=True, help="nom de l'opérateur, inscrit au journal")
     review = commands.add_parser("review-rights", help="lister les droits jamais utilisés")
     review.add_argument("--days", type=int, default=30, help="période observée, 30 par défaut")
+    incident_desk.register(commands)
     approve = commands.add_parser("approve-catalog", help="afficher un nouveau catalogue")
     approve.add_argument("--server", help="nom du serveur, s'il n'existe pas encore de catalogue")
     return parser
@@ -457,6 +461,8 @@ async def _run(options: argparse.Namespace, settings: GatewaySettings) -> str:
                 engine, settings, options.approval_id, answer, options.by, options.reason
             )
             return "Action autorisée une fois.\n" if granted else "Action refusée.\n"
+        if options.command == "incidents":
+            return _printable(await incident_desk.run(options, engine, settings.environment))
         if options.command == "delivery-status":
             return await delivery_status(engine)
         if options.command == "retry-rejected":
@@ -484,7 +490,7 @@ def main() -> int:
     settings = GatewaySettings(_secrets_dir=secrets_dir, database_user="sentinel")
     try:
         sys.stdout.write(asyncio.run(_run(options, settings)))
-    except (AdminError, ValueError) as exc:
+    except (AdminError, IncidentError, ValueError) as exc:
         sys.stderr.write(f"ERREUR : {exc}\n")
         return 1
     return 0

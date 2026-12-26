@@ -33,8 +33,7 @@ flowchart TB
     UI["Console React"]
     SPL["Splunk Enterprise"]
     ATL["Catalogue MITRE ATLAS<br/>fichier du dépôt"]
-    subgraph P79["Phases 8 et 9"]
-      HIVE["TheHive + Cortex"]
+    subgraph P79["Phase 9"]
       SHUF["Shuffle"]
     end
   end
@@ -46,17 +45,16 @@ flowchart TB
   PG --> SHIP -->|HEC HTTPS| SPL
   SPL -->|"webhook : simple signal"| REC
   REC -->|"REST 8089 : relecture du sid"| SPL
-  REC --> PG
+  REC -->|alertes et incidents| PG
   API <--> PG
   ATL --> REC
   ATL -->|contexte des alertes| SPL
-  API <--> HIVE
   SHUF <--> API
   BR --> UI --> API
   BR -->|"tableaux de bord, 8000"| SPL
 ```
 
-Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = catalogue MITRE ATLAS dans Splunk ; 7 = TheHive, Cortex, Shuffle ; 8 = React et FastAPI.
+Correspondance avec les huit couches du cahier des charges : 1 = agent, Ollama, simulateurs ; 2 = Gateway ; 3 = Security Engine ; 4 = OPA ; 5 = Splunk ; 6 = catalogue MITRE ATLAS dans Splunk ; 7 = incidents de MCP Sentinel, puis Shuffle ; 8 = React et FastAPI.
 
 ## 3. Traitement d'un appel d'outil
 
@@ -149,9 +147,12 @@ L'accord sert une seule fois. Il est lié à l'agent, à l'utilisateur, à l'out
 | ADR-36 | Rattrapage sur la liste des alertes déclenchées, et non sur la dernière exécution de chaque règle | Splunk efface les résultats des exécutions sans alerte ; un signal perdu serait resté perdu |
 | ADR-37 | Splunk sans DNS ni sortie Internet ; copie privée de la clé TLS faite par `splunk-prepare` | L'application n'a rien à envoyer à l'extérieur. Sa base interne refuse une clé qui ne lui appartient pas |
 | ADR-38 | Tests des règles dans le vrai Splunk, événements marqués `environment=test-…` | Une imitation de SPL n'aurait rien prouvé. Les tests ne modifient ni les alertes ni les tableaux de bord |
-| ADR-39 | Phase 7 dans Splunk, avec MITRE ATLAS, sans OpenCTI | Demande de l'utilisateur : garder Splunk allumé et ne rien payer. Splunk et OpenCTI ne tiennent pas ensemble dans 16 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-8-et-9)). **Écart avec le cahier des charges**, qui prévoyait OpenCTI |
+| ADR-39 | Phase 7 dans Splunk, avec MITRE ATLAS, sans OpenCTI | Demande de l'utilisateur : garder Splunk allumé et ne rien payer. Splunk et OpenCTI ne tiennent pas ensemble dans 16 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-la-phase-9)). **Écart avec le cahier des charges**, qui prévoyait OpenCTI |
 | ADR-40 | Catalogue ATLAS dans le dépôt, fabriqué par `scripts/update-atlas.sh` | Aucun service n'a besoin d'Internet. L'empreinte de la publication est vérifiée, et Splunk et le récepteur lisent le même fichier |
 | ADR-41 | Contexte écrit à la réception de l'alerte, et relu dans le catalogue à l'affichage | Le premier prouve ce que l'on savait ce jour-là, le second profite des mises à jour |
+| ADR-42 | Incidents dans MCP Sentinel et Splunk, sans TheHive ni Cortex | Choix de l'utilisateur, pour garder Splunk allumé sans rien payer ([R-01](RISKS.md)). **Écart avec le cahier des charges**, qui prévoyait ces deux outils |
+| ADR-43 | Un incident par agent, à défaut par serveur, et non par alerte | Une attaque lève souvent plusieurs alertes : l'analyste traite l'attaque, pas la liste |
+| ADR-44 | Le récepteur ouvre et complète un incident, mais n'a pas le droit de le clore | Une clôture passe par la commande d'administration. PostgreSQL la refuse au récepteur |
 
 ## 5. Sessions et corrélation
 
@@ -189,7 +190,7 @@ Le schéma du cahier des charges (§11) est conservé et complété. Référence
 | `mcp_security` | `mcp:gateway`, `mcp:agent` | Refus, demandes d'approbation, gravité moyenne ou plus |
 | `mcp_detection` | `mcp:security` | Un événement par constat de détecteur, relié à son appel |
 | `mcp_audit` | `mcp:policy` | Approbations, règles d'accès, jetons, quarantaines |
-| `mcp_incidents` | `mcp:incident` | Alertes reçues ; cycle de vie des incidents en Phase 8 |
+| `mcp_incidents` | `mcp:incident` | Alertes reçues, et chaque geste sur un incident |
 | `mcp_threat_intel` | `mcp:threat` | Contexte MITRE ATLAS de chaque alerte : source, version, date, péremption |
 
 Un événement va dans un seul des index `mcp_gateway`, `mcp_security`, `mcp_audit` et `mcp_incidents`. Le contenu et l'usage sont décrits dans [SPLUNK_GUIDE.md](SPLUNK_GUIDE.md).
@@ -239,11 +240,9 @@ Tous les ports publiés sont liés à `127.0.0.1`. Au 2026-12-22, aucun n'est oc
 | 9100 | Serveur MCP de laboratoire | 2 | **jamais** |
 | 8181 | OPA | 5 | non |
 | 5432 | PostgreSQL | 1 | non |
-| 9000 | TheHive | 8 | oui |
-| 9001 | Cortex | 8 | oui |
 | 3001, 3443, 5001 | Shuffle | 9 | oui |
 
-Conflits évités : les Elasticsearch et OpenSearch (9200) de TheHive et de Shuffle restent internes.
+L'OpenSearch (9200) de Shuffle resterait interne.
 
 ## 9. Mémoire
 
@@ -252,14 +251,14 @@ Machine : 15,8 Go de RAM, 4 cœurs / 8 threads. Mesures en Phase 6, pendant les 
 | Profil Compose | Contenu | Mémoire |
 |---|---|---|
 | `core` et `siem` | Splunk 3,5 ; passerelle, backend et PostgreSQL 0,5 chacun ; laboratoire, expéditeur et récepteur 0,25 chacun ; OPA 0,125 | **≈ 5,9 Go** (plafond WSL : 8 Go) |
-| `ir` | TheHive + Cortex, profil officiel de test | **8 Go, 4 vCPU** |
 | `soar` | Shuffle | **4 Go minimum**, 8 Go conseillés |
 
 Conséquences :
 
 - **Phases 1 à 6 : réalisables sur cette machine**, en fermant Chrome pendant l'usage de Splunk (Chrome occupe 5,7 Go et il reste 2 Go libres au moment de l'audit).
 - **Phase 7 : aucune mémoire de plus**, le contexte ATLAS est un fichier de 180 Ko lu par Splunk (ADR-39).
-- **Phases 8 et 9 : à décider**, elles ne tiennent pas à côté de Splunk ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-les-phases-8-et-9)).
+- **Phase 8 : aucune mémoire de plus**, les incidents sont dans PostgreSQL (ADR-42).
+- **Phase 9 : à décider**, Shuffle demande au moins 4 Go ([R-01](RISKS.md#r-01--mémoire-insuffisante-pour-la-phase-9)).
 
 ## 10. Stockage
 
@@ -272,8 +271,8 @@ Disque `C:` : 120,7 Go libres sur 455,9 (SSD NVMe). Hors chiffres officiels sign
 | PostgreSQL et outbox | 2 Go |
 | Ollama : image et modèle (3,5 Go compressés + 2,1 Go) | 8 Go |
 | **Sous-total phases 1 à 6** | **30 Go** |
-| TheHive, Cortex, Shuffle | 20 Go |
-| **Total** | **50 Go** |
+| Shuffle | 10 Go |
+| **Total** | **40 Go** |
 
 Les données vivent dans des volumes nommés (ext4), jamais sur `/mnt/c`.
 
