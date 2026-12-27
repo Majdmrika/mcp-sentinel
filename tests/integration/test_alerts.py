@@ -6,6 +6,7 @@ PostgreSQL est réel, avec le vrai rôle du récepteur. L'API REST de Splunk est
 import json
 import os
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -72,16 +73,18 @@ class FakeRest:
         if self.failure:
             return httpx2.Response(self.failure, text="mot de passe refusé")
         path = request.url.path.removeprefix(PREFIX)
+        first = int(request.url.params.get("offset", 0))
+        page = slice(first, first + int(request.url.params.get("count", 0)))
         if path == "/alerts/fired_alerts/-":
             fired = [{"sid": sid, "savedsearch_name": RULE} for sid in self.runs]
             fired += [*fired, {"sid": "autre", "savedsearch_name": "Licence Splunk à 70 %"}]
-            return httpx2.Response(200, json={"entry": [{"content": item} for item in fired]})
+            return httpx2.Response(200, json={"entry": [{"content": item} for item in fired[page]]})
         sid = path.split("/")[4]
         if sid not in self.runs:
             return httpx2.Response(404, json={})
         job, rows = self.runs[sid]
         if path.endswith("/results"):
-            return httpx2.Response(200, json={"results": rows})
+            return httpx2.Response(200, json={"results": rows[page]})
         return httpx2.Response(200, json={"entry": [{"content": job}]})
 
 
@@ -227,6 +230,74 @@ async def test_continuing_attack_updates_its_alert(bench: Bench) -> None:
     assert len(await bench.journal()) == 1
 
 
+async def test_attack_that_spreads_names_its_new_agents(bench: Bench) -> None:
+    at = "1798069999"
+    bench.splunk.add("a", alert(agent_id=["agent-a", "agent-b"], user_id=["noor"]))
+    bench.splunk.add(
+        "b",
+        alert(agent_id=["agent-a", "agent-b", "agent-c"], user_id=["noor", "sacha"], last_seen=at),
+    )
+    for sid in "ab":
+        await bench.receiver.collect(sid)
+    query = "SELECT cardinality(agents), cardinality(users) FROM sentinel.splunk_alerts"
+    assert await bench.rows(query) == [(3, 2)]
+
+
+async def test_attack_that_lasts_is_followed_even_without_a_signal(bench: Bench) -> None:
+    for number, sid in enumerate("abcd", start=5):
+        bench.splunk.add(sid, alert(event_count=str(number), last_seen=str(1798070000 + number)))
+        await bench.receiver.catch_up()
+        counted = await bench.rows("SELECT event_count FROM sentinel.splunk_alerts")
+        assert counted == [(number,)]
+    assert [event["event_type"] for event in await bench.journal()] == ["mcp_alert_received"]
+
+
+async def test_late_event_of_the_same_attack_is_counted(bench: Bench) -> None:
+    bench.splunk.add("a", alert())
+    bench.splunk.add("b", alert(event_count="6"))
+    bench.splunk.add("c", alert(event_count="4"))
+    for sid in "abc":
+        await bench.receiver.collect(sid)
+    assert await bench.rows("SELECT event_count FROM sentinel.splunk_alerts") == [(6,)]
+
+
+async def test_attack_that_survives_its_incident_opens_another(bench: Bench) -> None:
+    grave = {"severity": "high", "alert_key": "MCP-001:s1", "rule_id": "MCP-001"}
+    bench.splunk.add("a", alert(**grave))
+    await bench.receiver.catch_up()
+    async with bench.owner.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE sentinel.incidents SET status = 'closed', closed_at = now(),"
+                " closed_by = 'analyste', verdict = 'confirmed', summary = 'traité'"
+            )
+        )
+    later = datetime.now(UTC) + timedelta(minutes=5)
+    bench.splunk.add("b", alert(**grave, event_count="9", last_seen=str(later.timestamp())))
+    await bench.receiver.catch_up()
+    states = await bench.rows("SELECT status FROM sentinel.incidents ORDER BY number")
+    assert states == [("closed",), ("new",)]
+    opened = [e for e in await bench.journal() if e["event_type"] == "mcp_incident_opened"]
+    assert "l'attaque continue après la clôture" in opened[-1]["reason"]
+
+
+async def test_each_run_is_read_once_however_many_are_listed(bench: Bench) -> None:
+    for number in range(1200):
+        bench.splunk.add(f"sid{number}", alert(alert_key=f"MCP-008:{number % 7}"))
+    await bench.receiver.catch_up()
+    assert len(await bench.reader.triggered()) == 1200
+    before = bench.splunk.requests
+    await bench.receiver.catch_up()
+    # Quelques listes, et plus aucune des 1 200 exécutions déjà lues.
+    assert bench.splunk.requests - before < 10
+
+
+async def test_every_alert_of_a_large_run_is_read(bench: Bench) -> None:
+    bench.splunk.add(SID, *(alert(alert_key=f"MCP-008:{number}") for number in range(1100)))
+    assert await bench.receiver.collect(SID) == "recorded"
+    assert await bench.rows("SELECT count(*) FROM sentinel.splunk_alerts") == [(1100,)]
+
+
 @pytest.mark.parametrize(
     "job",
     [
@@ -250,16 +321,44 @@ async def test_only_results_of_the_rules_are_accepted(bench: Bench, job: dict[st
         {"alert_key": "MCP-001:autre"},
         {"rule_id": "X"},
         {"session_id": "pas-un-uuid"},
-        {"evidence": "x" * 3000},
+        {"alert_key": "MCP-008:" + "x" * 400},
     ],
 )
-async def test_unreadable_result_stores_nothing(
+async def test_unreadable_alert_costs_only_itself(
     bench: Bench, change: dict[str, str], caplog: pytest.LogCaptureFixture
 ) -> None:
-    bench.splunk.add(SID, alert(alert_key="MCP-008:bonne"), alert(**change))
-    assert await bench.receiver.collect(SID) == "failed"
-    assert await bench.rows("SELECT 1 FROM sentinel.splunk_alerts") == []
-    assert next(iter(change.values())) not in caplog.text
+    ((name, value),) = change.items()
+    rows = alert(alert_key="MCP-008:avant"), alert(**change), alert(alert_key="MCP-008:après")
+    bench.splunk.add(SID, *rows)
+    bench.splunk.add(f"{SID}3", *rows)
+    for sid in (SID, f"{SID}3"):
+        assert await bench.receiver.collect(sid) == "recorded"
+    keys = await bench.rows("SELECT alert_key FROM sentinel.splunk_alerts ORDER BY received_at")
+    assert set(keys) == {("MCP-008:avant",), ("MCP-008:après",)}
+    # L'échec se voit dans Splunk, une seule fois, et sans recopier la valeur reçue.
+    journal = await bench.journal()
+    (lost,) = [event for event in journal if event["event_type"] == "mcp_alert_unreadable"]
+    assert lost["severity"] == "high"
+    if name != "rule_id":
+        assert lost["rule_id"] == "MCP-008"
+    assert name in lost["reason"] or name in ("rule_id", "alert_key")
+    assert value not in caplog.text
+    assert value not in json.dumps(lost, ensure_ascii=False)
+
+
+async def test_attack_spread_too_wide_is_shortened_not_lost(bench: Bench) -> None:
+    sessions = [str(uuid4()) for _ in range(1001)]
+    agents = [f"agent-{number}" for number in range(101)]
+    wide = alert(session_id=sessions, agent_id=agents, evidence="x" * 3000)
+    bench.splunk.add(SID, wide)
+    assert await bench.receiver.collect(SID) == "recorded"
+    ((kept, named, evidence),) = await bench.rows(
+        "SELECT cardinality(sessions), cardinality(agents), evidence FROM sentinel.splunk_alerts"
+    )
+    assert (kept, named) == (1000, 100)
+    assert len(evidence) <= 2000
+    # L'analyste sait que la liste est incomplète, et combien il y en avait.
+    assert evidence.endswith("(listes coupées : 100 agents sur 101, 1000 sessions sur 1001)")
 
 
 async def test_lost_signal_is_caught_up(bench: Bench) -> None:

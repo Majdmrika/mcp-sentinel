@@ -483,3 +483,245 @@ def _(s: Story) -> None:
     s.refused(600, reason="clearance_too_low", **SENSITIVE)
     s.refused(3 * HOUR, tool_name="outil-public")
     s.refused(700, agent_id="autre-agent", session_id="s2", tool_name="outil-public")
+
+
+# --- MCP-016 ---
+
+
+def login(
+    s: Story, at: float, account: str | None = "compte-fictif", success: bool = False
+) -> None:
+    s.add(
+        EventType.CONSOLE_LOGIN if success else EventType.CONSOLE_LOGIN_FAILED,
+        at,
+        source_component="console",
+        severity="informational" if success else "medium",
+        console_user=account,
+        reason=None if success else "mot de passe incorrect" if account else "compte inconnu",
+    )
+
+
+@detected("MCP-016", "cinq échecs sur un compte")
+def _(s: Story) -> None:
+    for number in range(5):
+        login(s, number * 100)
+
+
+@detected("MCP-016", "connexion réussie après quatre échecs")
+def _(s: Story) -> None:
+    for number in range(4):
+        login(s, number * 30)
+    login(s, 150, success=True)
+
+
+@detected("MCP-016", "un essai sur chacun de quatre comptes")
+def _(s: Story) -> None:
+    for number in range(4):
+        login(s, number * 60, f"compte-{number}")
+
+
+@ignored("MCP-016", "trois fautes de frappe puis connexion, échecs espacés, trois comptes")
+def _(s: Story) -> None:
+    for number in range(3):
+        login(s, number * 20)
+    login(s, 80, success=True)
+    for number in range(6):
+        login(s, 2 * HOUR + number * 160, None)
+    for number in range(3):
+        login(s, 5 * HOUR + number * 30, f"compte-{number}")
+
+
+# --- MCP-017 ---
+
+
+def blocked(s: Story, at: float, reason: str = "rôle insuffisant", **fields: Any) -> None:
+    defaults = {
+        "source_component": "console",
+        "severity": "medium",
+        "console_user": "compte-fictif",
+        "console_action": "POST /api/policies/approve",
+        "http_status": 403,
+    }
+    s.add(EventType.CONSOLE_REFUSED, at, reason=reason, **(defaults | fields))
+
+
+@detected("MCP-017", "geste demandé par une autre page web")
+def _(s: Story) -> None:
+    blocked(
+        s,
+        0,
+        "origine inattendue",
+        console_user=None,
+        request_origin="http://page-pirate.example",
+        severity="high",
+    )
+
+
+@detected("MCP-017", "trois refus en une heure")
+def _(s: Story) -> None:
+    for number in range(2):
+        blocked(s, number * 600)
+    blocked(s, 1500, "mot de passe incorrect", severity="high")
+
+
+@ignored("MCP-017", "deux refus, deux comptes, refus espacés, freinage")
+def _(s: Story) -> None:
+    for number in range(2):
+        blocked(s, number * 60)
+        blocked(s, number * 60, console_user="autre-compte")
+        blocked(s, number * 60 + 2 * HOUR, console_user="autre-compte")
+    blocked(s, 90, "origine inattendue", console_user=None, severity="high")
+    for number in range(4):
+        blocked(s, number * 60, "trop d'essais", http_status=429)
+
+
+# --- MCP-018 ---
+
+
+@detected("MCP-018", "outil ajouté puis outil retiré du même serveur")
+def _(s: Story) -> None:
+    change = {
+        "mcp_server": "serveur-essai",
+        "agent_id": "agent-essai",
+        "observed_definition_hash": "e" * 64,
+        "severity": "high",
+        "reason": "tool_list_changed",
+        "tools_added": ["send_report"],
+        "tools_removed": ["search_documents"],
+    }
+    s.add(EventType.TOOL_LIST_CHANGED, 0, **change)
+    # La passerelle a redémarré : même écart, même alerte.
+    s.add(EventType.TOOL_LIST_CHANGED, HOUR, **change)
+
+
+@ignored("MCP-018", "retour à la liste approuvée")
+def _(s: Story) -> None:
+    s.add(EventType.TOOL_LIST_CHANGED, mcp_server="serveur-essai", reason="tool_list_restored")
+
+
+# --- MCP-019 ---
+
+
+def beats(s: Story, component: str, minutes_ago: float) -> None:
+    age = (datetime.now(UTC) - s.start).total_seconds()
+    s.add(EventType.HEARTBEAT, age - minutes_ago * 60, source_component=component)
+
+
+@detected("MCP-019", "passerelle muette, autres services en marche")
+def _(s: Story) -> None:
+    for minutes in (60, 55, 50):
+        beats(s, "mcp_gateway", minutes)
+    for minutes in (60, 6, 1):
+        beats(s, "console", minutes)
+        beats(s, "alert_receiver", minutes)
+
+
+@detected("MCP-019", "tous les services muets : une seule alerte")
+def _(s: Story) -> None:
+    for component in ("mcp_gateway", "console", "alert_receiver"):
+        for minutes in (45, 40):
+            beats(s, component, minutes)
+
+
+@ignored("MCP-019", "services en marche, l'un d'eux après une longue coupure")
+def _(s: Story) -> None:
+    for component in ("mcp_gateway", "console", "alert_receiver"):
+        beats(s, component, 1)
+    beats(s, "mcp_gateway", 600)
+
+
+# --- MCP-020 ---
+
+
+def approval(s: Story, number: int, at: float, delay: float, operator: str = "analyste") -> None:
+    exchange = {
+        "correlation_id": f"accord-{number}",
+        "approval_id": s._id(f"accord-{number}"),
+        "agent_id": f"agent-{number % 3}",
+        "user_id": "personne-fictive",
+        **ACTION,
+    }
+    s.add(EventType.APPROVAL_REQUESTED, at - delay, **exchange)
+    s.add(EventType.APPROVAL_GRANTED, at, source_component="console", operator=operator, **exchange)
+
+
+@detected("MCP-020", "dix accords en dix minutes")
+def _(s: Story) -> None:
+    for number in range(10):
+        approval(s, number, number * 60, delay=300)
+
+
+@detected("MCP-020", "trois accords donnés sans lire")
+def _(s: Story) -> None:
+    for number in range(3):
+        approval(s, number, number * 30, delay=4)
+
+
+@ignored("MCP-020", "neuf accords réfléchis, deux rapides, deux personnes")
+def _(s: Story) -> None:
+    for number in range(9):
+        approval(s, number, number * 60, delay=30 if number > 1 else 4)
+        approval(s, number + 20, number * 60 + 5 * HOUR, 60, operator=f"analyste-{number % 2}")
+
+
+# --- MCP-021 ---
+
+
+@detected("MCP-021", "huit refus en quatorze heures sur quatre sessions")
+def _(s: Story) -> None:
+    for number in range(8):
+        s.refused((2 * number - 8) * HOUR, session_id=f"s{number % 4}", tool_name="outil-public")
+
+
+@ignored("MCP-021", "sept refus, trois sessions seulement, rafale déjà vue par MCP-008, pannes")
+def _(s: Story) -> None:
+    for number in range(9):
+        at, spread = (2 * number - 12) * HOUR, f"s{number % 4}"
+        if number < 7:
+            s.refused(at, session_id=spread)
+        s.refused(at, agent_id="agent-b", session_id=f"t{number % 3}")
+        s.refused(number * 60, agent_id="agent-c", session_id=spread)
+        s.refused(at, "upstream_unavailable", agent_id="agent-d", session_id=spread)
+
+
+# --- MCP-022 ---
+
+
+@detected("MCP-022", "trois agents refusés sur le même document")
+def _(s: Story) -> None:
+    for number in range(3):
+        agent = {"agent_id": f"agent-{number}", "session_id": f"s{number}"}
+        s.refused(number * 900, "clearance_too_low", **agent, **SENSITIVE)
+
+
+@ignored("MCP-022", "deux agents, un troisième plus tard, panne commune à tous")
+def _(s: Story) -> None:
+    for number, at in enumerate((0, 600, 3 * HOUR)):
+        agent = {"agent_id": f"agent-{number}", "session_id": f"s{number}"}
+        s.refused(at, "clearance_too_low", **agent, **SENSITIVE)
+    for number in range(4):
+        agent = {"agent_id": f"agent-{number}", "session_id": f"s{number}"}
+        s.refused(6 * HOUR + number, "policy_unavailable", **agent)
+
+
+# --- MCP-023 ---
+
+
+def concealed(name: str, *signals: str) -> dict[str, Any]:
+    (found,) = finding(name)["detections"]
+    return {"detections": [found | {"evidence": {"signals": list(signals), "passages": 1}}]}
+
+
+@detected("MCP-023", "caractères invisibles dans un argument")
+def _(s: Story) -> None:
+    s.call(0, **concealed("PI-02", "override", "scrambled"))
+
+
+@detected("MCP-023", "passage masqué dans une réponse")
+def _(s: Story) -> None:
+    s.done(0, concealed("PI-01", "hidden", "override"), **SEARCH)
+
+
+@ignored("MCP-023", "injection écrite en clair")
+def _(s: Story) -> None:
+    s.call(0, **concealed("PI-02", "override", "asks_for_prompt"))

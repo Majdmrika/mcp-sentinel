@@ -35,6 +35,8 @@ export function session(role: Role) {
   };
 }
 
+export const NO_MESSAGE = { messages: [], total: 0, page: 1, page_size: 100 };
+
 export const ALERT = {
   alert_id: "a1",
   alert_key: "MCP-006:s1",

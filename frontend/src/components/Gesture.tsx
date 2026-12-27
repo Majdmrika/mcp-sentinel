@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../services/api";
-import { Button, Field, FIELD } from "./layout";
+import { Button } from "./ui/button";
+import { Dialog } from "./ui/dialog";
+import { Field, FIELD } from "./ui/field";
+import { Select } from "./ui/select";
 
 type Input = {
   name: string;
@@ -38,15 +41,11 @@ export function Gesture({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [values, setValues] = useState<Record<string, string>>({});
-  const title = useId();
-  const form = useRef<HTMLFormElement>(null);
-
-  // Le clavier passe dans le formulaire qui vient de s'ouvrir.
-  useEffect(() => {
-    if (open) form.current?.querySelector<HTMLElement>("select, textarea, input, button")?.focus();
-  }, [open]);
+  const about = useId();
 
   function close() {
+    // Le geste est parti : sa réponse doit être vue.
+    if (busy) return;
     setOpen(false);
     setProblem(undefined);
     setValues({});
@@ -58,7 +57,8 @@ export function Gesture({
     setProblem(undefined);
     try {
       const result = await submit(values);
-      close();
+      setOpen(false);
+      setValues({});
       done(result);
     } catch (error) {
       setProblem(error instanceof ApiError ? error.message : "Le geste n'a pas abouti.");
@@ -72,65 +72,69 @@ export function Gesture({
     }
   }
 
-  if (!open) {
-    return (
+  const missing = inputs.some(({ name }) => !values[name]?.trim());
+  return (
+    <>
       <Button kind={primary ? "primary" : "plain"} onClick={() => setOpen(true)}>
         {label}
       </Button>
-    );
-  }
-  const missing = inputs.some(({ name }) => !values[name]?.trim());
-  return (
-    <form
-      ref={form}
-      onSubmit={send}
-      aria-labelledby={title}
-      className="border-line bg-page flex w-full max-w-xl flex-col gap-3 rounded-lg border p-4 whitespace-normal"
-    >
-      <p id={title} className="font-semibold">
-        {label}
-      </p>
-      <p className="text-soft">{explain}</p>
-      {inputs.map(({ name, label: text, kind = "text", options = [], maxLength = 2000 }) => {
-        const common = {
-          value: values[name] ?? "",
-          required: true,
-          className: FIELD,
-          onChange: ({ target }: { target: { value: string } }) =>
-            setValues((kept) => ({ ...kept, [name]: target.value })),
-        };
-        return (
-          <Field key={name} label={text}>
-            {kind === "select" ? (
-              <select {...common}>
-                <option value="">Choisir…</option>
-                {options.map(([value, shown]) => (
-                  <option key={value} value={value}>
-                    {shown}
-                  </option>
-                ))}
-              </select>
-            ) : kind === "password" ? (
-              <input {...common} type="password" autoComplete="current-password" />
-            ) : (
-              <textarea {...common} rows={2} maxLength={maxLength} />
-            )}
-          </Field>
-        );
-      })}
-      {problem && (
-        <p role="alert" className="border-critical border-l-2 pl-3">
-          {problem}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button onClick={close} disabled={busy}>
-          Annuler
-        </Button>
-        <Button type="submit" kind={danger ? "danger" : "primary"} disabled={busy || missing}>
-          {busy ? "En cours…" : confirm}
-        </Button>
-      </div>
-    </form>
+      <Dialog open={open} close={close} title={label}>
+        <form
+          onSubmit={(event) => void send(event)}
+          aria-label={label}
+          aria-describedby={about}
+          className="flex flex-col gap-4"
+        >
+          <p id={about} className="text-soft">
+            {explain}
+          </p>
+          {inputs.map(({ name, label: text, kind = "text", options = [], maxLength = 2000 }) => {
+            const change = (value: string) => setValues((kept) => ({ ...kept, [name]: value }));
+            const value = values[name] ?? "";
+            if (kind === "select") {
+              return (
+                <Select key={name} label={text} value={value} onChange={change} options={options} />
+              );
+            }
+            return (
+              <Field key={name} label={text}>
+                {kind === "password" ? (
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={value}
+                    onChange={({ target }) => change(target.value)}
+                    className={FIELD}
+                  />
+                ) : (
+                  <textarea
+                    required
+                    rows={3}
+                    maxLength={maxLength}
+                    value={value}
+                    onChange={({ target }) => change(target.value)}
+                    className={FIELD}
+                  />
+                )}
+              </Field>
+            );
+          })}
+          {problem && (
+            <p role="alert" className="border-critical border-l-2 pl-3">
+              {problem}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button onClick={close} disabled={busy}>
+              Annuler
+            </Button>
+            <Button type="submit" kind={danger ? "danger" : "primary"} disabled={busy || missing}>
+              {busy ? "En cours…" : confirm}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }

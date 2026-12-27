@@ -9,11 +9,22 @@ Une alerte grave de Splunk ouvre un incident dans MCP Sentinel. L'automatisation
 | Une règle SPL lève une alerte | Splunk | L'alerte, relue par MCP Sentinel |
 | L'alerte est assez grave | MCP Sentinel | Un incident **nouveau** |
 | D'autres alertes visent le même agent | MCP Sentinel | Elles rejoignent l'incident ouvert, dont la gravité monte si besoin |
-| L'incident est pris en charge | un analyste | **En cours**, avec son nom |
+| L'incident est rangé | MCP Sentinel, puis un analyste s'il n'est pas d'accord | Une priorité : P1 (immédiate), P2 (urgente), P3 (normale) ou P4 (basse) |
+| L'incident est pris en charge, ou confié à quelqu'un | un analyste | **En cours**, avec le nom de la personne |
 | L'enquête avance | un analyste | Des observations |
 | L'incident est compris | un analyste | **Clos**, avec un verdict et une conclusion |
 
 Une attaque qui reprend après la clôture ouvre un nouvel incident, qui cite l'ancien.
+
+## Enquêter
+
+La fiche d'un incident répond à trois questions, dans l'ordre :
+
+1. **Quand ?** La chronologie place les alertes, les appels des sessions en cause et les gestes des analystes sur la même ligne de temps.
+2. **Qui a demandé quoi ?** Le graphe relie agents, outils et ressources, avec ce que la passerelle a décidé.
+3. **Quoi exactement ?** Les tableaux donnent chaque alerte et chaque appel.
+
+« Enquêter sur cet agent » ouvre la même vue sur tout ce que l'agent a fait en 7 jours, au-delà de l'incident. La page Enquête suit de la même façon une personne, un outil ou une session. Des appels voisins dans le temps ne sont pas forcément liés : c'est l'analyste qui conclut.
 
 ## Commandes
 
@@ -47,12 +58,14 @@ Titre, constat, gravité, agent, utilisateur, session, types d'attaque, événem
 
 | Fiche | Règles |
 |---|---|
-| [Injection d'instructions](incident_response/playbooks/injection.md) | MCP-001, MCP-014 |
-| [Accès interdit ou élévation de privilèges](incident_response/playbooks/acces-interdit.md) | MCP-002, MCP-003, MCP-006, MCP-008, MCP-012 |
+| [Injection d'instructions](incident_response/playbooks/injection.md) | MCP-001, MCP-014, MCP-023 |
+| [Accès interdit ou élévation de privilèges](incident_response/playbooks/acces-interdit.md) | MCP-002, MCP-003, MCP-006, MCP-008, MCP-012, MCP-021 |
 | [Fuite de données ou de secret](incident_response/playbooks/fuite-de-donnees.md) | MCP-004, MCP-007 |
 | [Activité excessive ou inhabituelle](incident_response/playbooks/activite-excessive.md) | MCP-005, MCP-009 |
-| [Règles d'accès ou outil modifiés](incident_response/playbooks/regles-ou-outil-modifies.md) | MCP-010, MCP-011, MCP-013 |
-| [Attaque en plusieurs étapes](incident_response/playbooks/attaque-en-plusieurs-etapes.md) | MCP-015 |
+| [Règles d'accès ou outil modifiés](incident_response/playbooks/regles-ou-outil-modifies.md) | MCP-010, MCP-011, MCP-013, MCP-018 |
+| [Attaque en plusieurs étapes](incident_response/playbooks/attaque-en-plusieurs-etapes.md) | MCP-015, MCP-022 |
+| [Compte de la console visé ou mal utilisé](incident_response/playbooks/compte-de-la-console.md) | MCP-016, MCP-017, MCP-020 |
+| [Service silencieux](incident_response/playbooks/service-silencieux.md) | MCP-019 |
 
 ## Ce que l'automatisation fait seule
 

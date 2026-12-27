@@ -11,7 +11,13 @@ import httpx2
 import pytest
 
 from backend.integrations.atlas import build
-from backend.integrations.atlas.catalogue import FILE, Catalogue, Technique, load_catalogue
+from backend.integrations.atlas.catalogue import (
+    FILE,
+    TACTICS,
+    Catalogue,
+    Technique,
+    load_catalogue,
+)
 from backend.security_engine.findings import RULES
 
 SOURCE = json.loads(build.SOURCE.read_text(encoding="utf-8"))
@@ -45,6 +51,22 @@ def test_old_catalogue_is_still_used_but_flagged(catalogue: Catalogue) -> None:
     assert catalogue.context("AML.T0053", last_day).status == "current"
     late = catalogue.context("AML.T0053", last_day + timedelta(days=1))
     assert (late.status, late.technique_name) == ("expired", "AI Agent Tool Invocation")
+
+
+def test_tactics_follow_the_published_matrix(catalogue: Catalogue) -> None:
+    with FILE.open(encoding="utf-8", newline="") as file:
+        named = {name for row in csv.DictReader(file) for name in row["tactics"].split("|")}
+    # Une tactique ajoutée ou renommée par MITRE doit trouver sa place dans l'ordre.
+    assert named == set(TACTICS)
+    empty = catalogue.by_tactic([])
+    assert [row["name"] for row in empty] == list(TACTICS)
+    assert {row["alerts"] for row in empty} == {0}
+    assert all(row["known"] for row in empty)
+
+
+def test_an_unreadable_catalogue_gives_no_tactic() -> None:
+    # Des zéros feraient croire qu'aucune alerte n'est liée à une tactique.
+    assert Catalogue(None).by_tactic([(["AML.T0053"], 3)]) == []
 
 
 def test_missing_knowledge_is_said_not_invented(catalogue: Catalogue) -> None:

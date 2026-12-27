@@ -1,6 +1,6 @@
 # Accès interdit ou élévation de privilèges
 
-Règles : MCP-002, MCP-003, MCP-006, MCP-008, MCP-012.
+Règles : MCP-002, MCP-003, MCP-006, MCP-008, MCP-012, MCP-021.
 
 Un agent demande un outil, un fichier ou une identité auxquels il n'a pas droit.
 

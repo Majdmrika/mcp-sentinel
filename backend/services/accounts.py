@@ -244,10 +244,31 @@ async def listing(connection: AsyncConnection) -> Sequence[RowMapping]:
         ConsoleUser.name,
         ConsoleUser.role,
         ConsoleUser.created_at,
+        ConsoleUser.created_by,
         ConsoleUser.disabled_at,
         last_seen.label("last_seen_at"),
     )
     return (await connection.execute(query.order_by(ConsoleUser.name))).mappings().all()
+
+
+async def sessions(connection: AsyncConnection, token: str) -> Sequence[RowMapping]:
+    """Sessions ouvertes, sans leur jeton ni son empreinte. ``current`` : celle de ce jeton."""
+    query = (
+        select(
+            ConsoleUser.name,
+            ConsoleSession.created_at,
+            ConsoleSession.last_seen_at,
+            ConsoleSession.expires_at,
+            (ConsoleSession.token_hash == _fingerprint(token)).label("current"),
+        )
+        .join(ConsoleUser, ConsoleUser.user_id == ConsoleSession.user_id)
+        .where(
+            ConsoleSession.expires_at > func.now(),
+            ConsoleSession.last_seen_at > func.now() - IDLE_LIMIT,
+        )
+        .order_by(ConsoleSession.last_seen_at.desc())
+    )
+    return (await connection.execute(query)).mappings().all()
 
 
 async def _record(

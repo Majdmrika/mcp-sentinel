@@ -1,7 +1,9 @@
+import { ChevronLeft, ChevronRight, CircleAlert, RefreshCw } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
+import { cn } from "../design/cn";
 import type { ApiError } from "../services/api";
-import { PERIODS } from "../services/labels";
+import { Button } from "./ui/button";
 
 export function Page({
   title,
@@ -19,18 +21,22 @@ export function Page({
     document.title = `${title} - MCP Sentinel`;
   }, [title]);
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 sm:p-6 print:max-w-none print:p-0">
+    <main className="animate-appear mx-auto flex w-full max-w-[110rem] flex-col gap-5 p-4 sm:p-6 print:max-w-none print:p-0">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {intro && <p className="text-soft mt-1 max-w-3xl">{intro}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
+        {actions && (
+          <div className="flex max-w-full flex-wrap items-center gap-2 print:hidden">{actions}</div>
+        )}
       </header>
       {children}
     </main>
   );
 }
+
+export const CARD = "border-line bg-surface min-w-0 rounded-xl border";
 
 export function Panel({
   title,
@@ -50,25 +56,33 @@ export function Panel({
   long?: boolean;
 }) {
   return (
-    <section
-      className={`border-line bg-surface min-w-0 rounded-lg border ${long ? "" : "print:break-inside-avoid"}`}
-    >
-      <header className="print:break-after-avoid flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3 pb-2">
+    <section className={cn(CARD, !long && "print:break-inside-avoid")}>
+      <header className="print:break-after-avoid flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3.5 pb-2.5">
         <h2 className="font-semibold">{title}</h2>
         {actions}
-        {note && <p className="text-soft w-full text-xs">{note}</p>}
+        {note && <div className="text-soft w-full text-xs [&_a]:underline">{note}</div>}
       </header>
-      <div className={flush ? "overflow-x-auto" : "px-4 pb-4"}>{children}</div>
+      {/* « relative » : un texte réservé aux lecteurs d'écran défile avec le tableau. */}
+      <div className={flush ? "relative overflow-x-auto" : "px-4 pb-4"}>{children}</div>
     </section>
   );
 }
 
+/** Attente : la place que prendra la réponse, sans chiffre ni texte inventé. */
 export function Loading() {
-  return <output className="text-soft block px-4 py-6 text-center">Chargement…</output>;
+  return (
+    <output aria-label="Chargement…" className="block px-4 py-5">
+      <span aria-hidden className="animate-wait flex flex-col gap-3">
+        {["w-1/3", "w-full", "w-5/6", "w-2/3"].map((width) => (
+          <span key={width} className={cn("bg-raised h-3.5 rounded", width)} />
+        ))}
+      </span>
+    </output>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-soft px-4 py-6 text-center">{children}</p>;
+  return <p className="text-soft px-4 py-8 text-center">{children}</p>;
 }
 
 export function Problem({
@@ -76,20 +90,28 @@ export function Problem({
   retry,
   stale = false,
 }: {
-  error: ApiError;
+  error: Pick<ApiError, "message">;
   retry?: () => void;
   stale?: boolean;
 }) {
   return (
     <div
       role="alert"
-      className="border-critical bg-surface flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3"
+      className="border-critical bg-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
     >
-      <p>
-        {error.message}
-        {stale && " Ce qui suit date de la dernière réponse reçue."}
+      <p className="flex min-w-0 items-start gap-2">
+        <CircleAlert aria-hidden className="text-critical mt-0.5 size-4 shrink-0" />
+        <span>
+          {error.message}
+          {stale && " Ce qui suit date de la dernière réponse reçue."}
+        </span>
       </p>
-      {retry && <Button onClick={retry}>Réessayer</Button>}
+      {retry && (
+        <Button onClick={retry}>
+          <RefreshCw aria-hidden />
+          Réessayer
+        </Button>
+      )}
     </div>
   );
 }
@@ -113,137 +135,13 @@ export function Answer<T>({
   );
 }
 
-type ButtonProps = {
-  children: ReactNode;
-  onClick?: () => void;
-  kind?: "plain" | "primary" | "danger";
-  type?: "button" | "submit";
-  disabled?: boolean;
-  label?: string;
-};
-
-const BUTTONS = {
-  plain: "border-line bg-surface hover:bg-raised",
-  primary: "border-transparent bg-[#1f6fc9] text-white hover:bg-[#1a5fae]",
-  danger: "border-transparent bg-[#c42f30] text-white hover:bg-[#a92728]",
-};
-
-export function Button({
-  children,
-  onClick,
-  kind = "plain",
-  type = "button",
-  disabled = false,
-  label,
-}: ButtonProps) {
-  return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className={`rounded-md border px-3 py-1.5 font-medium whitespace-nowrap disabled:opacity-50 ${BUTTONS[kind]}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Choix exclusif, montré en entier. */
-export function Choice<Value extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly (readonly [Value, string])[];
-  value: Value;
-  onChange: (value: Value) => void;
-}) {
-  return (
-    <fieldset aria-label={label} className="border-line bg-surface flex rounded-md border">
-      {options.map(([option, text]) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={option === value}
-          onClick={() => onChange(option)}
-          className="aria-pressed:bg-raised aria-pressed:text-ink text-soft px-3 py-1.5 whitespace-nowrap first:rounded-l-md last:rounded-r-md aria-pressed:font-medium"
-        >
-          {text}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
-
-export function PeriodChoice<Value extends string>({
-  value,
-  onChange,
-  among,
-}: {
-  value: Value;
-  onChange: (value: Value) => void;
-  among: readonly Value[];
-}) {
-  return (
-    <Choice
-      label="Période"
-      options={among.map((period) => [period, PERIODS[period] ?? period] as const)}
-      value={value}
-      onChange={onChange}
-    />
-  );
-}
-
-export const FIELD =
-  "border-line bg-surface text-ink w-full rounded-md border px-2.5 py-1.5 placeholder:text-soft";
-
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-soft text-xs">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-export function Select({
-  label,
-  value,
-  onChange,
-  options,
-  all,
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string) => void;
-  options: readonly (readonly [string, string])[];
-  /** Texte du choix vide. */
-  all?: string;
-}) {
-  return (
-    <Field label={label}>
-      <select value={value ?? ""} onChange={(event) => onChange(event.target.value)} className={FIELD}>
-        {all !== undefined && <option value="">{all}</option>}
-        {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
-
 export function Facts({ items }: { items: Record<string, ReactNode> }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5">
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
       {Object.entries(items).map(([name, value]) => (
-        <div key={name} className="contents">
-          <dt className="text-soft">{name}</dt>
-          <dd className="min-w-0 break-words">{value}</dd>
+        <div key={name} className="sm:contents">
+          <dt className="text-soft max-sm:text-xs">{name}</dt>
+          <dd className="min-w-0">{value}</dd>
         </div>
       ))}
     </dl>
@@ -263,6 +161,7 @@ export function Pages({
   return (
     <nav aria-label="Pages" className="border-line flex items-center justify-end gap-3 border-t p-3">
       <Button disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        <ChevronLeft aria-hidden />
         Précédente
       </Button>
       <span className="text-soft tabular-nums">
@@ -270,6 +169,7 @@ export function Pages({
       </span>
       <Button disabled={page >= last} onClick={() => onChange(page + 1)}>
         Suivante
+        <ChevronRight aria-hidden />
       </Button>
     </nav>
   );

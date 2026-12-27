@@ -1,6 +1,6 @@
 # Injection d'instructions
 
-Règles : MCP-001, MCP-014.
+Règles : MCP-001, MCP-014, MCP-023.
 
 Un texte lu ou transmis par l'agent contient des instructions cachées, parfois suivies d'effet.
 

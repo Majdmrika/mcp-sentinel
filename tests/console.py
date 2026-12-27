@@ -26,6 +26,8 @@ class Neighbours(httpx2.AsyncBaseTransport):
         # Réponse à toute recherche qui contient la clé.
         self.answers: dict[str, list[dict[str, Any]]] = {}
         self.searches: list[dict[str, str]] = []
+        # Exécutions que Splunk garde en mémoire : règles et autres recherches.
+        self.runs: list[dict[str, Any]] = []
         self._real = httpx2.AsyncHTTPTransport()
 
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
@@ -55,6 +57,8 @@ class Neighbours(httpx2.AsyncBaseTransport):
             names = ("MCP-002 Unauthorized Tool Execution", "Licence Splunk à 70 %")
             entries = [{"name": name, "content": content} for name in names]
             return httpx2.Response(200, json={"entry": entries})
+        if path.endswith("/search/jobs") and request.method == "GET":
+            return httpx2.Response(200, json={"entry": self.runs})
         form = {name: values[0] for name, values in parse_qs(request.content.decode()).items()}
         self.searches.append(form)
         rows = next((rows for key, rows in self.answers.items() if key in form["search"]), [])

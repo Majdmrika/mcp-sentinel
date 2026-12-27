@@ -6,7 +6,8 @@ une ligne dans l'historique et un événement pour Splunk, écrits dans la même
 """
 
 import logging
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
@@ -16,11 +17,23 @@ from uuid import UUID, uuid4
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
-from sqlalchemy import RowMapping, String, case, cast, func, insert, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    RowMapping,
+    String,
+    case,
+    cast,
+    func,
+    insert,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from backend.database.models import (
+    ConsoleUser,
     Incident,
     IncidentAlert,
     IncidentEntry,
@@ -29,14 +42,19 @@ from backend.database.models import (
 )
 from backend.gateway.events import EventType, SecurityEvent
 from backend.gateway.journal import append
+from backend.services.paging import MAX_PAGES, PAGE_SIZE, Order, Page, Word, ordered, read_page
 
 logger = logging.getLogger("backend.services.incidents")
 
 CRITERIA_FILE = Path(__file__).parents[2] / "incident_response" / "criteria.yaml"
-MAX_LISTED = 50
 MAX_RELATED = 10
 RANK: dict[str, int] = {"informational": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 
+State = Literal["open", "closed", "all"]
+Priority = Literal["P1", "P2", "P3", "P4"]
+# Tant que personne n'a choisi, la priorité suit la gravité, même si celle-ci monte.
+USUAL_PRIORITY: dict[str, Priority] = {"critical": "P1", "high": "P2", "medium": "P3", "low": "P4"}
+NOBODY = "-"
 RuleId = Annotated[str, StringConstraints(pattern=r"^MCP-\d{3}$")]
 PlaybookName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z-]{0,59}$")]
 
@@ -61,6 +79,8 @@ class Action(StrEnum):
     NOTED = "noted"
     CLOSED = "closed"
     REOPENED = "reopened"
+    ASSIGNED = "assigned"
+    PRIORITIZED = "prioritized"
     # Gestes de l'automatisation, et réponse d'un humain à ce qu'elle propose.
     ENRICHED = "enriched"
     NOTIFIED = "notified"
@@ -122,13 +142,17 @@ class Author:
     environment: str
 
 
-def subject_of(agents: Sequence[str], servers: Sequence[str], rule_id: str) -> str:
+def subject_of(alert: Mapping[str, Any] | RowMapping) -> str:
     """Ce que l'incident désigne. Deux alertes qui désignent la même chose vont ensemble."""
+    agents, users, servers = alert["agents"], alert["users"], alert["servers"]
     if len(agents) == 1:
         return f"agent:{agents[0]}"
     if len(servers) == 1:
         return f"server:{servers[0]}"
-    return f"rule:{rule_id}"
+    # Sans agent ni serveur, l'alerte porte sur un compte de la console.
+    if len(users) == 1 and not agents and not servers:
+        return f"account:{users[0]}"
+    return f"rule:{alert['rule_id']}"
 
 
 async def _record(
@@ -167,6 +191,7 @@ async def _record(
         "subject": incident["subject"],
         "status": incident["status"],
         "severity": incident["severity"],
+        "priority": incident["priority"] or USUAL_PRIORITY[incident["severity"]],
         "assignee": incident["assignee"],
         "verdict": incident["verdict"],
         "playbook": incident["playbook"],
@@ -224,7 +249,7 @@ async def _open(
     author: Author,
     text: str,
 ) -> RowMapping:
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     incident = (
         (
             await connection.execute(
@@ -257,7 +282,7 @@ async def follow(
     Rend l'incident ouvert par cet appel, sinon rien.
     """
     alert = await _alert(connection, SplunkAlert.alert_id == alert_id)
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     # Un geste à la fois par sujet : deux alertes simultanées n'ouvrent pas deux incidents.
     await connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(subject, 2))))
     linked = (
@@ -372,7 +397,7 @@ async def open_by_hand(
 ) -> int:
     """Ouvre un incident pour une alerte que les critères n'avaient pas retenue."""
     alert = await _alert(connection, SplunkAlert.alert_key == alert_key)
-    subject = subject_of(alert["agents"], alert["servers"], alert["rule_id"])
+    subject = subject_of(alert)
     await connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(subject, 2))))
     already = await connection.scalar(
         select(Incident.number)
@@ -432,6 +457,51 @@ async def take(connection: AsyncConnection, number: int, author: Author) -> None
     )
 
 
+async def assignable(connection: AsyncConnection) -> list[str]:
+    """Comptes en service qui ont le droit de traiter un incident."""
+    query = select(ConsoleUser.name).where(
+        ConsoleUser.disabled_at.is_(None), ConsoleUser.role.in_(("analyst", "admin"))
+    )
+    return list(await connection.scalars(query.order_by(ConsoleUser.name)))
+
+
+async def assign(connection: AsyncConnection, number: int, author: Author, person: str) -> None:
+    """Confie l'incident à une autre personne, qui le prendra en charge quand elle commencera."""
+    if person not in await assignable(connection):
+        raise IncidentError(f"{person} ne peut pas traiter d'incident : compte inconnu ou fermé")
+    if (await _state(connection, number)).assignee == person:
+        raise IncidentError(f"l'incident {number} est déjà attribué à {person}")
+    text = f"Incident attribué à {person}"
+    await _change(connection, number, OPEN, Action.ASSIGNED, author, text, assignee=person)
+
+
+async def prioritize(
+    connection: AsyncConnection, number: int, author: Author, priority: Priority
+) -> None:
+    """Choisit la priorité, qui ne suivra plus la gravité."""
+    current = await _state(connection, number)
+    if current.priority == priority:
+        raise IncidentError(f"l'incident {number} a déjà la priorité {priority}")
+    before = current.priority or USUAL_PRIORITY[current.severity]
+    text = (
+        f"Priorité {priority} confirmée"
+        if before == priority
+        else f"Priorité {priority} au lieu de {before}"
+    )
+    await _change(connection, number, OPEN, Action.PRIORITIZED, author, text, priority=priority)
+
+
+async def _state(connection: AsyncConnection, number: int) -> Any:
+    """Ce qu'un geste peut changer, gardé tel quel jusqu'à la fin de la transaction."""
+    columns = select(Incident.assignee, Incident.priority, Incident.severity)
+    found = (
+        await connection.execute(columns.where(Incident.number == number).with_for_update())
+    ).one_or_none()
+    if found is None:
+        raise IncidentError(f"incident {number} inconnu")
+    return found
+
+
 async def note(connection: AsyncConnection, number: int, author: Author, text: str) -> None:
     await _change(connection, number, OPEN, Action.NOTED, author, without_secrets(text))
 
@@ -475,7 +545,8 @@ async def reopen(connection: AsyncConnection, number: int, author: Author, reaso
 
 def without_secrets(text: str) -> str:
     """Une note part dans Splunk : un secret recopié par mégarde n'y entre pas."""
-    # Chargé ici : les détecteurs sont lourds, et le récepteur d'alertes n'en a pas besoin.
+    # Chargé ici : les détecteurs sont lourds, et le récepteur d'alertes n'en a pas besoin. La
+    # console, elle, les charge à son démarrage.
     from backend.security_engine.sensitive_data import find, mask
 
     return mask(text, find(text))
@@ -496,26 +567,90 @@ class File:
     related: Sequence[RowMapping]
 
 
-async def listing(connection: AsyncConnection, *, closed: bool = False) -> Sequence[RowMapping]:
-    """Incidents ouverts, les plus graves d'abord ; avec ``closed``, les derniers clos."""
-    count = (
-        select(func.count())
-        .where(IncidentAlert.incident_id == Incident.incident_id)
-        .scalar_subquery()
-    )
-    query = select(Incident, count.label("alerts"))
-    if closed:
-        query = query.where(Incident.status == Status.CLOSED).order_by(Incident.closed_at.desc())
-    else:
-        query = query.where(Incident.status != Status.CLOSED).order_by(
-            case(RANK, value=Incident.severity).desc(), Incident.number
-        )
-    return (await connection.execute(query.limit(MAX_LISTED))).mappings().all()
+class IncidentFilter(BaseModel):
+    """Filtres et tri de la liste des incidents."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    state: State = "open"
+    severity: Literal["critical", "high", "medium", "low"] | None = None
+    priority: Priority | None = None
+    # « - » : incident que personne n'a pris.
+    assignee: Word | None = None
+    # Titre, sujet, conclusion, ou numéro exact.
+    text: Word | None = None
+    sort: (
+        Literal["number", "severity", "priority", "status", "assignee", "alerts", "last_alert_at"]
+        | None
+    ) = None
+    order: Order = "desc"
+    page: int = Field(default=1, ge=1, le=MAX_PAGES)
+
+
+# Priorité qui vaut : celle qu'un humain a choisie, sinon celle de la gravité.
+_in_force = func.coalesce(Incident.priority, case(USUAL_PRIORITY, value=Incident.severity))
+_SEVERITY = case(RANK, value=Incident.severity)
+_ALERTS = (
+    select(func.count()).where(IncidentAlert.incident_id == Incident.incident_id).scalar_subquery()
+)
+_SHOWN = (
+    *(column for column in Incident.__table__.columns if column.name != "priority"),
+    _in_force.label("priority"),
+    Incident.priority.is_not(None).label("priority_chosen"),
+)
+_SORTS: dict[str, ColumnElement[Any]] = {
+    "number": Incident.number.expression,
+    "severity": _SEVERITY,
+    # P1 est la plus haute.
+    "priority": case({"P1": 4, "P2": 3, "P3": 2, "P4": 1}, value=_in_force),
+    "status": case({"new": 1, "in_progress": 2, "closed": 3}, value=Incident.status),
+    "assignee": Incident.assignee.expression,
+    "alerts": _ALERTS,
+    "last_alert_at": Incident.last_alert_at.expression,
+}
+
+
+async def search(
+    connection: AsyncConnection, wanted: IncidentFilter, size: int = PAGE_SIZE
+) -> Page:
+    """Incidents ouverts, les plus urgents d'abord ; ou les derniers clos ; ou tous, du dernier."""
+    query = select(*_SHOWN, _ALERTS.label("alerts"))
+    if wanted.state == "closed":
+        query = query.where(Incident.status == Status.CLOSED)
+    elif wanted.state == "open":
+        query = query.where(Incident.status != Status.CLOSED)
+    if wanted.severity:
+        query = query.where(Incident.severity == wanted.severity)
+    if wanted.priority:
+        query = query.where(_in_force == wanted.priority)
+    if wanted.assignee == NOBODY:
+        query = query.where(Incident.assignee.is_(None))
+    elif wanted.assignee:
+        query = query.where(Incident.assignee == wanted.assignee)
+    if wanted.text:
+        texts = (Incident.title, Incident.subject, Incident.summary)
+        found = [column.icontains(wanted.text, autoescape=True) for column in texts]
+        if re.fullmatch("[0-9]{1,9}", wanted.text):
+            found.append(Incident.number == int(wanted.text))
+        query = query.where(or_(*found))
+    if wanted.sort:
+        query = query.order_by(ordered(_SORTS[wanted.sort], wanted.order))
+    elif wanted.state == "open":
+        query = query.order_by(_in_force, _SEVERITY.desc(), Incident.number)
+    elif wanted.state == "closed":
+        query = query.order_by(Incident.closed_at.desc())
+    return await read_page(connection, query.order_by(Incident.number.desc()), wanted.page, size)
+
+
+async def listing(
+    connection: AsyncConnection, state: State = "open", number: int = 1, size: int = PAGE_SIZE
+) -> Page:
+    return await search(connection, IncidentFilter(state=state, page=number), size)
 
 
 async def read(connection: AsyncConnection, number: int) -> File:
     incident = (
-        (await connection.execute(select(Incident).where(Incident.number == number)))
+        (await connection.execute(select(*_SHOWN).where(Incident.number == number)))
         .mappings()
         .one_or_none()
     )

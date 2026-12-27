@@ -1,5 +1,7 @@
 """Surveillance MCP : la passerelle, les agents, le serveur protégé et ses outils."""
 
+import asyncio
+from collections.abc import Awaitable
 from typing import Any
 
 import httpx2
@@ -9,9 +11,12 @@ from sqlalchemy import func, select
 from backend.api.security import Engine, Policies, Splunk, Viewer
 from backend.database.models import AgentToken
 from backend.gateway.catalog import Catalog
+from backend.integrations.splunk.reader import SplunkUnavailableError
 from backend.policy_engine.opa import PolicyUnavailableError
-from backend.services import activity, governance
+from backend.services import activity, components, governance
 from backend.services.activity import Period
+from backend.services.components import Component
+from backend.services.paging import Word
 
 router = APIRouter(prefix="/api/monitoring", tags=["monitoring"])
 
@@ -89,3 +94,71 @@ async def usage(_: Viewer, splunk: Splunk, period: Period = "24h") -> dict[str, 
         "agents": await activity.agents(splunk, period),
         "tools": await activity.tools(splunk, period),
     }
+
+
+@router.get("/history")
+async def history(
+    _: Viewer,
+    splunk: Splunk,
+    period: Period = "24h",
+    agent: Word | None = None,
+    tool: Word | None = None,
+) -> list[dict[str, Any]]:
+    """Comportement de la passerelle, d'un agent ou d'un outil au fil du temps."""
+    return await activity.behaviour(splunk, period, agent, tool)
+
+
+@router.get("/services")
+async def services(
+    request: Request, _: Viewer, engine: Engine, policies: Policies, splunk: Splunk
+) -> list[Component]:
+    """État de chaque service. Répond aussi quand l'un d'eux est arrêté, et dit lequel."""
+    async with engine.connect() as connection:
+        beating = await components.beats(connection)
+        shipper = await components.shipper(connection)
+    gateway, rules, search, collector = await asyncio.gather(
+        gateway_state(request),
+        _answers("opa", policies.rules(), PolicyUnavailableError),
+        _answers("splunk_search", splunk.version(), SplunkUnavailableError),
+        splunk.hec_healthy(),
+    )
+    silent = Component("alert_receiver", "down", "ne donne plus signe de vie")
+    return [
+        _gateway(gateway, beating.get("mcp_gateway")),
+        rules,
+        Component("database", "up"),
+        beating.get("console", Component("console", "up")),
+        beating.get("alert_receiver", silent),
+        shipper,
+        search,
+        Component("splunk_hec", "up")
+        if collector
+        else Component("splunk_hec", "down", "n'accepte aucun événement"),
+    ]
+
+
+async def _answers(name: str, question: Awaitable[Any], failure: type[Exception]) -> Component:
+    try:
+        await question
+    except failure as error:
+        return Component(name, "down", str(error))
+    return Component(name, "up")
+
+
+# Contrôles de la passerelle : ce qui lui manque quand elle refuse tout.
+_MISSING = {
+    "tools": "catalogue ou inventaire des outils illisible",
+    "policy": "règles d'accès non approuvées ou illisibles",
+    "database": "journal inaccessible",
+}
+
+
+def _gateway(state: dict[str, Any], beat: Component | None) -> Component:
+    seen = beat.seen_at if beat else None
+    if not state["reachable"]:
+        return Component("mcp_gateway", "down", "ne répond pas", seen)
+    missing = [_MISSING.get(name, name) for name, passed in state["checks"].items() if not passed]
+    if missing:
+        detail = f"refuse tout appel : {', '.join(missing)}"
+        return Component("mcp_gateway", "degraded", detail, seen)
+    return Component("mcp_gateway", "up", seen_at=seen)

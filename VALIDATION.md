@@ -18,7 +18,7 @@ Phase 11, mesures du 2026-12-26 sur un seul PC, avec le vrai Splunk et des donn�
 | 4. Scénarios d'attaque | 16 scénarios du laboratoire, puis 174 sessions d'attaque inédites | `scripts/lab.sh`, `scripts/validate.sh campaign` |
 | 5. Passerelle | chaque appel de la campagne a sa décision dans le journal | campagne |
 | 6. OPA | règles testées seules et à travers la passerelle ; tout est refusé si OPA ou l'approbation manque | `scripts/test-policies.sh`, scénarios |
-| 7 à 9. Splunk, règles SPL, alertes | 15 règles, chacune avec un cas qui doit la déclencher et un qui ne le doit pas, exécutées dans Splunk | `scripts/test-splunk.sh` |
+| 7 à 9. Splunk, règles SPL, alertes | 23 règles, chacune avec un cas qui doit la déclencher et un qui ne le doit pas, exécutées dans Splunk | `scripts/test-splunk.sh` |
 | 10. TheHive | remplacé par les incidents de MCP Sentinel ([ADR-42](ARCHITECTURE.md)) ; une alerte grave ouvre un incident | `scripts/test-splunk.sh` |
 | 11. Automatisation | trois scénarios ; aucune réponse exécutée sans accord humain | `scripts/test-splunk.sh` |
 | 12 et 13. Faux positifs, faux négatifs | section 3 | campagne |
@@ -145,7 +145,7 @@ Les corrections sur les noms ont été jugées sur des noms nouveaux, écrits ap
 |---|---|---|
 | Appels passant par la passerelle | 100 % dans le laboratoire | oui : les agents n'ont pas d'autre chemin réseau (ATT-10), et chaque appel mesuré a sa décision |
 | Scénarios d'attaque | 10 | 16 |
-| Règles SPL | 15 | 15 |
+| Règles SPL | 15 | 23 |
 | Tableaux de bord Splunk | 4 | 6 |
 | Index Splunk | 6 | 6 |
 | Pages de l'interface | 9 | 9 |

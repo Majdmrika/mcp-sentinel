@@ -2,6 +2,57 @@
 
 ## [Non publié]
 
+### Nouvelle interface, troisième étape (2026-12-26)
+
+- **Nouvelle page Enquête.** Pour un agent, une personne, un outil ou une session : ce qui a été demandé, ce que la passerelle a répondu et ce que les règles en ont dit. Les filtres sont dans l'adresse, qui se partage.
+- **Une chronologie**, dans l'enquête et dans chaque incident : une ligne par règle, une par agent, une pour le journal. Elle se rapproche à la souris ou au clavier, et chaque point mène à son détail.
+- **Un graphe « Qui a demandé quoi »** relie agents, outils et ressources. L'épaisseur d'un ruban est le nombre d'appels, sa couleur la décision. Tous les appels y sont comptés.
+- Renseignement : répartition des alertes sur les seize tactiques de MITRE ATLAS, dans l'ordre de la matrice, et grille des types d'attaque au fil du temps.
+- La fiche d'un incident relit jusqu'à 500 appels au lieu de 200. Si Splunk ne répond pas, la chronologie des alertes reste visible.
+- Un dessin qui échoue est remplacé par une phrase : le reste de la page n'en dépend plus.
+- **Corrigé : la première note enregistrée après un démarrage figeait la console** de 1 à 11 secondes, pour tout le monde. Elle chargeait à cet instant les détecteurs de secrets ; ils se chargent maintenant au démarrage.
+- API : `/api/investigation`, `/api/alerts/attacks`, et de nouveaux champs dans `/api/threats` et `/api/incidents/{number}/calls`. Aucune réponse existante ne perd de champ.
+- Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4) refaites avec cette interface.
+
+### Nouvelle interface, deuxième étape (2026-12-26)
+
+- **La console se met à jour d'elle-même.** Une alerte, un incident, une demande d'accord ou un message s'affiche en moins de deux secondes, sans recharger la page. Sans cette liaison, les pages se relisent toutes les 30 secondes, et la console le dit.
+- **Un incident a une priorité, de P1 à P4.** Elle suit sa gravité tant que personne n'en choisit une autre. Il peut aussi être confié à quelqu'un. Les deux gestes sont inscrits au journal et envoyés à Splunk.
+- La vue d'ensemble montre l'état des huit services, les incidents les plus urgents, les alertes au fil du temps et les derniers événements.
+- Alertes et incidents se trient et se filtrent sur toute la liste, pas seulement sur la page affichée. Les filtres sont dans l'adresse, qui se partage.
+- La fiche d'un incident montre les appels d'outils qui ont déclenché ses alertes, relus dans Splunk.
+- Agents et serveurs MCP : décisions, risque et temps de réponse au fil du temps, pour un agent ou un outil.
+- Règles d'accès : tableau de qui peut utiliser quoi, et essai d'une demande. OPA donne son avis, aucun outil n'est appelé, et l'essai est inscrit au journal.
+- Splunk : dernière exécution de chaque règle, et événements refusés avec leur motif.
+- Nouvelle page réservée à l'administration : comptes et sessions, en lecture seule.
+- Migration 0012 : priorité, deux index et annonces de changement. Aucune donnée n'est effacée.
+- **Corrigé : quand PostgreSQL ne répondait plus, la console parlait d'une erreur 500**, comme pour un défaut du programme. Elle dit maintenant ce qui manque, avec le code 503.
+- API : nouvelles adresses et nouveaux filtres, aucune réponse existante ne perd de champ ([API_DOCUMENTATION](API_DOCUMENTATION.md)).
+
+### Nouvelle interface, première étape (2026-12-26)
+
+- Les pages de la console passent dans un nouveau cadre : menu rangé par usage et réductible, tiroir sur téléphone, recherche par `Ctrl` `K`, thème sombre ou clair au choix. Les adresses et l'API ne changent pas.
+- Un geste d'analyste s'ouvre dans une fenêtre, utilisable au clavier. Sa réussite est confirmée par un message, son échec reste affiché avec ce qui a été saisi.
+- **Une coupure se voit.** Un bandeau dit que la console ne répond plus et de quand datent les données. La reprise est automatique.
+- Une gravité est une jauge et une décision un signe : les deux ne se confondent plus.
+- Les tableaux qui contiennent toutes leurs lignes se trient.
+- Chaque page se charge à sa première ouverture.
+- Essais dans un vrai navigateur, sous la politique de sécurité du serveur : accessibilité, cinq largeurs d'écran, pannes ([TESTING](TESTING.md)).
+- **Corrigé : la règle Git `reports/` ignorait tout dossier de ce nom**, y compris dans le code de l'interface. Elle ne vise plus que le dossier privé de la racine.
+- Documentation de l'interface : [FRONTEND.md](FRONTEND.md).
+
+### Détection et débit (2026-12-26)
+
+- **Corrigé : une attaque qui durait gardait dans la console son compte du premier signal.** Splunk prévient maintenant de nouveau quand l'attaque continue, puis quand elle finit, et l'alerte déjà inscrite est complétée : compte, fin, agents, comptes et serveurs touchés (migration 0011).
+- **Corrigé : une seule ligne illisible faisait perdre toutes les alertes du même passage.** Elle est signalée à part, par l'événement `mcp_alert_unreadable`.
+- **Corrigé : sous charge, des réponses légitimes étaient retenues, car leur analyse dépassait son délai.** Les analyses se font une à la fois, chaque agent à son tour. Avec un contexte TLS préparé une seule fois, le débit passe de 8 à environ 20 appels par seconde.
+- **Corrigé : la liste des incidents s'arrêtait à 50 sans le dire**, comme celles des réponses et des messages. Elles donnent leur vrai total et se lisent page par page.
+- **Corrigé : « Tout marquer comme lu » marquait aussi des messages jamais affichés.**
+- [Huit règles de plus](DETECTION_RULES.md#vue-densemble), MCP-016 à MCP-023 : attaque sur la console, gestes interdits, liste d'outils modifiée, service silencieux, accords donnés sans lire, attaque lente, attaque répartie, texte caché. Deux fiches de réponse : compte de la console et service silencieux.
+- Un outil ajouté ou retiré par un serveur MCP devient l'événement `mcp_tool_list_changed`. Il reste interdit.
+- La passerelle, le récepteur d'alertes et la console écrivent un battement toutes les 5 minutes.
+- API de la console : `GET /api/incidents` prend `state` à la place de `closed`. Les listes d'incidents, de réponses et de messages rendent un objet avec `total` et `page`.
+
 ### Failles trouvées par l'audit (2026-12-26)
 
 - **Corrigé : un caractère invisible entre les lettres suffisait à cacher une injection de prompt.** Huit caractères au moins passaient. Le moteur juge maintenant le texte tel qu'il s'affiche, et tient des lettres ainsi dispersées pour suspectes.
@@ -15,7 +66,7 @@
 - [API_DOCUMENTATION.md](API_DOCUMENTATION.md) : appeler la passerelle et la console. Un test échoue si une adresse ou un rôle n'y est pas.
 - Une attaque suivie [de l'appel à l'alerte](DETECTION_RULES.md#de-lappel-à-lalerte-sur-un-cas-réel), avec les vrais événements.
 - Licence [MIT](LICENSE).
-- Captures d'écran et [vidéo de démonstration](docs/demonstration.mp4), sur les données du laboratoire.
+- Captures d'écran et vidéo de démonstration, sur les données du laboratoire.
 - **Corrigé dans la console :** une décision pas encore lue dans Splunk s'affichait comme une absence de décision.
 - Console : la mention « sans incident » ne dépasse plus du tableau des alertes.
 

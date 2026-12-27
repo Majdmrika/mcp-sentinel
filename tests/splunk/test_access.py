@@ -38,7 +38,7 @@ def content(splunk: Splunk, path: str) -> dict[str, Any]:
 
 
 def test_receiver_reads_the_rules_but_no_event(splunk: Splunk, reader: Splunk) -> None:
-    assert len(reader.rules) == 15
+    assert len(reader.rules) == 23
     everything = "(index=* OR index=_*) | stats count"
     assert int(splunk.search(everything)[0]["count"]) > 0
     assert int(reader.search(everything)[0]["count"]) == 0

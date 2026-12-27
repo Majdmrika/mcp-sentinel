@@ -5,7 +5,9 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import anyio
+import httpx2
 from mcp.client import Client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult, Implementation, Tool
 from mcp.types.version import LATEST_MODERN_VERSION
@@ -28,11 +30,23 @@ class Upstream:
     def __init__(self, target: str | MCPServer, timeout: float = TIMEOUT_SECONDS) -> None:
         self._target = target
         self._timeout = timeout
+        # Préparé une fois : le refaire à chaque échange coûtait plus cher que l'appel lui-même.
+        self._tls = httpx2.create_ssl_context()
+
+    @asynccontextmanager
+    async def _link(self, url: str) -> AsyncIterator[Any]:
+        """Un client neuf par échange : ni cookie ni connexion ne passe d'un agent à l'autre."""
+        # Le délai de _session couvre tout l'échange.
+        async with (
+            httpx2.AsyncClient(verify=self._tls, timeout=None) as http,
+            streamable_http_client(url, http_client=http) as streams,
+        ):
+            yield streams
 
     @asynccontextmanager
     async def _session(self) -> AsyncIterator[Client]:
         client = Client(
-            self._target,
+            self._link(self._target) if isinstance(self._target, str) else self._target,
             client_info=Implementation(name="mcp-sentinel-gateway", version=VERSION),
             cache=None,
             # Version fixée : ni négociation à chaque appel, ni repli vers l'ancien protocole.

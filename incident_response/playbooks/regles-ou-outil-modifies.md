@@ -1,6 +1,6 @@
 # Règles d'accès ou outil modifiés
 
-Règles : MCP-010, MCP-011, MCP-013.
+Règles : MCP-010, MCP-011, MCP-013, MCP-018.
 
 Les règles d'accès, la définition d'un outil ou le comportement d'un serveur ont changé sans accord.
 

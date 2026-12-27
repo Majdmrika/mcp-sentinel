@@ -4,7 +4,6 @@ L'accord et l'action se font dans la même transaction, avec le rôle propriéta
 de l'automatisation ne peut ni écrire une décision, ni toucher à ce que l'action modifie.
 """
 
-from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
@@ -26,8 +25,9 @@ from backend.services.incidents import (
     without_secrets,
 )
 from backend.services.labels import RESPONSES
+from backend.services.paging import Page, read_page
 
-MAX_LISTED = 100
+MAX_MESSAGES = 100
 
 
 class Kind(StrEnum):
@@ -159,7 +159,7 @@ async def _revoke_tokens(connection: AsyncConnection, agent_id: str, author: Aut
     return f"{len(revoked)} jeton(s) révoqué(s)"
 
 
-async def listing(connection: AsyncConnection, *, waiting: bool = True) -> Sequence[RowMapping]:
+async def listing(connection: AsyncConnection, *, waiting: bool = True, number: int = 1) -> Page:
     """Réponses qui attendent un accord, ou les dernières traitées."""
     query = select(ResponseAction, Incident.number.label("incident_number"), Incident.title).join(
         Incident, Incident.incident_id == ResponseAction.incident_id
@@ -170,31 +170,30 @@ async def listing(connection: AsyncConnection, *, waiting: bool = True) -> Seque
         ).order_by(ResponseAction.number)
     else:
         query = query.where(ResponseAction.decision.is_not(None)).order_by(
-            ResponseAction.decided_at.desc()
+            ResponseAction.decided_at.desc(), ResponseAction.number.desc()
         )
-    return (await connection.execute(query.limit(MAX_LISTED))).mappings().all()
+    return await read_page(connection, query, number)
 
 
 # --- Messages à l'analyste ---
 
 
-async def notifications(connection: AsyncConnection) -> Sequence[RowMapping]:
+async def notifications(connection: AsyncConnection) -> Page:
     """Messages que personne n'a encore lus, les plus récents d'abord."""
     query = (
         select(Notification, Incident.number.label("incident_number"))
         .join(Incident, Incident.incident_id == Notification.incident_id)
         .where(Notification.read_at.is_(None))
         .order_by(Notification.notification_id.desc())
-        .limit(MAX_LISTED)
     )
-    return (await connection.execute(query)).mappings().all()
+    return await read_page(connection, query, size=MAX_MESSAGES)
 
 
-async def mark_read(connection: AsyncConnection, reader: str, up_to: int) -> int:
-    """Marque comme lus les messages affichés, sans toucher à ceux arrivés entre-temps."""
+async def mark_read(connection: AsyncConnection, reader: str, since: int, up_to: int) -> int:
+    """Marque comme lus les messages affichés, du plus ancien au plus récent, et aucun autre."""
     done = await connection.execute(
         update(Notification)
-        .where(Notification.read_at.is_(None), Notification.notification_id <= up_to)
+        .where(Notification.read_at.is_(None), Notification.notification_id.between(since, up_to))
         .values(read_at=func.now(), read_by=reader)
     )
     return done.rowcount

@@ -1,10 +1,12 @@
-"""Les 15 règles, exécutées par Splunk sur des événements réellement indexés."""
+"""Les 23 règles, exécutées par Splunk sur des événements réellement indexés."""
 
 import csv
 import re
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -69,11 +71,42 @@ def test_rule(splunk: Splunk, indexed: dict[str, int], position: int) -> None:
 def test_every_rule_is_deployed_scheduled_and_tested_both_ways(splunk: Splunk) -> None:
     with (LOOKUP / "mcp_rules.csv").open(encoding="utf-8") as file:
         reference = {row["rule_id"]: row for row in csv.DictReader(file)}
-    assert len(reference) == 15
+    assert len(reference) == 23
     assert set(splunk.rules) == set(reference)
     assert {case[0] for case in POSITIVE} == {case[0] for case in NEGATIVE} == set(reference)
     levels = {"low": 3, "medium": 4, "high": 5, "critical": 6}
     for rule, saved in splunk.rules.items():
         assert saved["is_scheduled"], rule
         assert int(saved["alert.severity"]) == levels[reference[rule]["severity"]], rule
-        assert saved["alert.suppress.fields"] == "alert_key", rule
+        assert saved["alert.suppress.fields"] == "alert_key, alert_state", rule
+
+
+def test_rule_speaks_again_only_when_the_attack_changes(
+    splunk: Splunk, send: Callable[..., None]
+) -> None:
+    """Splunk se tait sur un couple alert_key et alert_state déjà signalé."""
+    story = Story(f"test-{RUN}-etat")
+    now = (datetime.now(UTC) - story.start).total_seconds()
+
+    def attack(*minutes_ago: float) -> dict[str, Any]:
+        for minutes in minutes_ago:
+            story.refused(now - minutes * 60)
+        send(story.events[-len(minutes_ago) :])
+        for _ in range(30):
+            rows = splunk.run_rule("MCP-002", story.environment)
+            if rows and int(rows[0]["event_count"]) == len(story.events):
+                return rows[0]
+            time.sleep(1)
+        raise AssertionError("événements jamais visibles dans Splunk")
+
+    finished = attack(40, 39, 38, 37, 36)
+    assert finished["alert_state"].startswith("finie ")
+    # Le plus vieil événement sort de la période relue : le compte baisse, l'attaque n'a pas changé.
+    since = str(story.events[1].timestamp.timestamp())
+    (older,) = splunk.run_rule("MCP-002", story.environment, earliest_time=since)
+    assert (older["event_count"], older["alert_state"]) == ("4", finished["alert_state"])
+    # Un événement arrivé en retard, puis une reprise : même alerte, nouvel état.
+    late, again = attack(38.5), attack(0.5)
+    assert late["alert_state"] not in {finished["alert_state"], again["alert_state"]}
+    assert again["alert_state"].startswith("en cours ")
+    assert finished["alert_key"] == late["alert_key"] == again["alert_key"]

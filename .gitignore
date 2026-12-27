@@ -25,7 +25,7 @@ dist/
 
 # Outils téléchargés et rapports
 .tools/
-reports/
+/reports/
 
 # Postes de travail
 .idea/

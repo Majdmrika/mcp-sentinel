@@ -1,10 +1,19 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
-import { ALERT, INCIDENT, serve, session } from "./test-server";
+import { ALERT, INCIDENT, NO_MESSAGE, serve, session } from "./test-server";
 
 const SIGNED_OUT = { status: 401, body: { detail: "connexion requise" } };
+
+// jsdom ne sait pas dessiner : la chronologie est éprouvée dans un vrai navigateur, dans e2e.
+const drawing = vi.hoisted(() => ({ broken: false }));
+vi.mock("./components/charts/Chronology", () => ({
+  default() {
+    if (drawing.broken) throw new Error("dessin impossible");
+    return null;
+  },
+}));
 
 beforeEach(() => window.history.replaceState(null, "", "/incidents/7"));
 
@@ -17,7 +26,7 @@ describe("connexion", () => {
     const calls = serve({
       "GET /api/session": SIGNED_OUT,
       "POST /api/session": session("viewer"),
-      "GET /api/notifications": [],
+      "GET /api/notifications": NO_MESSAGE,
       "GET /api/incidents/7": INCIDENT,
     });
     render(<App />);
@@ -45,7 +54,7 @@ describe("connexion", () => {
   it("redemande la connexion quand la session est finie", async () => {
     serve({
       "GET /api/session": session("viewer"),
-      "GET /api/notifications": [],
+      "GET /api/notifications": NO_MESSAGE,
       "GET /api/incidents/7": SIGNED_OUT,
     });
     render(<App />);
@@ -63,7 +72,7 @@ describe("connexion", () => {
 
 describe("gestes d'un analyste", () => {
   const answers = {
-    "GET /api/notifications": [],
+    "GET /api/notifications": NO_MESSAGE,
     "GET /api/incidents/7": INCIDENT,
   };
 
@@ -120,6 +129,17 @@ describe("gestes d'un analyste", () => {
     expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeVisible();
     expect(container.querySelector("img")).toBeNull();
   });
+
+  it("garde l'incident lisible quand un dessin échoue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    drawing.broken = true;
+    serve({ ...answers, "GET /api/session": session("analyst") });
+    render(<App />);
+    expect(await screen.findByText(/Le dessin n'a pas pu s'afficher/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Clore" })).toBeVisible();
+    drawing.broken = false;
+    vi.restoreAllMocks();
+  });
 });
 
 describe("alertes", () => {
@@ -129,8 +149,8 @@ describe("alertes", () => {
     const splunk = new Promise<void>((resolve) => (answer = resolve));
     serve({
       "GET /api/session": session("viewer"),
-      "GET /api/notifications": [],
-      "GET /api/alerts": { alerts: [ALERT], total: 1, page_size: 50, rules: [] },
+      "GET /api/notifications": NO_MESSAGE,
+      "GET /api/alerts": { alerts: [ALERT], total: 1, page: 1, page_size: 25, rules: [] },
       "GET /api/alerts/decisions": { body: { a1: { deny: 1 } }, after: splunk },
     });
     render(<App />);
@@ -145,10 +165,10 @@ describe("navigation", () => {
   it("change de page sans recharger, et connaît la page en cours", async () => {
     serve({
       "GET /api/session": session("viewer"),
-      "GET /api/notifications": [],
+      "GET /api/notifications": NO_MESSAGE,
       "GET /api/incidents/7": INCIDENT,
       "GET /api/reports": { status: 503, body: { detail: "PostgreSQL ne répond pas" } },
-      "GET /api/incidents": [],
+      "GET /api/incidents": { incidents: [], total: 0, page: 1, page_size: 25 },
     });
     render(<App />);
     fireEvent.click(await screen.findByRole("link", { name: "Rapports" }));
@@ -158,9 +178,53 @@ describe("navigation", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("PostgreSQL"));
   });
 
+  it("dit combien d'incidents existent et passe à la page suivante", async () => {
+    window.history.replaceState(null, "", "/incidents");
+    const page = (number: number, title: string) => ({
+      incidents: [{ ...INCIDENT.incident, number, title, alerts: 1 }],
+      total: 62,
+      page: number,
+      page_size: 25,
+    });
+    serve({
+      "GET /api/session": session("viewer"),
+      "GET /api/notifications": NO_MESSAGE,
+      "GET /api/incidents?state=open&page=1": page(1, "Premier"),
+      "GET /api/incidents?state=open&page=2": page(2, "Vingt-sixième"),
+    });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "62 incidents ouverts" })).toBeVisible();
+    expect(screen.getByText("1 / 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Suivante" }));
+    expect(await screen.findByRole("link", { name: "2. Vingt-sixième" })).toBeVisible();
+  });
+
+  it("compte tous les messages et ne marque comme lus que ceux qu'il montre", async () => {
+    window.history.replaceState(null, "", "/inconnue");
+    const message = (id: number) => ({
+      notification_id: id,
+      incident_number: 7,
+      severity: "high",
+      message: `Message ${id}`,
+      created_at: "2026-12-26T10:00:00Z",
+    });
+    const calls = serve({
+      "GET /api/session": session("analyst"),
+      "GET /api/notifications": { ...NO_MESSAGE, messages: [message(9), message(4)], total: 5 },
+      "POST /api/notifications/read": { read: 2 },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Messages 5" }));
+    await waitFor(() => expect(screen.getByText(/3 messages plus anciens/)).toBeVisible());
+    fireEvent.click(screen.getByRole("button", { name: "Marquer ces messages comme lus" }));
+    await waitFor(() =>
+      expect(calls.find(({ method }) => method === "POST")?.body).toEqual({ since: 4, up_to: 9 }),
+    );
+  });
+
   it("dit qu'une adresse n'existe pas", async () => {
     window.history.replaceState(null, "", "/inconnue");
-    serve({ "GET /api/session": session("viewer"), "GET /api/notifications": [] });
+    serve({ "GET /api/session": session("viewer"), "GET /api/notifications": NO_MESSAGE });
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeVisible();
   });

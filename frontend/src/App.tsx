@@ -1,44 +1,54 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CSPProvider } from "@base-ui/react/csp-provider";
+import { Tooltip } from "@base-ui/react/tooltip";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 
+import { Failure } from "./components/Failure";
 import { Loading, Page, Problem } from "./components/layout";
-import { Shell } from "./components/Shell";
+import { Shell } from "./components/shell/Shell";
+import { Toasts } from "./components/ui/toast";
+import LoginPage from "./features/login/LoginPage";
 import { Link, useRoute } from "./hooks/route";
 import { Current } from "./hooks/session";
-import { AlertPageDetail, AlertsPage } from "./pages/Alerts";
-import { EventsPage } from "./pages/Events";
-import { IncidentReportPage } from "./pages/IncidentReport";
-import { IncidentPage, IncidentsPage } from "./pages/Incidents";
-import { LoginPage } from "./pages/Login";
-import { MonitoringPage } from "./pages/Monitoring";
-import { OverviewPage } from "./pages/Overview";
-import { PoliciesPage } from "./pages/Policies";
-import { ReportsPage } from "./pages/Reports";
-import { SplunkPage } from "./pages/Splunk";
-import { ThreatsPage } from "./pages/Threats";
 import { ApiError, api, whenSignedOut } from "./services/api";
+import { createClient } from "./services/query";
 import type { Session } from "./services/types";
 
-const PAGES: [RegExp, (found: string) => ReactNode][] = [
-  [/^\/$/, () => <OverviewPage />],
-  [/^\/alertes$/, () => <AlertsPage />],
-  [/^\/alertes\/([\w-]+)$/, (id) => <AlertPageDetail id={id} />],
-  [/^\/incidents$/, () => <IncidentsPage />],
-  [/^\/incidents\/(\d+)$/, (number) => <IncidentPage number={number} />],
-  [/^\/evenements$/, () => <EventsPage />],
-  [/^\/surveillance$/, () => <MonitoringPage />],
-  [/^\/menaces$/, () => <ThreatsPage />],
-  [/^\/regles$/, () => <PoliciesPage />],
-  [/^\/splunk$/, () => <SplunkPage />],
-  [/^\/rapports$/, () => <ReportsPage />],
-  [/^\/rapports\/incident\/(\d+)$/, (number) => <IncidentReportPage number={number} />],
+/** Une page et ce que l'adresse désigne : un numéro d'incident, un identifiant d'alerte. */
+type PageOf = ComponentType<{ wanted: string }>;
+
+// Chaque page est un fichier à part, demandé à sa première ouverture.
+const PAGES: [RegExp, PageOf][] = [
+  [/^\/$/, lazy(() => import("./features/overview/OverviewPage"))],
+  [/^\/alertes$/, lazy(() => import("./features/alerts/AlertsPage"))],
+  [/^\/alertes\/([\w-]+)$/, lazy(() => import("./features/alerts/AlertPage"))],
+  [/^\/incidents$/, lazy(() => import("./features/incidents/IncidentsPage"))],
+  [/^\/incidents\/(\d+)$/, lazy(() => import("./features/incidents/IncidentPage"))],
+  [/^\/enquete$/, lazy(() => import("./features/investigation/InvestigationPage"))],
+  [/^\/evenements$/, lazy(() => import("./features/events/EventsPage"))],
+  [/^\/surveillance$/, lazy(() => import("./features/gateway/GatewayPage"))],
+  [/^\/menaces$/, lazy(() => import("./features/threats/ThreatsPage"))],
+  [/^\/regles$/, lazy(() => import("./features/policies/PoliciesPage"))],
+  [/^\/splunk$/, lazy(() => import("./features/splunk/SplunkPage"))],
+  [/^\/administration$/, lazy(() => import("./features/administration/AdministrationPage"))],
+  [/^\/rapports$/, lazy(() => import("./features/reports/ReportsPage"))],
+  [/^\/rapports\/incident\/(\d+)$/, lazy(() => import("./features/reports/IncidentReportPage"))],
 ];
 
 function Routed() {
   const { path } = useRoute();
-  for (const [pattern, page] of PAGES) {
+  for (const [pattern, Wanted] of PAGES) {
     const found = pattern.exec(path);
-    // La clé remet la page à zéro : un incident n'hérite jamais de l'écran d'un autre.
-    if (found) return <div key={path}>{page(found[1] ?? "")}</div>;
+    if (found) {
+      return (
+        // La clé remet la page à zéro : un incident n'hérite jamais de l'écran d'un autre.
+        <Failure key={path}>
+          <Suspense fallback={<Loading />}>
+            <Wanted wanted={found[1] ?? ""} />
+          </Suspense>
+        </Failure>
+      );
+    }
   }
   return (
     <Page title="Page introuvable">
@@ -56,6 +66,23 @@ type State =
   | { kind: "in"; session: Session };
 
 export function App() {
+  const [client] = useState(createClient);
+  const forget = useCallback(() => client.clear(), [client]);
+  return (
+    // La politique du navigateur interdit les balises « style » : la bibliothèque n'en écrit pas.
+    <CSPProvider disableStyleElements>
+      <QueryClientProvider client={client}>
+        <Tooltip.Provider delay={300}>
+          <Toasts>
+            <Console forget={forget} />
+          </Toasts>
+        </Tooltip.Provider>
+      </QueryClientProvider>
+    </CSPProvider>
+  );
+}
+
+function Console({ forget }: { forget: () => void }) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   const recall = useCallback(() => {
@@ -70,6 +97,12 @@ export function App() {
     whenSignedOut(() => setState({ kind: "out", expired: true }));
     recall();
   }, [recall]);
+
+  // Rien de ce qu'une personne a lu ne reste en mémoire pour la suivante.
+  const left = state.kind === "out";
+  useEffect(() => {
+    if (left) forget();
+  }, [left, forget]);
 
   const session = state.kind === "in" ? state.session : undefined;
   const current = useMemo(

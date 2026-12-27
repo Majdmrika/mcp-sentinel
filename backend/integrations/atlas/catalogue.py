@@ -6,7 +6,7 @@ Un contexte explique une alerte. Il ne prouve jamais, à lui seul, une compromis
 
 import csv
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
@@ -18,6 +18,26 @@ logger = logging.getLogger(__name__)
 FILE = Path(__file__).parents[3] / "splunk" / "apps" / "mcp_sentinel" / "lookups" / "mcp_atlas.csv"
 # Séparateur des listes dans le CSV. Splunk les découpe avec split().
 SEPARATOR = "|"
+# Ordre de la matrice publiée par MITRE (ATLAS 2026.11), du repérage de la cible aux dégâts. Le CSV
+# ne le porte pas. Un test signale une tactique apparue avec un nouveau catalogue.
+TACTICS = (
+    "Reconnaissance",
+    "Resource Development",
+    "AI Attack Adaptation",
+    "Initial Access",
+    "AI Model Access",
+    "Execution",
+    "Persistence",
+    "Privilege Escalation",
+    "Defense Evasion",
+    "Credential Access",
+    "Discovery",
+    "Lateral Movement",
+    "Collection",
+    "Command and Control",
+    "Exfiltration",
+    "Impact",
+)
 
 
 def _split(value: object) -> object:
@@ -117,6 +137,28 @@ class Catalogue:
         known = (self._techniques or {}).get(technique_id)
         details = known.model_dump(include={"summary", "cases", "mitigations"}) if known else {}
         return self.context(technique_id, today).model_dump() | details
+
+    def by_tactic(self, seen: Iterable[tuple[Sequence[str], int]]) -> list[dict[str, Any]]:
+        """Alertes de chaque tactique, dans l'ordre de la matrice, celles à zéro comprises.
+
+        ``seen`` : combien d'alertes portent exactement ces techniques. Une alerte compte une fois
+        par tactique, même si plusieurs de ses techniques y mènent.
+        """
+        known = self._techniques or {}
+        named = {name for technique in known.values() for name in technique.tactics}
+        groups = [(set(techniques), alerts) for techniques, alerts in seen]
+        rows = []
+        for name in (*TACTICS, *sorted(named - set(TACTICS))):
+            members = {key for key, technique in known.items() if name in technique.tactics}
+            rows.append(
+                {
+                    "name": name,
+                    "known": len(members),
+                    "techniques": sorted(set().union(*(found & members for found, _ in groups))),
+                    "alerts": sum(alerts for found, alerts in groups if found & members),
+                }
+            )
+        return rows if known else []
 
     def edition(self, today: date) -> dict[str, Any] | None:
         """Version du catalogue et sa date de péremption. ``None`` s'il est illisible."""

@@ -2,27 +2,29 @@
 
 Le webhook de Splunk n'est ni signé ni authentifié : il ne sert que de signal. Son contenu est
 ignoré, sauf l'identifiant de recherche, et l'alerte est relue dans Splunk (SECURITY_DESIGN.md §7).
-Un signal peut aussi se perdre : la liste des alertes déclenchées est relue régulièrement.
+Un signal peut aussi se perdre : la liste des alertes déclenchées est relue régulièrement. Quand
+une attaque dure, Splunk prévient de nouveau et l'alerte déjà inscrite est complétée.
 """
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
+import re
 import time
-from collections import deque
-from collections.abc import AsyncIterator, Callable, Iterable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, NamedTuple, Self
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, BeforeValidator, Field, ValidationError, model_validator
-from sqlalchemy import Boolean, func, literal_column, select
+from sqlalchemy import Boolean, and_, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.database.engine import build_engine
@@ -34,6 +36,7 @@ from backend.integrations.splunk.config import load_receiver_settings
 from backend.integrations.splunk.reader import SID, SplunkReader, SplunkUnavailableError
 from backend.services import incidents
 from backend.services.automation import Automation, load_workflows
+from backend.services.heartbeat import beating
 from backend.services.incidents import Criteria
 
 logger = logging.getLogger("backend.integrations.splunk.alerts")
@@ -41,6 +44,14 @@ logger = logging.getLogger("backend.integrations.splunk.alerts")
 CATCH_UP_SECONDS = 300
 MAX_SIGNAL_BYTES = 100_000
 MAX_WAITING = 100
+MAX_EVIDENCE = 2000
+MAX_NAMES = 100
+MAX_IDS = 1000
+# Lignes illisibles déjà signalées, pour ne pas répéter la même toutes les cinq minutes.
+MAX_REPORTED = 1000
+
+
+RULE_ID = re.compile(r"^MCP-\d{3}$")
 
 
 def _as_list(value: object) -> object:
@@ -55,19 +66,19 @@ def _clipped(value: object) -> object:
 
 
 Name = Annotated[str, Field(max_length=200)]
-Names = Annotated[list[Name], BeforeValidator(_as_list), Field(max_length=100)]
+Names = Annotated[list[Name], BeforeValidator(_as_list), Field(max_length=MAX_NAMES)]
 Clues = Annotated[list[str], BeforeValidator(_clipped)]
-Ids = Annotated[list[UUID], BeforeValidator(_as_list), Field(max_length=1000)]
+Ids = Annotated[list[UUID], BeforeValidator(_as_list), Field(max_length=MAX_IDS)]
 
 
 class Alert(BaseModel):
     """Une ligne produite par la macro ``mcp_alert``."""
 
-    rule_id: str = Field(pattern=r"^MCP-\d{3}$")
+    rule_id: str = Field(pattern=RULE_ID.pattern)
     rule_name: Name
     severity: Severity
     alert_key: str = Field(max_length=400)
-    evidence: str = Field(max_length=2000)
+    evidence: str = Field(max_length=MAX_EVIDENCE)
     first_seen: datetime
     last_seen: datetime
     event_count: int = Field(ge=1)
@@ -81,11 +92,63 @@ class Alert(BaseModel):
     tools: Clues = []
     resources: Clues = []
 
+    @model_validator(mode="before")
+    @classmethod
+    def _shortened(cls, row: dict[str, Any]) -> dict[str, Any]:
+        """Une attaque très étalée dépasse les limites : l'alerte en garde une partie, et le dit."""
+        cut: dict[str, Any] = {}
+        missing: list[str] = []
+        for name, limit, word in (
+            ("agent_id", MAX_NAMES, "agents"),
+            ("user_id", MAX_NAMES, "personnes"),
+            ("mcp_server", MAX_NAMES, "serveurs"),
+            ("session_id", MAX_IDS, "sessions"),
+        ):
+            values = row.get(name)
+            if isinstance(values, list) and len(values) > limit:
+                cut[name] = values[:limit]
+                missing.append(f"{limit} {word} sur {len(values)}")
+        note = f" (listes coupées : {', '.join(missing)})" if missing else ""
+        return row | cut | {"evidence": str(row.get("evidence"))[: MAX_EVIDENCE - len(note)] + note}
+
     @model_validator(mode="after")
     def _key_names_the_rule(self) -> Self:
         if not self.alert_key.startswith(f"{self.rule_id}:"):
             raise ValueError("alert_key ne correspond pas à la règle")
         return self
+
+
+class Unreadable(NamedTuple):
+    """Ligne qu'une règle a rendue et que Sentinel ne sait pas lire."""
+
+    rule_id: str | None
+    # Champs en cause. Leur contenu, choisi en partie par l'attaquant, n'est jamais recopié.
+    fields: tuple[str, ...]
+    fingerprint: str
+
+
+def _sorted(rows: Iterable[dict[str, Any]]) -> tuple[list[Alert], list[Unreadable]]:
+    """Sépare les alertes lisibles des autres : une ligne illisible ne coûte qu'elle-même."""
+    alerts: list[Alert] = []
+    lost: list[Unreadable] = []
+    for row in rows:
+        try:
+            alerts.append(Alert.model_validate(row))
+        except ValidationError as error:
+            # Une incohérence entre champs n'en désigne aucun en particulier.
+            found = {
+                str(detail["loc"][0]) if detail["loc"] else "alert_key" for detail in error.errors()
+            }
+            rule = str(row.get("rule_id"))
+            key = json.dumps([rule, row.get("alert_key"), sorted(found)], ensure_ascii=False)
+            lost.append(
+                Unreadable(
+                    rule if RULE_ID.fullmatch(rule) else None,
+                    tuple(sorted(found)),
+                    hashlib.sha256(key.encode()).hexdigest(),
+                )
+            )
+    return alerts, lost
 
 
 def _only[T](values: list[T]) -> T | None:
@@ -109,9 +172,28 @@ def _contexts(
         )
 
 
+async def _changed(connection: AsyncConnection, alerts: Sequence[Alert]) -> list[Alert]:
+    """Écarte d'une seule question les alertes déjà inscrites dans cet état, ou plus récentes."""
+    keys = [alert.alert_key for alert in alerts]
+    known = {
+        row.alert_key: (row.last_seen, row.event_count)
+        for row in await connection.execute(
+            select(SplunkAlert.alert_key, SplunkAlert.last_seen, SplunkAlert.event_count).where(
+                SplunkAlert.alert_key.in_(keys)
+            )
+        )
+    }
+    return [
+        alert
+        for alert in alerts
+        if alert.alert_key not in known
+        or (alert.last_seen, alert.event_count) > known[alert.alert_key]
+    ]
+
+
 async def record(
     engine: AsyncEngine,
-    alerts: Iterable[Alert],
+    alerts: Sequence[Alert],
     sid: str,
     environment: str,
     catalogue: Catalogue,
@@ -126,7 +208,7 @@ async def record(
     new = 0
     author = incidents.Author("MCP Sentinel", "alert_receiver", environment)
     async with engine.begin() as connection:
-        for alert in alerts:
+        for alert in await _changed(connection, alerts):
             explained = await connection.scalar(
                 select(SplunkAlert.atlas_techniques)
                 .where(SplunkAlert.alert_key == alert.alert_key)
@@ -159,6 +241,9 @@ async def record(
                     "evidence",
                     "last_seen",
                     "event_count",
+                    "agents",
+                    "users",
+                    "servers",
                     "sessions",
                     "event_ids",
                     "atlas_techniques",
@@ -172,7 +257,14 @@ async def record(
                     row.on_conflict_do_update(
                         index_elements=[SplunkAlert.alert_key],
                         set_=continued | {"updated_at": func.now()},
-                        where=row.excluded.last_seen > SplunkAlert.last_seen,
+                        # Même heure et plus d'événements : l'un d'eux est arrivé en retard.
+                        where=or_(
+                            row.excluded.last_seen > SplunkAlert.last_seen,
+                            and_(
+                                row.excluded.last_seen == SplunkAlert.last_seen,
+                                row.excluded.event_count > SplunkAlert.event_count,
+                            ),
+                        ),
                     ).returning(
                         SplunkAlert.alert_id, literal_column("xmax = 0", Boolean).label("inserted")
                     )
@@ -232,8 +324,9 @@ class Receiver:
         self._criteria = criteria
         self._clock = clock
         self._signals: asyncio.Queue[str] = asyncio.Queue(MAX_WAITING)
-        # Splunk envoie un signal par alerte : plusieurs portent le même identifiant.
-        self._done: deque[str] = deque(maxlen=1000)
+        # Exécutions déjà lues. Splunk envoie un signal par alerte et les liste pendant 30 jours.
+        self._done: set[str] = set()
+        self._reported: set[str] = set()
         self.caught_up_at: float | None = None
         # Réveille l'automatisation, qui travaille à part : sa panne ne coûte aucune alerte.
         self.recorded = asyncio.Event()
@@ -264,36 +357,56 @@ class Receiver:
                     "Signal ignoré : recherche inconnue, expirée ou étrangère aux règles."
                 )
                 return "ignored"
-            alerts = [Alert.model_validate(row) for row in rows]
+            alerts, lost = _sorted(rows)
             new = await record(
                 self._engine, alerts, sid, self._environment, self._catalogue, self._criteria
             )
+            await self._report(lost)
         except SplunkUnavailableError as error:
             logger.warning("Alerte non lue, nouvel essai au prochain rattrapage : %s", error)
-            return "failed"
-        except ValidationError as error:
-            # Le message de Pydantic citerait les valeurs reçues.
-            logger.error(
-                "Résultat de règle illisible : %d champ(s) invalide(s)", error.error_count()
-            )
             return "failed"
         except (SQLAlchemyError, OSError) as error:
             logger.warning("Base injoignable (%s), nouvel essai plus tard", type(error).__name__)
             return "failed"
-        self._done.append(sid)
+        self._done.add(sid)
         self.recorded.set()
         if new:
             logger.info("%d nouvelle(s) alerte(s) reçue(s) de Splunk", new)
         return "recorded"
 
+    async def _report(self, lost: Iterable[Unreadable]) -> None:
+        """Signale chaque ligne illisible une fois : une alerte perdue doit se voir."""
+        for row in lost:
+            if row.fingerprint in self._reported:
+                continue
+            reason = f"alerte illisible, champ(s) : {', '.join(row.fields)}"
+            logger.error("Règle %s : %s", row.rule_id or "inconnue", reason)
+            async with self._engine.begin() as connection:
+                await append(
+                    connection,
+                    SecurityEvent(
+                        event_type=EventType.ALERT_UNREADABLE,
+                        source_component="alert_receiver",
+                        environment=self._environment,
+                        severity="high",
+                        rule_id=row.rule_id,
+                        reason=reason,
+                    ),
+                )
+            if len(self._reported) >= MAX_REPORTED:
+                self._reported.clear()
+            self._reported.add(row.fingerprint)
+
     async def catch_up(self) -> None:
-        """Lit les alertes déclenchées dont le signal s'est perdu."""
+        """Lit les alertes dont le signal s'est perdu."""
         try:
             runs = await self._reader.triggered()
         except SplunkUnavailableError as error:
             logger.warning("Rattrapage impossible : %s", error)
             return
         outcomes = [await self.collect(sid) for sid in runs]
+        # Splunk ne reparlera pas d'une exécution qu'il ne liste plus.
+        self._done.intersection_update(runs)
         if "failed" not in outcomes:
             self.caught_up_at = self._clock()
 
@@ -320,7 +433,10 @@ def create_app(receiver: Receiver | None = None) -> FastAPI:
         workflows, unreadable = load_workflows()
         automation = Automation(engine, settings.environment, workflows, catalogue)
         await automation.report_unreadable(unreadable)
-        async with SplunkReader(splunk) as reader:
+        async with (
+            SplunkReader(splunk) as reader,
+            beating(engine, "alert_receiver", settings.environment),
+        ):
             app.state.receiver = Receiver(
                 engine, reader, settings.environment, catalogue, incidents.load_criteria()
             )

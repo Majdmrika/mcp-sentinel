@@ -1,6 +1,7 @@
 """Envoi vers Splunk : forme des événements, tri des erreurs, TLS, configuration livrée."""
 
 import json
+import re
 import ssl
 import subprocess
 import threading
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 
 from backend.core.verdicts import Decision
 from backend.gateway.events import EventType, SecurityEvent
+from backend.gateway.service import VIOLATIONS
 from backend.integrations.splunk.client import (
     ConfigurationError,
     HecError,
@@ -26,6 +28,7 @@ from backend.integrations.splunk.client import (
 )
 from backend.integrations.splunk.config import SplunkSettings
 from backend.integrations.splunk.events import INDEXES, to_hec
+from backend.services.heartbeat import BEAT_SECONDS
 from tests.event_fields import documented_fields
 from tests.fake_splunk import TOKEN, FakeSplunk
 
@@ -39,7 +42,9 @@ def settings(**changes: Any) -> SplunkSettings:
 
 def conf(app: str, name: str) -> ConfigParser:
     parser = ConfigParser(delimiters=("=",), interpolation=None, default_section="aucune")
-    parser.read_string((APPS / app / "default" / name).read_text(encoding="utf-8"))
+    text = (APPS / app / "default" / name).read_text(encoding="utf-8")
+    # Une recherche tient sur plusieurs lignes, reliées par une barre oblique inverse.
+    parser.read_string(text.replace("\\\n", " "))
     return parser
 
 
@@ -309,3 +314,13 @@ def test_dashboards_name_every_event_type_in_plain_words() -> None:
     # Une décision se lit d'après son verdict.
     named = set(EventType) - {EventType.TOOL_DECISION}
     assert [str(kind) for kind in named if f'event_type="{kind}"' not in labels] == []
+
+
+def test_violations_are_the_same_for_the_gateway_and_for_splunk() -> None:
+    definition = conf("mcp_sentinel", "macros.conf")["mcp_violation"]["definition"]
+    assert set(re.findall(r'"([a-z_]+)"', definition)) == {str(reason) for reason in VIOLATIONS}
+
+
+def test_silence_is_noticed_after_three_missing_beats() -> None:
+    search = conf("mcp_sentinel", "savedsearches.conf")["MCP-019 Silent Component"]["search"]
+    assert set(re.findall(r"now\(\)-(\d+)", search)) == {str(3 * BEAT_SECONDS)}

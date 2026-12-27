@@ -37,6 +37,7 @@ AGENT_ACTIVITY = frozenset(
 ADMINISTRATION = frozenset(
     {
         EventType.POLICY_APPROVED,
+        EventType.POLICY_TRIED,
         EventType.APPROVAL_REQUESTED,
         EventType.APPROVAL_GRANTED,
         EventType.APPROVAL_REFUSED,
@@ -53,6 +54,7 @@ ADMINISTRATION = frozenset(
 INCIDENTS = frozenset(
     {
         EventType.ALERT_RECEIVED,
+        EventType.ALERT_UNREADABLE,
         EventType.INCIDENT_OPENED,
         EventType.INCIDENT_UPDATED,
         EventType.INCIDENT_CLOSED,

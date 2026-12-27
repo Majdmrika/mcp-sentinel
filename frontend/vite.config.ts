@@ -12,7 +12,12 @@ export default defineConfig({
     // L'en-tête Host est gardé tel quel : la console le compare à l'origine de la page.
     proxy: { "/api": { target: "http://127.0.0.1:8200", changeOrigin: false } },
   },
+  build: {
+    // Un petit fichier recopié en « data: » serait bloqué par la politique du navigateur.
+    assetsInlineLimit: 0,
+  },
   test: {
+    include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     restoreMocks: true,

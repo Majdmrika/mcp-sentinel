@@ -129,6 +129,21 @@ async def signed_in(request: Request, engine: Engine) -> Person:
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "connexion requise")
 
 
+async def watching(request: Request) -> Person | None:
+    """Personne dont la session est ouverte en ce moment, sans prolonger cette session."""
+    token = request.cookies.get(COOKIE)
+    if not token:
+        return None
+    async with engine_of(request).connect() as connection:
+        return await accounts.person_of(connection, token, background=True)
+
+
+async def watcher(person: Annotated[Person | None, Depends(watching)]) -> Person:
+    if person is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "connexion requise")
+    return person
+
+
 def at_least(role: Role) -> Callable[[Request, Person], Awaitable[Person]]:
     async def check(request: Request, person: Annotated[Person, Depends(signed_in)]) -> Person:
         if not person.may(role):
@@ -140,6 +155,8 @@ def at_least(role: Role) -> Callable[[Request, Person], Awaitable[Person]]:
 
 
 Viewer = Annotated[Person, Depends(signed_in)]
+# Le flux d'annonces n'est pas un geste : le navigateur le rouvre seul.
+Watcher = Annotated[Person, Depends(watcher)]
 Analyst = Annotated[Person, Depends(at_least(Role.ANALYST))]
 Admin = Annotated[Person, Depends(at_least(Role.ADMIN))]
 

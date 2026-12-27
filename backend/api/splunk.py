@@ -13,6 +13,8 @@ from backend.services import activity
 
 router = APIRouter(prefix="/api/splunk", tags=["splunk"])
 
+SHOWN_REJECTIONS = 20
+
 
 @router.get("")
 async def state(_: Viewer, engine: Engine, splunk: Splunk) -> dict[str, Any]:
@@ -44,6 +46,36 @@ async def state(_: Viewer, engine: Engine, splunk: Splunk) -> dict[str, Any]:
         "delivery": {name: value for name, value in delivery.items() if name != "id"},
         "journal": dict(journal),
     }
+
+
+@router.get("/runs")
+async def runs(_: Viewer, splunk: Splunk) -> dict[str, Any]:
+    """Dernière exécution de chaque règle : une alerte n'est jamais plus récente que cela."""
+    found = await splunk.runs()
+    last = max((run["ran_at"] for run in found.values()), default=None)
+    return {"last_run": last, "rules": found}
+
+
+@router.get("/rejections")
+async def rejections(_: Viewer, engine: Engine) -> dict[str, Any]:
+    """Derniers événements que Splunk a définitivement refusés, sans leur contenu."""
+    rejected = OutboxEvent.rejected_at.is_not(None)
+    query = (
+        select(
+            OutboxEvent.event_id,
+            OutboxEvent.payload["event_type"].astext.label("event_type"),
+            OutboxEvent.recorded_at,
+            OutboxEvent.rejected_at,
+            OutboxEvent.rejection,
+        )
+        .where(rejected)
+        .order_by(OutboxEvent.rejected_at.desc())
+        .limit(SHOWN_REJECTIONS)
+    )
+    async with engine.connect() as connection:
+        rows = (await connection.execute(query)).mappings().all()
+        total = await connection.scalar(select(func.count()).where(rejected))
+    return {"rejections": [dict(row) for row in rows], "total": total}
 
 
 @router.get("/statistics")

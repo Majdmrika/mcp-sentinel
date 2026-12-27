@@ -4,6 +4,7 @@ import asyncio
 import os
 import socket
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -11,6 +12,8 @@ from pathlib import Path
 
 import httpx2
 import pytest
+import uvicorn
+from starlette.types import ASGIApp
 
 from backend.core.config import Settings
 from backend.policy_engine.opa import PolicyEngine, Rules
@@ -47,6 +50,22 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return int(probe.getsockname()[1])
+
+
+@contextmanager
+def serve(app: ASGIApp, port: int) -> Iterator[None]:
+    running = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=running.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not running.started:
+        assert time.monotonic() < deadline, "le serveur de test ne démarre pas"
+        time.sleep(0.02)
+    try:
+        yield
+    finally:
+        running.should_exit = True
+        thread.join(timeout=10)
 
 
 @contextmanager

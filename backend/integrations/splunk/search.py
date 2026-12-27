@@ -6,6 +6,7 @@ filtres dont chaque valeur a une forme imposée (backend/services/activity.py).
 
 import asyncio
 import json
+from datetime import datetime
 from typing import Any, Self
 
 import httpx2
@@ -85,6 +86,27 @@ class SplunkSearch:
             for entry in saved["entry"]
             if RULE_SEARCH.fullmatch(entry["name"])
         ]
+
+    async def runs(self) -> dict[str, dict[str, Any]]:
+        """Dernière exécution terminée de chaque règle, tant que Splunk en garde la trace."""
+        listed = await self._get(
+            f"{APP}/search/jobs", count="500", sort_key="published", sort_dir="desc"
+        )
+        found: dict[str, dict[str, Any]] = {}
+        for entry in listed["entry"]:
+            job = entry["content"]
+            if not RULE_SEARCH.fullmatch(job.get("label") or "") or not job.get("isDone"):
+                continue
+            run = {
+                "ran_at": datetime.fromisoformat(entry["published"]),
+                "seconds": round(float(job.get("runDuration") or 0), 1),
+                "failed": bool(job.get("isFailed")) or job.get("dispatchState") == "FAILED",
+                "results": int(job.get("resultCount") or 0),
+            }
+            known = found.get(job["label"][:7])
+            if known is None or run["ran_at"] > known["ran_at"]:
+                found[job["label"][:7]] = run
+        return found
 
     async def hec_healthy(self) -> bool:
         """HEC accepte des événements. Cette adresse ne demande aucun jeton."""

@@ -29,7 +29,7 @@ from tests.console import Browser, Neighbours, console, splunk_event
 from tests.integration import test_alerts
 from tests.integration.test_alerts import Bench
 from tests.integration.test_automation import is_valid, token_for
-from tests.integration.test_incidents import grave, receive
+from tests.integration.test_incidents import desk, grave, receive
 
 database = test_alerts.database
 bench = test_alerts.bench
@@ -122,7 +122,12 @@ async def test_nothing_is_readable_without_a_session(app: FastAPI) -> None:
 async def test_each_role_can_only_do_its_part(app: FastAPI, sign_in: SignIn) -> None:
     """Une route qui écrit, ajoutée sans rôle, ferait échouer ce test."""
     writing = [item for item in routes(app) if item[0] != "GET" and item[1] != "/api/session"]
-    admin_only = {"/api/policies/approve", "/api/quarantines/{tool}/release"}
+    admin_only = {
+        "/api/policies/approve",
+        "/api/policies/trial",
+        "/api/quarantines/{tool}/release",
+    }
+    read_by_admin = {"/api/administration"}
     viewer, analyst, admin = [await sign_in(role) for role in Role]
     assert admin_only < {path for _, path in writing}
     for method, path in writing:
@@ -132,7 +137,9 @@ async def test_each_role_can_only_do_its_part(app: FastAPI, sign_in: SignIn) -> 
         assert (await call(admin, method, path)).json() != refused, path
     for method, path in routes(app):
         if method == "GET":
-            assert (await call(viewer, method, path)).status_code != 403, path
+            for person in (viewer, analyst):
+                closed = (await call(person, method, path)).status_code == 403
+                assert closed is (path in read_by_admin), path
 
 
 async def test_session_lives_in_a_cookie_scripts_cannot_read(bench: Bench, app: FastAPI) -> None:
@@ -384,7 +391,7 @@ async def test_analyst_handles_an_incident_under_their_own_name(bench: Bench, ap
     await receive(bench, grave())
     browser = Browser(app)
     await browser.sign_in("lou", await account(bench, "lou", Role.ANALYST))
-    ((row,),) = [(await browser.get("/api/incidents")).json()]
+    (row,) = (await browser.get("/api/incidents")).json()["incidents"]
     path = f"/api/incidents/{row['number']}"
     assert (await browser.post(f"{path}/take")).status_code == 204
     note = await browser.post(f"{path}/notes", text="Clé vue : AKIAIOSFODNN7EXAMPLE")
@@ -406,8 +413,9 @@ async def test_analyst_handles_an_incident_under_their_own_name(bench: Bench, ap
     assert "AKIAIOSFODNN7EXAMPLE" not in str(file)
     gestures = [e for e in await bench.journal() if e.get("incident", {}).get("author") == "lou"]
     assert {event["source_component"] for event in gestures} == {"console"}
-    assert (await browser.get("/api/incidents")).json() == []
-    assert len((await browser.get("/api/incidents", closed=True)).json()) == 1
+    assert (await browser.get("/api/incidents")).json()["incidents"] == []
+    for state in ("closed", "all"):
+        assert (await browser.get("/api/incidents", state=state)).json()["total"] == 1
     assert (await browser.post(f"{path}/reopen", reason="Elle continue")).status_code == 204
     assert (await browser.get("/api/incidents/999")).status_code == 409
 
@@ -420,7 +428,7 @@ async def test_response_is_executed_only_when_an_analyst_agrees(
     workflows, _ = load_workflows()
     await Automation(bench.engine, "test", workflows, Catalogue.load()).play()
     viewer, analyst = await sign_in(Role.VIEWER), await sign_in(Role.ANALYST)
-    (response,) = (await viewer.get("/api/responses")).json()
+    (response,) = (await viewer.get("/api/responses")).json()["responses"]
     path = f"/api/responses/{response['number']}"
     assert (await viewer.post(f"{path}/approve", reason="Oui")).status_code == 403
     assert (await analyst.post(f"{path}/approve", reason=" ")).status_code == 422
@@ -429,14 +437,52 @@ async def test_response_is_executed_only_when_an_analyst_agrees(
     assert approved.json() == {"outcome": "1 jeton(s) révoqué(s)"}
     assert not await is_valid(bench, token)
     assert (await analyst.post(f"{path}/refuse", reason="Trop tard")).status_code == 409
-    assert (await viewer.get("/api/responses")).json() == []
-    assert len((await viewer.get("/api/responses", done=True)).json()) == 1
+    assert (await viewer.get("/api/responses")).json()["responses"] == []
+    assert (await viewer.get("/api/responses", done=True)).json()["total"] == 1
     # Le message de l'automatisation est lu par un analyste, pas par un lecteur.
-    (message,) = (await viewer.get("/api/notifications")).json()
-    reading = {"up_to": message["notification_id"]}
+    (message,) = (await viewer.get("/api/notifications")).json()["messages"]
+    reading = dict.fromkeys(("since", "up_to"), message["notification_id"])
     assert (await viewer.post("/api/notifications/read", **reading)).status_code == 403
     assert (await analyst.post("/api/notifications/read", **reading)).json() == {"read": 1}
-    assert (await viewer.get("/api/notifications")).json() == []
+    assert (await viewer.get("/api/notifications")).json()["total"] == 0
+
+
+async def test_long_lists_say_how_much_they_hold(bench: Bench, sign_in: SignIn) -> None:
+    await receive(bench, *[grave(agent=f"agent-{number}") for number in range(27)])
+    analyst = await sign_in(Role.ANALYST)
+
+    async def page(number: int, **wanted: str) -> tuple[int, int, int]:
+        found = (await analyst.get("/api/incidents", page=number, **wanted)).json()
+        return found["total"], found["page"], len(found["incidents"])
+
+    assert [await page(number) for number in (1, 2)] == [(27, 1, 25), (27, 2, 2)]
+    # La liste a raccourci pendant la lecture : la dernière page, pas une page vide.
+    assert await page(9, state="all") == (27, 2, 2)
+    assert await page(1, state="closed") == (0, 1, 0)
+    assert (await analyst.get("/api/incidents", page=0)).status_code == 422
+    assert (await analyst.get("/api/overview")).json()["first_incidents"][5:]
+    assert "Page 2 sur 2, 27 en tout." in await desk(bench, "list", "--page", "2")
+    assert "Page" not in await desk(bench, "list", "--closed")
+
+
+async def test_only_displayed_messages_are_marked_as_read(bench: Bench, sign_in: SignIn) -> None:
+    await receive(bench, grave())
+    async with bench.owner.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO sentinel.notifications (incident_id, severity, message) "
+                "SELECT incident_id, 'high', 'message ' || rank FROM sentinel.incidents, "
+                "generate_series(1, 103) AS rank ORDER BY rank"
+            )
+        )
+    analyst = await sign_in(Role.ANALYST)
+    found = (await analyst.get("/api/notifications")).json()
+    assert (found["total"], len(found["messages"])) == (103, 100)
+    shown = [message["notification_id"] for message in found["messages"]]
+    reading = {"since": min(shown), "up_to": max(shown)}
+    assert (await analyst.post("/api/notifications/read", **reading)).json() == {"read": 100}
+    left = (await analyst.get("/api/notifications")).json()["messages"]
+    assert [message["message"] for message in left] == ["message 3", "message 2", "message 1"]
 
 
 # --- Règles, approbations, quarantaines ---
@@ -542,7 +588,8 @@ async def test_alerts_are_filtered_and_show_their_incident(bench: Bench, sign_in
     assert await rules(status="new") == ["MCP-002"]
     assert await rules(status="none") == await rules(severity="medium") == ["MCP-008"]
     assert await rules(agent="agent-rh") == await rules(rule="MCP-002") == ["MCP-002"]
-    assert await rules(page=2) == []
+    # Au-delà de la dernière page : celle-ci, plutôt qu'une liste vide trompeuse.
+    assert await rules(page=2) == await rules()
     listed = (await browser.get("/api/alerts", period="all")).json()
     assert listed["total"] == 2
     assert "splunk_sid" not in listed["alerts"][0]
@@ -633,7 +680,7 @@ async def test_reports_count_what_happened(bench: Bench, app: FastAPI) -> None:
     await receive(bench, grave(at=now), grave("MCP-007", agent="agent-accueil", at=now))
     browser = Browser(app)
     await browser.sign_in("lou", await account(bench, "lou", Role.ANALYST))
-    first = (await browser.get("/api/incidents")).json()[0]["number"]
+    first = (await browser.get("/api/incidents")).json()["incidents"][0]["number"]
     closing = {"verdict": "false_positive", "summary": "=HYPERLINK(1)"}
     await browser.post(f"/api/incidents/{first}/close", **closing)
     report = (await browser.get("/api/reports", period="24h")).json()

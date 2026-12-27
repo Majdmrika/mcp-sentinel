@@ -1,6 +1,7 @@
 # Règles de détection SPL
 
-Quinze règles surveillent les événements de la passerelle dans Splunk. Leur texte exact est dans
+Vingt-trois règles surveillent dans Splunk les événements de la passerelle, de la console et du récepteur
+d'alertes. Leur texte exact est dans
 [savedsearches.conf](splunk/apps/mcp_sentinel/default/savedsearches.conf), et les briques communes dans
 [macros.conf](splunk/apps/mcp_sentinel/default/macros.conf). Cette page dit ce que chaque règle cherche,
 quand elle se déclenche, ce qu'il faut faire, et ce qu'elle ne voit pas.
@@ -15,14 +16,16 @@ pas l'absence d'attaque.
 | Fréquence | Toutes les 5 minutes ; toutes les 15 minutes pour MCP-009. Les départs sont décalés d'une minute à l'autre |
 | Données relues | Ce que Splunk a **indexé** depuis 7 jours, sauf la dernière minute. MCP-009 et MCP-011 lisent 30 jours pour connaître l'habitude, mais ne signalent que les 7 derniers |
 | Doublons d'événements | Écartés par `event_id` : l'expéditeur garantit « au moins une fois », pas « une seule fois » |
-| Doublons d'alertes | Une alerte par règle et par attaque. `alert_key` désigne l'attaque ; Splunk se tait 8 jours sur une clé déjà signalée, et MCP Sentinel n'inscrit jamais deux fois la même clé |
+| Doublons d'alertes | Une alerte par règle et par attaque. `alert_key` désigne l'attaque ; MCP Sentinel n'inscrit jamais deux fois la même clé |
 | Événements de test | Marqués `environment=test-…`, ignorés par toutes les règles et tous les tableaux de bord |
+| Attaque qui dure | `alert_state` dit où en est l'attaque. Splunk ne prévient de nouveau que si cet état change : une fois par demi-heure tant qu'elle dure, puis dix minutes après sa fin, avec le compte définitif. L'alerte déjà inscrite est complétée |
+| Résultat illisible | Les autres alertes du même passage sont inscrites. La ligne perdue est signalée par l'événement `mcp_alert_unreadable` |
 | Action | Splunk prévient le récepteur d'alertes de MCP Sentinel, qui relit le résultat, l'inscrit et le renvoie dans l'index `mcp_incidents` |
 
 Relire sept jours selon l'heure d'indexation a un but : un événement arrivé en retard, ou juste avant
 l'arrêt du PC, est examiné au passage suivant.
 
-Toutes les règles rendent les mêmes champs : `rule_id`, `rule_name`, `severity`, `alert_key`, `agent_id`,
+Toutes les règles rendent les mêmes champs : `rule_id`, `rule_name`, `severity`, `alert_key`, `alert_state`, `agent_id`,
 `user_id`, `session_id`, `mcp_server`, `first_seen`, `last_seen`, `event_count`, `evidence` (le constat, en
 une phrase), `event_ids` (vingt événements au plus), `atlas_techniques`, que le tableau de bord
 « Threat Intelligence » explique, et les indices repris par l'incident : `attack_types`, `tools`, `resources`.
@@ -46,6 +49,14 @@ une phrase), `event_ids` (vingt événements au plus), `atlas_techniques`, que l
 | MCP-013 | Tool Poisoning Indicators | critique | définition d'outil changée, pas encore libérée par un humain | 7 jours | outil et changement |
 | MCP-014 | Context Injection | haute | contenu suspect lu, puis action sensible ou refusée | 30 min, même session | session |
 | MCP-015 | Multiple Attack Correlation | critique | 3 natures de signaux différentes, dont 1 refus | 1 h entre deux signaux | agent et épisode |
+| MCP-016 | Console Attack | haute | 5 échecs de connexion sur un compte, connexion réussie après 4 échecs, ou 4 comptes essayés | 10 min glissantes | compte et épisode |
+| MCP-017 | Forbidden Console Actions | haute | 1 demande venue d'une autre page web, ou 3 gestes refusés | 1 h glissante | compte et épisode |
+| MCP-018 | Tool List Modification | haute | outil annoncé hors du catalogue, ou outil disparu | 7 jours | serveur et écart |
+| MCP-019 | Silent Component | haute | un service muet depuis 15 min pendant que Splunk fonctionne | 15 min | service et arrêt |
+| MCP-020 | Hasty Approvals | moyenne | 10 accords par la même personne, ou 3 donnés en moins de 10 s | 10 min glissantes | personne et épisode |
+| MCP-021 | Low and Slow Attack | moyenne | 8 refus sur 4 sessions, sans jamais 5 en une heure | 24 h glissantes | agent et épisode |
+| MCP-022 | Coordinated Attack | haute | 3 agents refusés sur la même cible | 1 h glissante | cible et épisode |
+| MCP-023 | Obfuscated Content | haute | 1 texte caché par des caractères invisibles ou un passage masqué | session | session |
 
 Un **épisode** réunit les événements d'un agent tant que l'écart entre deux d'entre eux reste sous la
 fenêtre. Une attaque qui dure donne donc une seule alerte, complétée à chaque passage.
@@ -191,7 +202,78 @@ rapproche des signaux plus éloignés et augmente les fausses alertes.
 - **Seuil** : trois natures différentes, dont au moins un refus. Le constat les donne dans l'ordre.
 - **Techniques ATLAS** : la règle n'en a pas en propre, elle reprend celles relevées dans les événements réunis.
 - **À faire** : traiter en priorité. C'est souvent la vue d'ensemble d'alertes déjà levées par ailleurs.
-- **Ne voit pas** : une attaque répartie entre plusieurs agents.
+- **Ne voit pas** : une attaque répartie entre plusieurs agents, que cherche MCP-022.
+
+### MCP-016 : Console Attack
+
+- **Cherche** : quelqu'un qui essaie des mots de passe sur la console.
+- **Seuil** : cinq échecs en dix minutes sur un compte ; une connexion réussie juste après quatre échecs ; ou
+  quatre comptes essayés en dix minutes. Trois fautes de frappe puis une connexion ne comptent pas.
+- **À faire** : une connexion réussie après des échecs est le cas grave. Joindre la personne par un autre
+  moyen que la console, et désactiver le compte si ce n'était pas elle.
+- **Ne voit pas** : des essais espacés de plus de deux minutes et demie, ni d'où ils viennent, car
+  l'événement ne porte pas l'adresse. La console freine déjà les essais répétés.
+
+### MCP-017 : Forbidden Console Actions
+
+- **Cherche** : un geste que la console a refusé. Une page web étrangère a pu agir au nom d'une personne
+  connectée, ou un compte tente ce que son rôle interdit.
+- **Seuil** : une seule demande venue d'une autre page ; ou trois refus en une heure pour un même compte.
+- **À faire** : la console a déjà refusé. Relever l'adresse de la page, ou demander à la personne ce qu'elle voulait faire.
+- **Ne voit pas** : un geste permis mais malveillant. Il est journalisé, sans alerte.
+
+### MCP-018 : Tool List Modification
+
+- **Cherche** : un serveur MCP qui annonce un outil absent du catalogue approuvé, ou qui n'en annonce plus un.
+- **Seuil** : un seul écart. L'alerte nomme les outils ajoutés et retirés.
+- **À faire** : demander à qui gère le serveur. L'outil ajouté reste interdit tant que personne ne l'approuve.
+- **Ne voit pas** : un outil dont seule la définition change ; c'est le rôle de MCP-013. Un écart entre deux
+  appels passe inaperçu, car la liste n'est lue qu'au moment d'un appel.
+
+### MCP-019 : Silent Component
+
+- **Cherche** : la passerelle, le récepteur d'alertes ou la console qui n'écrit plus son battement, envoyé
+  toutes les cinq minutes. Sans cette règle, une surveillance coupée ressemble à une journée calme.
+- **Seuil** : quinze minutes de silence, si Splunk a fonctionné pendant ce temps. Un PC éteint ou en
+  veille ne lève donc pas d'alerte à son réveil. Si tous se taisent, une seule alerte désigne l'envoi.
+- **À faire** : lire l'état des services, puis `admin delivery-status`.
+- **Ne voit pas** : l'arrêt de Splunk lui-même, puisque la règle s'y exécute, ni celui de l'expéditeur seul,
+  qui se lit comme un silence de tous. Et si le récepteur d'alertes est arrêté, l'alerte n'arrive dans la console qu'à son
+  retour ; elle est visible dans Splunk entre-temps.
+
+### MCP-020 : Hasty Approvals
+
+- **Cherche** : des accords donnés sans lire. L'approbation humaine ne protège que si quelqu'un regarde.
+- **Seuil** : dix accords par la même personne en dix minutes, ou trois donnés chacun moins de dix secondes
+  après la demande.
+- **À faire** : relire les actions accordées avec la personne. Trop de demandes peut aussi venir de règles
+  d'accès mal réglées.
+- **Ne voit pas** : un accord réfléchi mais donné à tort.
+
+### MCP-021 : Low and Slow Attack
+
+- **Cherche** : un agent qui reste exprès sous le seuil de MCP-008.
+- **Seuil** : huit refus en 24 heures, sur quatre sessions au moins, sans jamais cinq dans la même heure.
+- **À faire** : lire la suite des refus. Une même cible essayée chaque heure n'a pas la même allure qu'un
+  agent mal configuré.
+- **Ne voit pas** : une attaque étalée sur plusieurs jours, ou menée avec un agent différent à chaque fois.
+
+### MCP-022 : Coordinated Attack
+
+- **Cherche** : plusieurs agents qui visent la même ressource interdite, ou le même outil interdit.
+- **Seuil** : trois agents différents refusés sur la même cible en une heure. Une panne commune ne compte pas.
+- **À faire** : chercher ce que ces agents ont lu en commun juste avant. Un même document piégé suffit.
+- **Ne voit pas** : des agents qui se partagent des cibles différentes.
+
+### MCP-023 : Obfuscated Content
+
+- **Cherche** : un texte rendu invisible à une personne mais lisible par un modèle : caractères de largeur
+  nulle entre les lettres, commentaire HTML, étiquettes Unicode, base64.
+- **Seuil** : une fois. L'alerte dit si l'agent l'a écrit ou s'il l'a reçu d'un outil.
+- **À faire** : lire le document d'origine. Le passage a été retiré de la réponse quand il est reconnu comme
+  une instruction.
+- **Ne voit pas** : un encodage que le moteur ne décode pas. Un commentaire HTML ordinaire, sans indice
+  d'injection, n'est pas signalé.
 
 ## Attaques du laboratoire et règles attendues
 

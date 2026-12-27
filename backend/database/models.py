@@ -93,6 +93,11 @@ class OutboxEvent(Base):
             "sequence",
             postgresql_where=text("delivered_at IS NULL AND rejected_at IS NULL"),
         ),
+        Index(
+            "ix_sentinel_event_outbox_heartbeats",
+            "recorded_at",
+            postgresql_where=text("payload ->> 'event_type' = 'mcp_heartbeat'"),
+        ),
     )
 
 
@@ -127,7 +132,7 @@ class SplunkAlert(Base):
     severity: Mapped[str] = mapped_column(String(16))
     evidence: Mapped[str] = mapped_column(Text)
     first_seen: Mapped[datetime] = mapped_column(Timestamp)
-    last_seen: Mapped[datetime] = mapped_column(Timestamp)
+    last_seen: Mapped[datetime] = mapped_column(Timestamp, index=True)
     event_count: Mapped[int] = mapped_column(Integer)
     agents: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
     users: Mapped[list[str]] = mapped_column(ARRAY(String(200)))
@@ -153,6 +158,8 @@ class Incident(Base):
     title: Mapped[str] = mapped_column(String(450))
     subject: Mapped[str] = mapped_column(String(220), index=True)
     severity: Mapped[str] = mapped_column(String(16))
+    # Choisie par un humain. Vide : elle suit la gravité.
+    priority: Mapped[str | None] = mapped_column(String(2))
     status: Mapped[str] = mapped_column(String(16), server_default="new")
     assignee: Mapped[str | None] = mapped_column(String(64))
     playbook: Mapped[str | None] = mapped_column(String(60))
@@ -169,6 +176,7 @@ class Incident(Base):
 
     __table_args__ = (
         CheckConstraint("status IN ('new', 'in_progress', 'closed')", name="known_status"),
+        CheckConstraint("priority IN ('P1', 'P2', 'P3', 'P4')", name="known_priority"),
         CheckConstraint(
             "verdict IN ('confirmed', 'false_positive', 'exercise', 'inconclusive')",
             name="known_verdict",

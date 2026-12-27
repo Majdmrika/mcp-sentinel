@@ -13,12 +13,133 @@
 | Délai de détection | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh delays` | 15 min, Splunk démarré |
 | Agent IA attaqué, sans puis avec MCP Sentinel | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh agent` | 12 min, Splunk démarré |
 | Comparaison avec NeMo Guardrails | `wsl -d Ubuntu-24.04 -- bash scripts/validate.sh guardrails` | 5 min, Splunk démarré |
-| Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | quelques secondes |
-| Interface | `npm --prefix frontend run check` | 10 s |
+| Intégration seule, sur un PostgreSQL jetable | `wsl -d Ubuntu-24.04 -- bash scripts/test-integration.sh` | 2 à 4 min |
+| Interface : style, types, tests unitaires, construction | `npm --prefix frontend run check` | 10 s |
+| Interface dans Chrome, après la ligne précédente | `npm --prefix frontend run e2e` | 1 à 2 min |
 
 Les tests d'intégration refusent de démarrer sur une base dont le nom ne finit pas par `_test` : ils annulent des migrations.
 
 Les tests Splunk s'exécutent dans le vrai Splunk. Leurs événements portent `environment=test-…` : ni les alertes ni les tableaux de bord ne les montrent. La CI de GitHub ne les joue pas, faute de Splunk sous licence.
+
+## Interface, troisième étape (2026-12-26)
+
+Même méthode qu'à la deuxième : une pile jetable relit 561 alertes et 3 027 appels dans le vrai Splunk, sans rien y écrire.
+
+| Contrôle | Résultat |
+|---|---|
+| Chiffres à l'écran comparés à la base et aux événements bruts de Splunk : types d'attaque, tactiques, liens du graphe, sessions par lien, total des appels, alertes et appels d'un agent, ordre des 500 derniers appels | 9 séries sur 9 identiques |
+| Somme des liens du graphe | égale au nombre d'appels : 3 027 pour tous les agents, 201 pour un seul |
+| Du graphe à la session, puis à ses appels | réussi |
+| Console surveillée pendant ces essais, à la recherche de tout arrêt de plus de 0,1 s | 0,3 s au plus, une fois démarrée ; 3 à 11 s avant correction |
+| Alerte que personne ne suit, incident ouvert, note, rapport | réussi, retrouvé dans la base |
+| Une réponse refusée, une autre approuvée et exécutée | réussi, retrouvé dans la base |
+| Comptes en lecture et d'analyste | les droits de chacun, sur dix pages ; le serveur applique les mêmes sans l'écran |
+| 16 adresses : accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement de 390 à 2560 px | réussi |
+| Chronologie et graphe à la souris et au clavier, sous la politique de sécurité du navigateur | réussi |
+| Dessin qui échoue, Splunk muet | une phrase le remplace, le reste de la page demeure |
+| Premier écran sous 200 Ko de JavaScript compressé | 195 Ko ; les graphiques, 181 Ko, ne se chargent qu'avec la chronologie |
+
+Au total : 53 essais en simulant le serveur, 29 sur la vraie console, 40 tests unitaires de l'interface, 1 024 tests unitaires et de sécurité et 252 tests d'intégration du serveur.
+
+**Avec 50 000 alertes fictives de plus dans la base jetable**, mesure médiane sur trois :
+
+| Lecture | Durée |
+|---|---|
+| Types d'attaque au fil du temps, 30 jours | 0,08 s |
+| Renseignement, 30 jours ou tout | 0,2 s |
+| Enquête sur 30 jours, sans filtre | 0,8 à 2,3 s, dont Splunk |
+| Enquête sur un agent, 7 jours | 0,4 s |
+| Recherche d'un texte, page 900 triée par gravité | 1,1 à 1,4 s d'ordinaire, comme à l'étape 2 ; jusqu'à 3,2 s quand le PC travaille |
+
+**Un vrai blocage, trouvé derrière un essai qui échouait une fois sur deux.** La note écrite dans une fenêtre tardait parfois à paraître dans l'autre. L'essai n'y était pour rien : la première note enregistrée après un démarrage chargeait les détecteurs de secrets, et la console ne répondait plus à personne pendant ce temps. Ils se chargent maintenant au démarrage, et un test le vérifie.
+
+Autres défauts corrigés : un dessin qui échouait emportait toute la fiche d'un incident ; un refus cachait les appels autorisés de la même minute, d'où une hauteur par décision ; le tableau des alertes débordait de 13 pixels à 1440.
+
+**Un défaut que seule la machine de GitHub montrait.** La hauteur des lignes de la chronologie dépendait des polices installées : 28,5 px sur ce PC, davantage sans police chinoise, car ECharts mesure la hauteur d'un texte avec un caractère chinois. L'essai visait alors à côté des points. La hauteur est maintenant donnée : 28 px partout, vérifié avec cinq largeurs simulées de ce caractère.
+
+**Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, et Splunk arrêté devant la vraie console (simulé, pour ne pas toucher à la pile en service).
+
+## Interface, deuxième étape (2026-12-26)
+
+La vraie console était une pile jetable : son propre PostgreSQL, sa propre passerelle, 561 alertes relues dans le vrai Splunk.
+
+| Contrôle | Résultat |
+|---|---|
+| Chiffres à l'écran comparés à la base et à Splunk, lu sans les macros du projet : alertes, incidents, réponses, messages, décisions, refus, sessions, appels par agent et par outil, événements par index | 16 séries sur 16 identiques |
+| Note écrite dans une fenêtre, vue dans une autre | 1,2 à 1,4 s, six mesures, sans recharger |
+| Priorité choisie, règle essayée, incident pris, noté et clos | réussi, retrouvé dans la base |
+| Console arrêtée puis relancée | bandeau immédiat, reprise seule en 6 s |
+| OPA arrêté | la vue d'ensemble nomme le service arrêté |
+| PostgreSQL arrêté | « PostgreSQL ne répond pas », puis reprise ; avant correction, une erreur 500 |
+| Compte en lecture | aucun bouton de geste sur huit pages ; le serveur répond 403 aux quatre gestes essayés sans l'écran |
+| Compte d'analyste | gestes d'incident permis ; essai d'une règle et page des comptes refusés (403) |
+| 15 adresses : accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement de 390 à 2560 px | réussi |
+| Annonces : rafale, coupure, reprise, onglet caché, fin de session | réussi, en simulant le serveur |
+
+Au total : 47 essais en simulant le serveur, 25 sur la vraie console, 34 tests unitaires de l'interface, 1 021 tests unitaires et de sécurité et 248 tests d'intégration du serveur.
+
+**Avec 50 000 alertes fictives ajoutées à la base jetable**, troisième mesure sur quatre :
+
+| Lecture | Durée |
+|---|---|
+| Vue d'ensemble, liste des alertes, tri, filtre par agent | moins de 0,2 s |
+| Alertes au fil du temps, 30 jours | 0,08 s |
+| Page 900 triée par gravité | 1,0 s |
+| Recherche d'un texte dans toutes les alertes | 1,2 s |
+| Lectures de Splunk (exécution des règles, historique, appels d'un incident) | 0,45 s environ |
+| Page Alertes, affichage complet | 0,9 s |
+
+Défauts trouvés ainsi et corrigés : le flux n'ouvrait jamais « En direct », car un navigateur ignore un événement sans contenu ; la page des règles débordait sur un téléphone avec les vrais droits ; la fiche d'un incident de 43 alertes faisait 17 000 pixels de haut.
+
+Un test existant a été adapté : il vérifie que chaque adresse est lisible par un compte en lecture, et deux nouvelles adresses sont réservées à l'administration.
+
+**Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, Splunk arrêté devant la vraie console (l'arrêter aurait touché votre pile ; ce cas est simulé).
+
+## Interface, première étape (2026-12-26)
+
+Les essais se font dans le Chrome du PC, avec la politique de sécurité lue dans `backend/api/security.py`. Chacun échoue à la première erreur du navigateur ou infraction à cette politique.
+
+| Contrôle | Données fictives | Vraie console |
+|---|---|---|
+| 14 adresses : affichage, accessibilité WCAG 2.2 AA en sombre et en clair, aucun débordement à 390, 768, 1280, 1920 et 2560 px | réussi | réussi |
+| Recherche, menu, tiroir du téléphone, thème, impression | réussi | réussi |
+| Premier écran sous 200 Ko de JavaScript compressé | 190 Ko (89 avant) | réussi |
+| Gestes d'analyste au clavier, mot de passe refusé, compte en lecture, filtres, tri | réussi | non joué : ces essais simulent les réponses |
+| Panne de la base, page absente, session finie | réussi | non joué, pour la même raison |
+| Coupure du serveur, puis reprise | réussi | réussi : serveur arrêté 34 s |
+| Prendre en charge, noter et clore un incident | – | réussi : trois lignes dans la base |
+
+Au total : 32 essais sur les données fictives, 21 sur la vraie console, 23 tests unitaires. La vraie console était une pile jetable, avec son propre PostgreSQL et 561 alertes relues dans Splunk. Pour rejouer ces essais ailleurs : `CONSOLE_URL`, `CONSOLE_NAME`, `CONSOLE_PASSWORD_FILE`, `CONSOLE_INCIDENT`, `CONSOLE_ALERT` et `CONSOLE_INCIDENT_TO_CLOSE`. **Ce dernier essai clôt l'incident pour de vrai.**
+
+Défauts que seul le navigateur a montrés, corrigés : sur téléphone, un lien du menu manqué parce que le menu bougeait pendant le clic ; des textes longs qui élargissaient la page ; le tableau des alertes coupé à 1280 px, visible seulement avec les vrais noms d'agents.
+
+Corrigé aussi : le test qui chronomètre le moteur face à un texte hostile échouait par moments. La mesure de couverture portait un calcul de 1,3 s à 4,6 s, pour une limite de 5. Elle est suspendue pour ce test ; la limite ne change pas.
+
+## Détection et débit (2026-12-26)
+
+| Contrôle | Résultat |
+|---|---|
+| Tests unitaires et de sécurité | 1 018 réussis |
+| Tests d'intégration | 228 réussis |
+| Dans Splunk : 23 règles, droits, console, attaques de bout en bout | 147 réussis |
+| Interface | 23 réussis |
+| Laboratoire, règles OPA, ruff, mypy strict, oxlint, tsc, Semgrep, Gitleaks | aucune erreur |
+
+**Même compte dans Splunk et dans la console.** Après la mise à jour, chaque règle a été recalculée dans Splunk et comparée à la base : les 495 alertes ont le même compte des deux côtés, un quart d'heure après la dernière attaque. Pendant une attaque, la console peut avoir environ 35 minutes de retard au plus. Avant, une attaque gardait son premier compte : une alerte MCP-007 est ainsi passée de 11 à 79 événements, une MCP-011 de 2 554 à 4 602.
+
+**Une fausse piste, écartée par le vrai Splunk.** Le premier correctif relisait la dernière exécution de chaque règle. Ses tests réussissaient, avec une API simulée. Le vrai Splunk efface les résultats qu'il tait : rien n'arrivait. Un test de bout en bout suit maintenant une attaque qui reprend, de l'événement à la console. Un autre vérifie que Splunk se tait quand de vieux événements sortent des sept jours ; il échouait avec la première version.
+
+**Débit de la passerelle, sur une pile jetable, analyse du contenu comprise :**
+
+| Agents en même temps | Avant | Après |
+|---|---|---|
+| 1 | 6,8 appels/s, médiane 132 ms | 19,0 appels/s, médiane 48 ms |
+| 10 | 7,9 appels/s | 21,8 appels/s |
+| 30 | 8,0 appels/s | 18,3 appels/s |
+
+Des réponses légitimes étaient retenues, faute d'analyse à temps : 98 sur 600 lors d'un essai. Il n'y en a plus aucune. Pendant 1 500 appels à faux jetons, un agent honnête garde une médiane de 88 ms.
+
+**Limite.** La passerelle est un processus unique, dont les quotas sont en mémoire : ces débits sont ceux d'un PC, pas ceux d'une installation à plusieurs machines.
 
 ## Failles trouvées par l'audit (2026-12-26)
 

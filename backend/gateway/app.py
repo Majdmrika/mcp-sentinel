@@ -34,6 +34,7 @@ from backend.gateway.journal import Journal
 from backend.gateway.service import Caller, Gateway, ListingRefusedError
 from backend.gateway.upstream import Upstream
 from backend.policy_engine.opa import PolicyEngine, PolicyUnavailableError
+from backend.services.heartbeat import beating
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +155,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: Starlette) -> AsyncIterator[None]:
-        async with server.session_manager.run():
+        async with (
+            server.session_manager.run(),
+            beating(engine, "mcp_gateway", config.environment),
+        ):
             yield
         await policy_engine.close()
         await engine.dispose()

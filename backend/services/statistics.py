@@ -1,9 +1,10 @@
 """Chiffres du SOC, calculés sur les alertes et les incidents de PostgreSQL."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import RowMapping, Select, and_, func, select
+from sqlalchemy import RowMapping, Select, and_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from backend.database.models import (
@@ -18,6 +19,16 @@ from backend.database.models import (
 )
 from backend.services.activity import DURATIONS, Period
 from backend.services.incidents import Action, Status
+
+# Mêmes largeurs que les graphiques tirés de Splunk (activity.SPANS).
+WIDTHS: dict[Period, timedelta] = {
+    "24h": timedelta(hours=1),
+    "7d": timedelta(hours=6),
+    "30d": timedelta(days=1),
+}
+SEVERITIES = ("critical", "high", "medium", "low")
+# Début commun des barres : deux lectures de la même période ont les mêmes.
+ORIGIN = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def _since(period: Period) -> Any:
@@ -35,6 +46,64 @@ async def alerts_by_severity(connection: AsyncConnection, period: Period) -> dic
         .where(SplunkAlert.last_seen > _since(period))
         .group_by(SplunkAlert.severity),
     )
+
+
+async def alerts_over_time(connection: AsyncConnection, period: Period) -> list[dict[str, Any]]:
+    """Alertes de chaque gravité, barre par barre. Leur somme est celle d'``alerts_by_severity``."""
+    bar = _bar(period)
+    counted = {
+        (at, severity): count
+        for at, severity, count in await connection.execute(
+            select(bar, SplunkAlert.severity, func.count())
+            .where(SplunkAlert.last_seen > _since(period))
+            .group_by(bar, SplunkAlert.severity)
+        )
+    }
+    bars = await _bars(connection, period, {at for at, _ in counted})
+    return [{"time": at} | {name: counted.get((at, name), 0) for name in SEVERITIES} for at in bars]
+
+
+async def attacks_over_time(connection: AsyncConnection, period: Period) -> dict[str, Any]:
+    """Alertes de chaque type d'attaque, barre par barre, du plus fréquent au plus rare.
+
+    Une alerte qui porte deux types compte dans les deux lignes. ``None`` : aucun type indiqué.
+    """
+    kinds = func.unnest(SplunkAlert.attack_types).table_valued("kind").render_derived().lateral()
+    bar = _bar(period)
+    counted: dict[str | None, dict[datetime, int]] = {}
+    for at, kind, count in await connection.execute(
+        select(bar, kinds.c.kind, func.count())
+        .select_from(SplunkAlert)
+        # Jointure externe : une alerte sans type reste comptée.
+        .outerjoin(kinds, true())
+        .where(SplunkAlert.last_seen > _since(period))
+        .group_by(bar, kinds.c.kind)
+    ):
+        counted.setdefault(kind, {})[at] = count
+    bars = await _bars(connection, period, {at for counts in counted.values() for at in counts})
+    rows = sorted(counted.items(), key=lambda row: (-sum(row[1].values()), row[0] or ""))
+    return {
+        "times": bars,
+        "attacks": [
+            {"attack": kind, "counts": [counts.get(at, 0) for at in bars]} for kind, counts in rows
+        ],
+    }
+
+
+def _bar(period: Period) -> Any:
+    return func.date_bin(WIDTHS[period], SplunkAlert.last_seen, ORIGIN)
+
+
+async def _bars(
+    connection: AsyncConnection, period: Period, seen: Iterable[datetime]
+) -> list[datetime]:
+    """Début de chaque barre de la période. Une barre vide compte aussi."""
+    width = WIDTHS[period]
+    start = func.date_bin(width, _since(period), ORIGIN)
+    first, last = (await connection.execute(select(start, func.now()))).one()
+    # Une horloge en avance peut dater une alerte d'un peu plus tard que maintenant.
+    last = max([last, *seen])
+    return [first + width * step for step in range((last - first) // width + 1)]
 
 
 async def waiting(connection: AsyncConnection) -> dict[str, int]:

@@ -22,6 +22,21 @@ export const STATUSES: Record<string, string> = {
   closed: "clos",
 };
 
+export const PRIORITIES: Record<string, string> = {
+  P1: "P1, immédiate",
+  P2: "P2, urgente",
+  P3: "P3, normale",
+  P4: "P4, basse",
+};
+
+/** Couleurs d'une gravité dans un graphique. */
+export const SEVERITY_COLORS = {
+  critical: "bg-critical",
+  high: "bg-high",
+  medium: "bg-medium",
+  low: "bg-low",
+} as const;
+
 export const VERDICTS: Record<string, string> = {
   confirmed: "attaque confirmée",
   false_positive: "fausse alerte",
@@ -36,6 +51,8 @@ export const ENTRY_ACTIONS: Record<string, string> = {
   noted: "Note",
   closed: "Clos",
   reopened: "Rouvert",
+  assigned: "Attribué",
+  prioritized: "Priorité choisie",
   enriched: "Contexte ajouté",
   notified: "Analyste prévenu",
   proposed: "Réponse proposée",
@@ -66,6 +83,8 @@ export const REASONS: Record<string, string> = {
   quota_exceeded: "trop d'appels",
   tool_not_in_catalog: "outil absent du catalogue",
   tool_quarantined: "outil en quarantaine",
+  tool_list_changed: "liste d'outils modifiée",
+  tool_list_restored: "liste d'outils rétablie",
   invalid_arguments: "arguments invalides",
   invalid_resource_name: "nom de fichier non accepté",
   unsafe_resource_name: "nom de ressource dangereux",
@@ -95,13 +114,16 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_requests_throttled: "Requêtes freinées",
   mcp_tool_quarantined: "Outil mis en quarantaine",
   mcp_tool_released: "Outil libéré",
+  mcp_tool_list_changed: "Liste d'outils modifiée",
   mcp_policy_changed: "Règles modifiées",
   mcp_policy_approved: "Règles approuvées",
+  mcp_policy_tried: "Règle essayée",
   mcp_approval_requested: "Approbation demandée",
   mcp_approval_granted: "Approbation accordée",
   mcp_approval_refused: "Approbation refusée",
   mcp_alert_received: "Alerte reçue",
   mcp_alert_enriched: "Contexte ajouté",
+  mcp_alert_unreadable: "Alerte illisible",
   mcp_incident_opened: "Incident ouvert",
   mcp_incident_updated: "Incident complété",
   mcp_incident_closed: "Incident clos",
@@ -113,6 +135,7 @@ export const EVENT_TYPES: Record<string, string> = {
   mcp_console_login_failed: "Connexion refusée",
   mcp_console_account_changed: "Compte de la console modifié",
   mcp_console_refused: "Geste refusé",
+  mcp_heartbeat: "Service en marche",
 };
 
 export const OPERATIONS: Record<string, string> = {
@@ -141,6 +164,17 @@ export const GATEWAY_CHECKS: Record<string, string> = {
   tools: "Serveur MCP du laboratoire",
 };
 
+export const SERVICES: Record<string, string> = {
+  mcp_gateway: "Passerelle MCP",
+  opa: "Moteur de règles",
+  database: "Base de données",
+  console: "Console",
+  alert_receiver: "Réception des alertes",
+  shipper: "Envoi vers Splunk",
+  splunk_search: "Recherche Splunk",
+  splunk_hec: "Réception Splunk (HEC)",
+};
+
 export const MATURITIES: Record<string, string> = {
   Realized: "attaque réelle",
   Demonstrated: "démontrée",
@@ -161,8 +195,9 @@ export function word(words: Record<string, string>, code: string | null | undefi
 
 /** « agent:agent-rh » : le sujet d'un incident, lisible. */
 export function subject(value: string): string {
-  const [kind, ...name] = value.split(":");
-  return kind === "agent" ? `agent ${name.join(":")}` : name.join(":") || value;
+  const [kind = "", ...name] = value.split(":");
+  const known: Record<string, string> = { agent: "agent ", account: "compte " };
+  return name.length > 0 ? `${known[kind] ?? ""}${name.join(":")}` : value;
 }
 
 export const ATTACKS: Record<string, string> = {
