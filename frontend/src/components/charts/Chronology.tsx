@@ -55,6 +55,8 @@ function optionOf(told: Story, colors: Palette): EChartsCoreOption {
       splitLine: { show: true, lineStyle: { color: colors.line } },
       axisLabel: {
         color: colors.soft,
+        // Sans hauteur donnée, elle dépend des polices du PC, et celle des lignes avec elle.
+        lineHeight: 16,
         hideOverlap: true,
         formatter: {
           year: "{dd}/{MM}/{yyyy}",

@@ -55,6 +55,8 @@ Au total : 53 essais en simulant le serveur, 29 sur la vraie console, 40 tests u
 
 Autres défauts corrigés : un dessin qui échouait emportait toute la fiche d'un incident ; un refus cachait les appels autorisés de la même minute, d'où une hauteur par décision ; le tableau des alertes débordait de 13 pixels à 1440.
 
+**Un défaut que seule la machine de GitHub montrait.** La hauteur des lignes de la chronologie dépendait des polices installées : 28,5 px sur ce PC, davantage sans police chinoise, car ECharts mesure la hauteur d'un texte avec un caractère chinois. L'essai visait alors à côté des points. La hauteur est maintenant donnée : 28 px partout, vérifié avec cinq largeurs simulées de ce caractère.
+
 **Pas essayé :** d'autres navigateurs que Chrome, un lecteur d'écran, et Splunk arrêté devant la vraie console (simulé, pour ne pas toucher à la pile en service).
 
 ## Interface, deuxième étape (2026-12-26)

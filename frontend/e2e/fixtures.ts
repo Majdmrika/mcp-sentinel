@@ -151,10 +151,10 @@ class Console {
 
   /** Toutes les réponses sont affichées. */
   async settled() {
-    await expect(this.page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(this.page.getByRole("status", { name: "Chargement…" })).toHaveCount(0, {
-      timeout: 30_000,
-    });
+    // Au premier démarrage, un PC chargé met plus de cinq secondes à ouvrir la page.
+    const timeout = 30_000;
+    await expect(this.page.getByRole("heading", { level: 1 })).toBeVisible({ timeout });
+    await expect(this.page.getByRole("status", { name: "Chargement…" })).toHaveCount(0, { timeout });
   }
 
   private async signIn() {

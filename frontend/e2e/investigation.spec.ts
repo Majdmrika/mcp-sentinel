@@ -12,6 +12,15 @@ async function aim(page: Page, lane: number) {
   const drawing = page.getByTestId("chronologie");
   await drawing.scrollIntoViewIfNeeded();
   await expect(drawing.locator("canvas")).toBeVisible();
+  // Une page qui s'ouvre glisse de quelques pixels : mesurée trop tôt, elle ferait viser à côté.
+  await drawing.evaluate((place) =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(({ effect }) => effect instanceof KeyframeEffect && effect.target?.contains(place))
+        .map(({ finished }) => finished),
+    ).then(() => undefined),
+  );
   const box = await drawing.boundingBox();
   if (!box) throw new Error("chronologie absente");
   // Le haut de la ligne d'un agent porte ses appels autorisés.
